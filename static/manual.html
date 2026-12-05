@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Manual de uso — Notas Workflow Web 1.0.0</title>
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.6;color:#1C2B6B;background:#fff;max-width:52rem;margin:0 auto;padding:1.5rem}
+h1,h2,h3{line-height:1.25}h1{border-bottom:4px solid #EC7000;padding-bottom:.5rem}
+h2{margin-top:2.5rem}a{color:#A84A00}a:focus-visible{outline:3px solid #1C2B6B;outline-offset:2px;box-shadow:0 0 0 6px #EC7000}
+table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{text-align:left;border-bottom:1px solid #D0D0D6;padding:.5rem;vertical-align:top}
+caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inherit;font-weight:700;border:1px solid #767676;border-radius:4px;padding:0 .3em}
+.dica{border-left:4px solid #EC7000;padding:.5rem 1rem;background:#FDEBDC}
+@media (prefers-color-scheme:dark){body{background:#121212;color:#F2F2F2}a{color:#FF8A1F}.dica{background:#3A2410}th,td{border-color:#4A4A50}}
+</style>
+</head>
+<body>
+<main>
+<h1>Notas Workflow Web — manual de uso</h1>
+<p>Versão 1.0.0. Este manual descreve a ferramenta como ela é: telas, campos, teclas e mensagens. A referência de funcionalidades é o complemento NotasWorkflowNVDA 1.13.0.</p>
+
+<nav aria-labelledby="sumario">
+<h2 id="sumario">Sumário</h2>
+<ol>
+<li><a href="#novidades">Novidades da versão 1.0.0</a></li>
+<li><a href="#abrir">Como abrir a ferramenta</a></li>
+<li><a href="#conceitos">Conceitos</a></li>
+<li><a href="#home">Home (a tela inicial)</a></li>
+<li><a href="#notas">Notas por status</a></li>
+<li><a href="#nova">Nova nota de qualquer lugar</a></li>
+<li><a href="#nota">A janela da nota</a></li>
+<li><a href="#formatacao">Formatação do conteúdo</a></li>
+<li><a href="#organizar">Organizar pastas, cadernos e notas</a></li>
+<li><a href="#busca">Buscar</a></li>
+<li><a href="#lixeira">Lixeira e desfazer</a></li>
+<li><a href="#documentos">Documentos: importar e exportar</a></li>
+<li><a href="#planilha">Importar notas de uma planilha</a></li>
+<li><a href="#dados">Onde as notas ficam e vários computadores</a></li>
+<li><a href="#config">Configurações</a></li>
+<li><a href="#atalhos">Atalhos de teclado</a></li>
+<li><a href="#mensagens">Mensagens anunciadas</a></li>
+<li><a href="#privacidade">Privacidade e segurança</a></li>
+<li><a href="#perguntas">Perguntas frequentes</a></li>
+</ol>
+</nav>
+
+<h2 id="novidades">Novidades da versão 1.0.0</h2>
+<ul>
+<li>Primeira versão web do Notas Workflow, com as funcionalidades do NotasWorkflowNVDA 1.13.0.</li>
+<li>Tela <strong>Home</strong> com Backlog, Em andamento, Bloqueado e o que foi concluído nos últimos 15 dias.</li>
+<li>Salvamento automático a cada 5 segundos no arquivo <code>notas-workflow-web.json</code>, sem mexer no foco.</li>
+<li>Verificação ortográfica nos campos de texto, nova nota de qualquer lugar, Lixeira de 30 dias e desfazer.</li>
+<li>Uso em vários computadores pelo OneDrive, com mesclagem automática.</li>
+</ul>
+
+<h2 id="abrir">Como abrir a ferramenta</h2>
+<table>
+<caption>Formas de abrir</caption>
+<thead><tr><th scope="col">Navegador</th><th scope="col">Como abrir</th><th scope="col">Onde as notas são gravadas</th></tr></thead>
+<tbody>
+<tr><td>Chrome ou Edge</td><td>Abra o <code>index.html</code>. Na primeira vez, escolha a pasta da ferramenta; depois, um clique em <strong>Continuar com a pasta</strong>.</td><td>No arquivo, na pasta escolhida.</td></tr>
+<tr><td>Safari, Firefox ou qualquer outro</td><td>Dois cliques em <strong>Abrir Notas.command</strong> (Mac) ou <strong>Abrir Notas.cmd</strong> (Windows). Precisa do Node.js.</td><td>No arquivo, na pasta da ferramenta, pelo servidor local.</td></tr>
+<tr><td>Qualquer um, sem os anteriores</td><td>Botão <strong>Usar só este navegador</strong> na primeira tela.</td><td>Só no navegador. Use <strong>Exportar dados</strong> para guardar uma cópia.</td></tr>
+</tbody>
+</table>
+<p class="dica">O navegador pede para confirmar o acesso à pasta a cada abertura: é uma proteção dele, não da ferramenta.</p>
+
+<h2 id="conceitos">Conceitos</h2>
+<ul>
+<li><strong>Nota</strong>: anotação ou tarefa, com título (obrigatório, até 200 caracteres), conteúdo (até 1 MB), status, local e as datas de criação e da última atualização.</li>
+<li><strong>Status</strong>: Backlog, Em andamento, Bloqueado e Concluído, sempre nessa ordem. O status é sempre dito pelo nome: nada depende de cor.</li>
+<li><strong>Caderno</strong>: agrupa notas. Fica numa pasta ou sem pasta.</li>
+<li><strong>Pasta</strong>: agrupa cadernos e também guarda notas direto nela.</li>
+<li><strong>Nota solta</strong>: nota sem caderno e sem pasta.</li>
+</ul>
+
+<h2 id="home">Home (a tela inicial)</h2>
+<p>Mostra, numa tela só, o que está pendente. No topo, uma linha de resumo, por exemplo “Backlog 12, Em andamento 4, Bloqueado 2, Concluído nos últimos 15 dias 7”. O botão <strong>Mostrar…</strong> escolhe quais notas aparecem: todas, soltas, recentes, uma pasta (com os cadernos dela) ou um caderno.</p>
+<p>As raias ficam uma embaixo da outra: Backlog, Em andamento, Bloqueado e Concluído. Cada raia tem um título com a contagem e uma tabela com as notas. Cada linha da tabela é uma nota, com as colunas <strong>Título</strong> (link que abre a nota), <strong>Status</strong>, <strong>Local</strong> e <strong>Ações</strong>. No NVDA e no JAWS, <kbd>Ctrl+Alt+Setas</kbd> anda pelas células; o leitor de tela diz o título da nota e o nome da coluna. Na raia Concluído, aparecem as notas concluídas nos últimos 15 dias, da mais recente para a mais antiga, e o link <strong>Ver todas as concluídas</strong>.</p>
+<table>
+<caption>Teclas sobre o título de uma nota</caption>
+<thead><tr><th scope="col">Tecla</th><th scope="col">Ação</th></tr></thead>
+<tbody>
+<tr><td><kbd>Enter</kbd></td><td>Abre a nota.</td></tr>
+<tr><td><kbd>Alt+Shift+Seta para a direita</kbd> / <kbd>esquerda</kbd></td><td>Status seguinte / anterior. O foco acompanha a nota.</td></tr>
+<tr><td><kbd>Ctrl+Shift+Seta para cima</kbd> / <kbd>baixo</kbd> (<kbd>Cmd</kbd> no Mac)</td><td>Sobe / desce a nota uma posição. Anuncia “Posição 2 de 5”.</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Exclui, depois de confirmar. A nota vai para a Lixeira.</td></tr>
+</tbody>
+</table>
+<p>O botão de três pontos ao lado de cada nota (<strong>Ações da nota</strong>) faz o mesmo para quem usa mouse ou toque. Arrastar nunca é necessário.</p>
+
+<h2 id="notas">Notas por status</h2>
+<p>A tela <strong>Notas</strong> mostra todas as notas do filtro, uma seção por status. Cada seção abre e fecha pelo botão com o nome e a contagem, e fica como você deixou. Cada status mostra 200 notas por vez, com <strong>Mostrar mais</strong> no fim. Cada raia aberta é uma tabela com uma nota por linha: Título, Status, Local e Ações.</p>
+
+<h2 id="nova">Nova nota de qualquer lugar</h2>
+<p><kbd>Ctrl+Shift+F</kbd> (<kbd>Control+Shift+F</kbd> no Mac) abre a janela <strong>Nova nota</strong> em qualquer tela, inclusive no meio da digitação de outra nota (o que estava pendente é salvo antes). O botão <strong>Criar…</strong>, no topo de todas as telas, faz o mesmo pelo item <strong>Nota…</strong> e também cria <strong>Caderno…</strong>, <strong>Pasta…</strong> e <strong>Nota a partir de documento…</strong>. No Organizar, o que for criado vai para o item escolhido na árvore; nas outras telas, para o filtro Mostrar. Ao criar, a nota abre com o foco no Conteúdo, sem aviso falado.</p>
+<table>
+<caption>Campos da janela Nova nota</caption>
+<thead><tr><th scope="col">Campo</th><th scope="col">Descrição</th></tr></thead>
+<tbody>
+<tr><td>Título</td><td>Obrigatório. Enter cria a nota.</td></tr>
+<tr><td>Local</td><td>Árvore com Nota solta, as pastas (com os cadernos dentro) e os cadernos sem pasta. Setas navegam; Seta para a direita abre uma pasta.</td></tr>
+<tr><td>Novo caderno… e Nova pasta…</td><td>Criam o lugar sem sair da janela. O título digitado continua lá.</td></tr>
+<tr><td>Status</td><td>Backlog, Em andamento, Bloqueado ou Concluído. Lembra a última escolha.</td></tr>
+</tbody>
+</table>
+<p>Ao criar, a nota abre com o foco no Conteúdo. <kbd>Esc</kbd> cancela e devolve o foco exatamente para onde estava.</p>
+
+<h2 id="nota">A janela da nota</h2>
+<p>A nota abre numa janela por cima da tela de onde veio, com o título da nota como nome da janela. Campos, na ordem: Título, Local, Status, barra Formatação, Conteúdo, Visualizar, Inserir documento…, Mais ações (exportar, excluir), Situação do salvamento e Fechar. <kbd>Esc</kbd>, de qualquer campo, salva e fecha a janela; o botão Fechar e o Voltar do navegador fazem o mesmo. O foco volta para a nota na lista de onde ela foi aberta. Com a nota aberta, <kbd>Ctrl+Shift+B</kbd> fecha a nota e vai para a busca.</p>
+<h3>Salvamento automático</h3>
+<p>A cada 5 segundos, o que mudou vai para o arquivo. O salvamento não mexe no foco, no cursor nem na rolagem, e não interrompe o leitor de tela. A Situação do salvamento mostra: Salva, Alterações não salvas…, Salva em 05/12/2026 às 14:32 ou Não salva (tentando de novo). No topo de todas as telas aparece só “Salvo em 05/12/2026 às 14:32”, com a data e a hora da última gravação. Na Home, ao lado, aparece também quantas notas ela está mostrando, por exemplo “· 23 notas nesta visualização”: Backlog, Em andamento, Bloqueado e as concluídas nos últimos 15 dias, de acordo com o filtro Mostrar. Só falhas são anunciadas. <kbd>Ctrl+S</kbd> salva na hora e anuncia “Nota salva”. Sair da nota, trocar de aba ou fechar a janela também salvam.</p>
+<h3>Data da última atualização</h3>
+<p>Abaixo do título aparece “Atualizada hoje às 14:07”, “ontem às 09:15” ou “em 05/12/2026 às 14:07”, além da data de criação e do computador que fez a última alteração. </p>
+<h3>Verificação ortográfica</h3>
+<p>Título, Conteúdo, nomes e busca sublinham palavras erradas, como no Teams e no Word, com sugestões no botão direito do mouse ou na tecla de menu. O dicionário é o do navegador e do sistema. Com o NVDA, ligue “Erros de ortografia” em Formatação de documentos para ouvir os erros.</p>
+<h3>Trabalhar a pilha de uma coluna</h3>
+<p>Se você muda o status ou o local de uma nota e volta, o foco vai para a próxima nota da mesma coluna. Assim dá para tratar uma coluna em sequência.</p>
+
+<h2 id="formatacao">Formatação do conteúdo</h2>
+<table>
+<caption>Marcação leve</caption>
+<thead><tr><th scope="col">Digite</th><th scope="col">Para ter</th></tr></thead>
+<tbody>
+<tr><td><code>## Título</code> / <code>### Título</code></td><td>Título 2 / Título 3</td></tr>
+<tr><td><code>- item</code></td><td>Lista com marcadores</td></tr>
+<tr><td><code>1. item</code></td><td>Lista numerada</td></tr>
+<tr><td><code>&gt; texto</code></td><td>Citação</td></tr>
+<tr><td><code>---</code></td><td>Divisor</td></tr>
+<tr><td><code>**texto**</code>, <code>*texto*</code>, <code>~~texto~~</code>, <code>`texto`</code></td><td>Negrito, itálico, tachado, código</td></tr>
+</tbody>
+</table>
+<p>A barra <strong>Formatação</strong> tem os dez formatos; as setas passam pelos botões. Um botão pressionado indica o formato onde está o cursor. Aplicar de novo remove. <kbd>Ctrl+B</kbd> e <kbd>Ctrl+I</kbd> funcionam no Conteúdo.</p>
+
+<h2 id="organizar">Organizar pastas, cadernos e notas</h2>
+<p>A tela <strong>Organizar</strong> tem uma árvore com as pastas, os cadernos, “Sem pasta” e “Notas soltas”. Logo abaixo da árvore, uma tabela mostra as notas do item escolhido, uma por linha (numa pasta, também as dos cadernos dela). Na árvore, Enter abre o ramo ou, num caderno, leva o foco à primeira nota da tabela; <kbd>F2</kbd> renomeia; <kbd>Delete</kbd> exclui; <kbd>Ctrl+Shift+Setas</kbd> muda a ordem de pastas e cadernos (o caderno muda de lugar só dentro da pasta dele). Os botões Renomear…, Mover para… e Excluir… fazem o mesmo; para criar, use o botão Criar… do topo. Excluir uma pasta ou um caderno exclui o que está dentro, e a pergunta diz quantos cadernos e notas. Na tabela, <kbd>F2</kbd> renomeia a nota, <kbd>Delete</kbd> a exclui, e o botão Ações tem também Renomear….</p>
+
+<h2 id="busca">Buscar</h2>
+<p><kbd>Ctrl+Shift+B</kbd> (<kbd>Control+Shift+B</kbd> no Mac) leva ao campo <strong>Buscar notas</strong>. Os resultados aparecem enquanto você digita, sem tirar o foco do campo, numa tabela com uma nota por linha (Título, Status, Local e Ações), da mais relevante para a menos relevante. <kbd>Seta para baixo</kbd> vai para os resultados; <kbd>Esc</kbd> limpa e volta.</p>
+<ul>
+<li>Busca no título e no conteúdo, sem diferenciar acentos nem maiúsculas: “acao” encontra “Ação”.</li>
+<li>Partes de palavras funcionam: “relat” encontra “relatório”. Use aspas para uma frase exata: “"plano de ação"”.</li>
+<li>Ordem: primeiro as notas com mais palavras buscadas; no empate, primeiro as que têm as palavras no título, depois as alteradas por último. No máximo 100 resultados.</li>
+<li>Filtros Status e Local na própria tela. O número de resultados é anunciado meio segundo depois de parar de digitar.</li>
+</ul>
+
+<h2 id="lixeira">Lixeira e desfazer</h2>
+<p>Notas, cadernos e pastas excluídos ficam 30 dias na <strong>Lixeira</strong>, com o que estava dentro, e podem ser restaurados. Depois de mudar status, mover ou excluir, aparece o aviso <strong>Desfazer</strong> por 10 segundos, sem tirar o foco. <kbd>Ctrl+Z</kbd> fora de campos de texto desfaz a última ação a qualquer momento.</p>
+
+<h2 id="documentos">Documentos: importar e exportar</h2>
+<h3>Nota a partir de documento e Inserir documento</h3>
+<p>Lê Word (.docx), PowerPoint (.pptx), texto (.txt, .md), página (.html) e e-mail (.eml), com títulos, listas, negrito, itálico e tabelas (células separadas por “ | ”). Arquivos acima de 50 MB não são lidos; uma nota guarda até 1 MB.</p>
+<h3>Exportar como documento</h3>
+<p>Em Configurações ou em Mais ações da nota: uma nota, um caderno ou uma pasta, em Word, Markdown ou HTML, num arquivo só ou um por nota (.zip). Os documentos têm títulos navegáveis e idioma português.</p>
+<h3>Exportar e importar dados</h3>
+<p><strong>Exportar dados</strong> baixa um .json com tudo. <strong>Importar dados</strong> junta as notas de um .json às suas e fica com a versão alterada por último. Aceita arquivos do NotasWorkflowNVDA.</p>
+
+<h2 id="planilha">Importar notas de uma planilha</h2>
+<p>Em <strong>Configurações</strong>, seção <strong>Importar notas de uma planilha</strong>:</p>
+<ol>
+<li><strong>Baixar modelo para importação</strong> baixa o arquivo <code>modelo-importacao-notas.xlsx</code>. A aba <strong>Notas</strong> é uma tabela do Excel com as colunas Título, Status, Pasta, Caderno e Conteúdo; no Excel, o leitor de tela diz o nome da coluna ao andar pelas células. A aba <strong>Instruções</strong> explica cada coluna, e a aba <strong>Pastas e cadernos</strong> mostra os que já existem, para copiar os nomes.</li>
+<li>Preencha uma nota por linha e salve como <code>.xlsx</code>.</li>
+<li><strong>Importar notas (Excel ou .json)…</strong> abre a janela para escolher o arquivo. Cada linha vira uma nota.</li>
+</ol>
+<table>
+<caption>Como cada coluna é usada</caption>
+<thead><tr><th scope="col">Coluna</th><th scope="col">O que acontece</th></tr></thead>
+<tbody>
+<tr><td>Título</td><td>Título da nota, até 200 caracteres. Vazio: a primeira linha do Conteúdo vira o título. Maior que 200 caracteres ou com várias linhas: o título completo fica no começo do conteúdo.</td></tr>
+<tr><td>Status</td><td>Backlog, Em andamento, Bloqueado ou Concluído (há uma lista na célula). Vazio vale Backlog. Outro texto: a nota fica em Backlog e o texto fica guardado no conteúdo.</td></tr>
+<tr><td>Pasta</td><td>A nota vai para essa pasta; se ela não existir, é criada.</td></tr>
+<tr><td>Caderno</td><td>Com Pasta: o caderno dessa pasta (criado se não existir). Sem Pasta: um caderno com esse nome, ou um caderno novo sem pasta.</td></tr>
+<tr><td>Conteúdo</td><td>O texto da nota, com todas as linhas, exatamente como está: nada vira formatação.</td></tr>
+<tr><td>Outras colunas</td><td>O nome da coluna e o valor entram no fim do conteúdo de cada nota.</td></tr>
+</tbody>
+</table>
+<p>Linhas vazias são ignoradas. Ao terminar, a ferramenta anuncia e mostra quantas notas, pastas e cadernos foram criados e avisa o que precisou de ajuste. Arquivos <code>.xls</code>, <code>.ods</code> e <code>.csv</code>: abra no Excel e salve como <code>.xlsx</code>. Um <code>.json</code> pode ter uma lista de objetos com as mesmas colunas, por exemplo <code>[{"Título": "Revisar", "Status": "Em andamento", "Pasta": "Projetos", "Caderno": "Site", "Conteúdo": "texto"}]</code>; um arquivo de dados do Notas Workflow ou do NotasWorkflowNVDA também é aceito e é importado como em Importar dados.</p>
+
+<h2 id="dados">Onde as notas ficam e vários computadores</h2>
+<p>As notas ficam em <code>notas-workflow-web.json</code>, na pasta da ferramenta, com a cópia <code>notas-workflow-web.json.bak</code>. Um arquivo danificado nunca é apagado: é guardado como <code>notas-workflow-web.corrupt-</code> e a data, e a cópia de segurança é usada.</p>
+<p>Com a pasta no OneDrive, a ferramenta confere o arquivo a cada 15 segundos e sempre que a janela volta ao foco. Antes de gravar, junta o que mudou nos dois computadores. Se a mesma nota mudou nos dois, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Notas excluídas num computador não voltam pelo outro.</p>
+<p class="dica">No OneDrive, marque a pasta como “Sempre manter neste dispositivo”.</p>
+
+<h2 id="config">Configurações</h2>
+<ul>
+<li><strong>Onde as notas ficam</strong>: pasta em uso, escolher outra pasta, Salvar agora, Conferir mudanças de outro computador.</li>
+<li><strong>Este computador</strong>: o nome que aparece nas notas alteradas aqui.</li>
+<li><strong>Salvamento automático</strong>: intervalo de 1 a 30 segundos (padrão 5) e anunciar ou não cada salvamento (padrão: não).</li>
+<li><strong>Ortografia</strong>: ligar ou desligar e escolher o idioma.</li>
+<li><strong>Aparência</strong>: igual ao sistema, claro ou escuro. O alto contraste do sistema é respeitado.</li>
+<li><strong>Atalhos de teclado</strong>: cada atalho pode ser trocado; combinações do navegador e do VoiceOver são recusadas.</li>
+<li><strong>Dados</strong>: importar, exportar e exportar como documento.</li>
+</ul>
+
+<h2 id="atalhos">Atalhos de teclado</h2>
+<table>
+<caption>De qualquer lugar</caption>
+<thead><tr><th scope="col">Ação</th><th scope="col">Windows</th><th scope="col">Mac</th></tr></thead>
+<tbody>
+<tr><td>Nova nota</td><td><kbd>Ctrl+Shift+F</kbd></td><td><kbd>Control+Shift+F</kbd></td></tr>
+<tr><td>Buscar</td><td><kbd>Ctrl+Shift+B</kbd></td><td><kbd>Control+Shift+B</kbd></td></tr>
+<tr><td>Ir para a Home</td><td><kbd>Alt+Shift+H</kbd></td><td><kbd>Option+Shift+H</kbd></td></tr>
+<tr><td>Ir para Notas</td><td><kbd>Alt+Shift+L</kbd></td><td><kbd>Option+Shift+L</kbd></td></tr>
+<tr><td>Ir para Organizar</td><td><kbd>Alt+Shift+O</kbd></td><td><kbd>Option+Shift+O</kbd></td></tr>
+<tr><td>Anunciar o resumo dos status</td><td><kbd>Alt+Shift+R</kbd></td><td><kbd>Option+Shift+R</kbd></td></tr>
+<tr><td>Lista de atalhos</td><td><kbd>Alt+Shift+K</kbd></td><td><kbd>Option+Shift+K</kbd></td></tr>
+<tr><td>Salvar agora</td><td><kbd>Ctrl+S</kbd></td><td><kbd>Cmd+S</kbd></td></tr>
+<tr><td>Desfazer a última ação</td><td><kbd>Ctrl+Z</kbd></td><td><kbd>Cmd+Z</kbd></td></tr>
+</tbody>
+</table>
+<p>No Windows, se <kbd>Alt+Shift</kbd> trocar o idioma do teclado, troque o atalho em Configurações.</p>
+<p>Com a ferramenta em foco, <kbd>Ctrl+Shift+B</kbd> abre a busca em vez de mostrar ou esconder a barra de favoritos do navegador; nas outras abas, o navegador continua igual. <kbd>Ctrl+Shift+N</kbd> não pode ser usado: o navegador abre a janela anônima e não passa a tecla para a página.</p>
+
+<h2 id="mensagens">Mensagens anunciadas</h2>
+<table>
+<caption>O que o leitor de tela ouve</caption>
+<thead><tr><th scope="col">Mensagem</th><th scope="col">Quando</th></tr></thead>
+<tbody>
+<tr><td>Status atualizado para Em andamento</td><td>O status mudou.</td></tr>
+<tr><td>Posição 2 de 5</td><td>Uma nota, pasta ou caderno mudou de ordem.</td></tr>
+<tr><td>Agora em: Caderno Site (pasta Projetos)</td><td>A nota foi movida.</td></tr>
+<tr><td>Nota excluída: título</td><td>A nota foi para a Lixeira.</td></tr>
+<tr><td>12 notas encontradas / Nenhuma nota encontrada</td><td>Resultado da busca.</td></tr>
+<tr><td>Nota salva</td><td><kbd>Ctrl+S</kbd>.</td></tr>
+<tr><td>Não foi possível salvar as notas. Tentando de novo em 5 segundos.</td><td>Falha de gravação (o texto continua na memória e no navegador).</td></tr>
+<tr><td>Notas atualizadas de outro computador</td><td>O arquivo mudou pelo OneDrive.</td></tr>
+</tbody>
+</table>
+
+<h2 id="privacidade">Privacidade e segurança</h2>
+<ul>
+<li>A ferramenta não usa a internet: nenhuma nota sai do computador.</li>
+<li>O servidor local só aceita conexões deste computador e exige um código novo a cada início.</li>
+<li>O conteúdo das notas nunca é executado nem exibido como página.</li>
+<li>Excluir sempre pede confirmação, com Não como padrão.</li>
+</ul>
+
+<h2 id="perguntas">Perguntas frequentes</h2>
+<h3>As palavras erradas não estão sublinhadas</h3>
+<p>Ligue a verificação ortográfica nas configurações do navegador e confira se ela está ligada em Configurações da ferramenta.</p>
+<h3>Abri pelo Safari e as notas não ficam no arquivo</h3>
+<p>Abra pelo atalho Abrir Notas, que usa o servidor local, ou pelo Chrome ou Edge.</p>
+<h3>Apareceu uma nota com “(versão de …)” no título</h3>
+<p>A mesma nota foi mudada em dois computadores antes da sincronização. Compare as duas, junte o que precisar e exclua a que sobrar.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,942 @@
+// Testes funcionais de ponta a ponta (FUN-xx). Só teclado, servidor local (modo B).
+import { test, expect } from '@playwright/test';
+import {
+  resetData, seed, readData, openApp, NEW_NOTE, createNote, announcements, lastAnnouncement, waitAnnouncement,
+  activeInfo, flushSave, DATA_FILE, expectFocusText, closeNote,
+} from '../helpers.mjs';
+import { statSync, existsSync } from 'node:fs';
+
+test.beforeEach(() => resetData());
+
+test('FUN-01 primeiro uso cria o arquivo e mostra a Home vazia', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('h1')).toHaveText('Home');
+  await expect(page).toHaveTitle('Home — Notas Workflow');
+  await expect.poll(() => existsSync(DATA_FILE)).toBe(true);
+  await expect(page.locator('#coluna-todo')).toContainText('0 notas');
+  await expect(page.locator('#resumo-status')).toHaveText('Backlog 0, Em andamento 0, Bloqueado 0, Concluído nos últimos 15 dias 0');
+});
+
+test('FUN-SC-01 atalho de nova nota em cada tela e dentro de campos', async ({ page }) => {
+  await openApp(page);
+  for (const route of ['#/', '#/notas', '#/organizar', '#/lixeira', '#/configuracoes']) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await page.keyboard.press(NEW_NOTE);
+    await expect(page.locator('dialog[open] h2')).toHaveText('Nova nota');
+    expect((await activeInfo(page)).tag).toBe('INPUT');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  }
+  // Dentro do campo de busca do topo
+  await page.locator('#campo-busca').focus();
+  await page.keyboard.press(NEW_NOTE);
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#campo-busca')).toBeFocused();
+});
+
+test('FUN-SC-02 nova nota no meio da digitação: grava antes e Esc volta ao cursor exato', async ({ page }) => {
+  await openApp(page);
+  await createNote(page, 'Primeira');
+  await page.keyboard.type('abc def');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  const before = await activeInfo(page);
+  await page.keyboard.press(NEW_NOTE);
+  await expect(page.locator('dialog[open]:not(.janela-nota)')).toBeVisible();
+  await expect.poll(() => (readData() ? readData().notes[0].content : '')).toContain('abc def');
+  await page.keyboard.press('Escape');
+  const after = await activeInfo(page);
+  expect(after.className).toContain('campo-conteudo');
+  expect(after.start).toBe(before.start);
+  expect(after.end).toBe(before.end);
+});
+
+test('FUN-SC-03 com uma confirmação aberta o atalho não abre outra janela', async ({ page }) => {
+  seed({ notes: [{ title: 'Apagar' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo').first().focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('dialog[open] h2')).toHaveText('Excluir nota');
+  await page.keyboard.press(NEW_NOTE);
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await waitAnnouncement(page, 'Responda a pergunta aberta antes de criar uma nota');
+  await expect(page.locator('dialog[open] button', { hasText: 'Não' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('a.cartao-titulo')).toHaveCount(1);
+});
+
+test('FUN-02 criar nota com status, caderno novo e pasta nova sem perder o título (3.3.7)', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press(NEW_NOTE);
+  await page.keyboard.type('Relatório mensal');
+  await page.getByRole('button', { name: 'Nova pasta…' }).click();
+  await page.keyboard.type('Projetos');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Novo caderno…' }).click();
+  await expect(page.locator('dialog[open] h2').last()).toHaveText('Novo caderno');
+  await page.keyboard.type('Site');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(page.locator('dialog[open] input[type="text"]').first()).toHaveValue('Relatório mensal');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Caderno Site');
+  await page.locator('dialog[open] select').selectOption({ label: 'Em andamento' });
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  await flushSave(page);
+  const d = readData();
+  const n = d.notes.find((x) => x.title === 'Relatório mensal');
+  expect(n.laneId).toBe('inprogress');
+  expect(d.notebooks[0].folderId).toBe(d.folders[0].id);
+  expect(n.notebookId).toBe(d.notebooks[0].id);
+});
+
+test('FUN-02b título vazio mostra erro ligado ao campo', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press(NEW_NOTE);
+  await page.keyboard.press('Enter');
+  const input = page.locator('dialog[open] input[type="text"]').first();
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toBeFocused();
+  const errId = await input.getAttribute('aria-describedby');
+  await expect(page.locator(`#${errId}`)).toContainText('Digite um título');
+});
+
+test('FUN-AS-01 digitar sem parar por 30 s: grava a cada 5 s sem mexer no foco nem no cursor', async ({ page }) => {
+  test.setTimeout(80000);
+  await openApp(page);
+  await createNote(page, 'Digitação contínua');
+  await flushSave(page);
+  const textarea = page.locator('textarea.campo-conteudo');
+  const annBefore = (await announcements(page)).length;
+  const saves = new Set();
+  const t0 = Date.now();
+  let i = 0;
+  const watch = setInterval(() => {
+    try { saves.add(statSync(DATA_FILE).mtimeMs); } catch { /* gravando */ }
+  }, 100);
+  while (Date.now() - t0 < 30000) {
+    await page.keyboard.type(`palavra${i} `, { delay: 15 });
+    i += 1;
+    const info = await activeInfo(page);
+    expect(info.className).toContain('campo-conteudo');
+    const len = await textarea.evaluate((el) => el.value.length);
+    expect(info.start).toBe(len);
+    expect(info.end).toBe(len);
+  }
+  clearInterval(watch);
+  const writes = saves.size - 1;
+  expect(writes).toBeGreaterThanOrEqual(5);
+  expect(writes).toBeLessThanOrEqual(7);
+  const ann = (await announcements(page)).slice(annBefore);
+  expect(ann).toEqual([]);
+  await expect(page.locator('#situacao-salvamento')).toContainText(/Salva em|Alterações não salvas/);
+});
+
+test('FUN-AS-02 fechar a aba 1 s depois de digitar não perde o texto', async ({ context }) => {
+  const page = await context.newPage();
+  await openApp(page);
+  await createNote(page, 'Fechar rápido');
+  await page.keyboard.type('texto importante');
+  await page.waitForTimeout(1000);
+  await page.close({ runBeforeUnload: true });
+  const page2 = await context.newPage();
+  await openApp(page2);
+  await expect.poll(async () => {
+    const d = readData();
+    return d && d.notes.some((n) => n.content.includes('texto importante'));
+  }, { timeout: 8000 }).toBe(true);
+});
+
+test('FUN-AS-03 falha de gravação: avisa uma vez, tenta de novo e não perde nada', async ({ page }) => {
+  test.setTimeout(60000);
+  await openApp(page);
+  await createNote(page, 'Falha');
+  await flushSave(page);
+  let fail = true;
+  await page.route('**/api/dados', (route) => {
+    if (route.request().method() === 'PUT' && fail) return route.fulfill({ status: 500, body: 'erro' });
+    return route.continue();
+  });
+  await page.keyboard.type('durante a falha');
+  await expect(page.locator('#situacao-salvamento')).toContainText('Não salva', { timeout: 12000 });
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  const alerts = (await announcements(page)).filter((t) => t.startsWith('Não foi possível salvar'));
+  expect(alerts.length).toBe(1);
+  fail = false;
+  await waitAnnouncement(page, 'As notas voltaram a ser salvas.');
+  expect(readData().notes[0].content).toContain('durante a falha');
+});
+
+test('FUN-DT-01 data da última atualização na tela da nota; mudar a ordem não muda a data', async ({ page }) => {
+  seed({ notes: [{ title: 'Antiga', daysAgo: 3 }, { title: 'Outra', daysAgo: 3 }] });
+  await openApp(page);
+  const before = readData().notes.find((n) => n.title === 'Outra').updatedAt;
+  // Ordem não muda a data
+  await page.locator('a.cartao-titulo', { hasText: 'Outra' }).focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 1 de 2');
+  await flushSave(page);
+  expect(readData().notes.find((n) => n.title === 'Outra').updatedAt).toBe(before);
+  await page.locator('a.cartao-titulo', { hasText: 'Antiga' }).click();
+  await expect(page.locator('#nota-atualizada')).toHaveText(/Atualizada em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}/);
+  await page.locator('textarea.campo-conteudo').fill('novo texto');
+  await expect(page.locator('#nota-atualizada')).toHaveText(/Atualizada hoje às \d{2}:\d{2}/);
+});
+
+test('FUN-SP-01 verificação ortográfica em todos os campos de texto livre e desligável', async ({ page }) => {
+  seed({ notes: [{ title: 'Ortografia' }] });
+  await openApp(page);
+  await expect(page.locator('#campo-busca')).toHaveAttribute('spellcheck', 'true');
+  await page.locator('a.cartao-titulo').first().click();
+  for (const sel of ['input.campo-titulo', 'textarea.campo-conteudo']) {
+    await expect(page.locator(sel)).toHaveAttribute('spellcheck', 'true');
+    await expect(page.locator(sel)).toHaveAttribute('lang', 'pt-BR');
+  }
+  await page.goto('/#/configuracoes');
+  await page.getByLabel('Verificar a ortografia nos campos de texto').uncheck();
+  await page.goto('/#/notas');
+  await expect(page.locator('#campo-busca')).toHaveAttribute('spellcheck', 'false');
+  await page.goto('/#/configuracoes');
+  await page.getByLabel('Verificar a ortografia nos campos de texto').check();
+  await page.getByLabel('Idioma da verificação').selectOption('en-US');
+  await page.locator('a.cartao-titulo').count();
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').first().click();
+  await expect(page.locator('textarea.campo-conteudo')).toHaveAttribute('lang', 'en-US');
+});
+
+test('FUN-HM-01 Concluído mostra só os últimos 15 dias', async ({ page }) => {
+  seed({ notes: [
+    { title: 'Há 14 dias', laneId: 'done', daysAgo: 14 },
+    { title: 'Há 15 dias', laneId: 'done', daysAgo: 14.9 },
+    { title: 'Há 16 dias', laneId: 'done', daysAgo: 16 },
+    { title: 'Backlog 1' }, { title: 'Em andamento 1', laneId: 'inprogress' }, { title: 'Bloqueado 1', laneId: 'blocked' },
+  ] });
+  await openApp(page);
+  const done = page.locator('section.coluna-done');
+  await expect(done.locator('a.cartao-titulo')).toHaveText(['Há 14 dias', 'Há 15 dias']);
+  await expect(done.getByRole('link', { name: 'Ver todas as concluídas (3)' })).toBeVisible();
+  await expect(page.locator('#resumo-status')).toHaveText('Backlog 1, Em andamento 1, Bloqueado 1, Concluído nos últimos 15 dias 2');
+  await page.keyboard.press('Alt+Shift+KeyR');
+  await waitAnnouncement(page, 'Backlog 1, Em andamento 1, Bloqueado 1, Concluído nos últimos 15 dias 2');
+});
+
+test('FUN-07 mudar status com Alt+Shift+Setas: foco acompanha, pontas avisam, desfazer', async ({ page }) => {
+  seed({ notes: [{ title: 'Tarefa A' }, { title: 'Tarefa B' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Tarefa A' }).focus();
+  await page.keyboard.press('Alt+Shift+ArrowLeft');
+  await waitAnnouncement(page, 'Já está no primeiro status');
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await waitAnnouncement(page, 'Status atualizado para Em andamento');
+  await expectFocusText(page, 'Tarefa A');
+  await expect(page.locator('section.coluna-inprogress a.cartao-titulo')).toHaveText(['Tarefa A']);
+  await expect(page.locator('#coluna-inprogress')).toContainText('1 nota');
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await waitAnnouncement(page, 'Status atualizado para Concluído');
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await waitAnnouncement(page, 'Já está no último status');
+  await expectFocusText(page, 'Tarefa A');
+  await page.keyboard.press('Control+KeyZ');
+  await waitAnnouncement(page, 'Status voltou para Bloqueado');
+  await flushSave(page);
+  const n = readData().notes.find((x) => x.title === 'Tarefa A');
+  expect(n.laneId).toBe('blocked');
+  expect(n.completedAt).toBe(null);
+});
+
+test('FUN-RF09 ordem na coluna com Ctrl+Shift+Setas', async ({ page }) => {
+  seed({ notes: [{ title: 'Um' }, { title: 'Dois' }, { title: 'Três' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Três' }).focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 2 de 3');
+  await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['Um', 'Três', 'Dois']);
+  await expectFocusText(page, 'Três');
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Já está no topo da coluna');
+  await flushSave(page);
+  expect(readData().notes.map((n) => n.title)).toEqual(['Três', 'Um', 'Dois']);
+});
+
+test('FUN-09 excluir com Delete: confirmação com Não padrão, foco na vizinha, Lixeira e desfazer', async ({ page }) => {
+  seed({ notes: [{ title: 'Primeira' }, { title: 'Segunda' }, { title: 'Terceira' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Segunda' }).focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('dialog[open]')).toContainText('Excluir a nota Segunda?');
+  await expect(page.getByRole('button', { name: 'Não' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('a.cartao-titulo')).toHaveCount(3);
+  await page.keyboard.press('Delete');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Excluir', exact: true }).click();
+  await waitAnnouncement(page, 'Nota excluída: Segunda');
+  await expect(page.locator('a.cartao-titulo')).toHaveCount(2);
+  await expectFocusText(page, 'Terceira');
+  await expect(page.locator('.aviso-desfazer')).toContainText('Nota excluída: Segunda');
+  await expectFocusText(page, 'Terceira');
+  await page.goto('/#/lixeira');
+  await expect(page.locator('.item-lixeira')).toContainText('Nota: Segunda');
+  await page.getByRole('button', { name: 'Restaurar nota Segunda' }).click();
+  await waitAnnouncement(page, /Nota restaurado|Nota restaurada|restaurado: Segunda/);
+  await page.goto('/#/');
+  await expect(page.locator('a.cartao-titulo')).toHaveCount(3);
+});
+
+test('FUN-08 trabalhar a pilha: mudar status na nota e voltar leva à próxima da coluna', async ({ page }) => {
+  seed({ notes: [{ title: 'P1' }, { title: 'P2' }, { title: 'P3' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'P1' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open] #nota-titulo')).toHaveText('P1');
+  await page.getByLabel('Status').selectOption({ label: 'Concluído' });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText('Home');
+  await expectFocusText(page, 'P2');
+  // Só editou: o foco volta para a própria nota
+  await page.keyboard.press('Enter');
+  await page.locator('textarea.campo-conteudo').fill('só editei');
+  await closeNote(page);
+  await expectFocusText(page, 'P2');
+});
+
+test('FUN-05 formatação pela barra e por Ctrl+B, com aria-pressed e anúncio', async ({ page }) => {
+  await openApp(page);
+  await createNote(page, 'Formatada');
+  await page.keyboard.type('palavra');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('Control+KeyB');
+  await waitAnnouncement(page, 'Negrito');
+  await expect(page.locator('textarea.campo-conteudo')).toHaveValue('**palavra**');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: 'Negrito' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Lista numerada' }).click();
+  await expect(page.locator('textarea.campo-conteudo')).toHaveValue('1. **palavra**');
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  // setas na barra
+  await page.getByRole('button', { name: 'Negrito' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: 'Itálico' })).toBeFocused();
+  await page.getByRole('button', { name: 'Visualizar' }).click();
+  await expect(page.locator('#nota-visualizacao ol li strong')).toHaveText('palavra');
+  await flushSave(page);
+  expect(readData().notes[0].content).toBe('<ol><li><p><strong>palavra</strong></p></li></ol>');
+});
+
+test('FUN-11 mover para caderno pelo menu Ações e anunciar o lugar', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [{ title: 'Mover' }] });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Ações da nota Mover' }).click();
+  await page.getByRole('menuitem', { name: 'Mover para caderno ou pasta…' }).click();
+  await expect(page.locator('dialog[open] h2')).toHaveText('Mover Mover para');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Agora em: Caderno Site (pasta Projetos)');
+  await expect(page.locator('.cartao-local')).toHaveText('Caderno Site (pasta Projetos)');
+});
+
+test('FUN-10 filtro Mostrar e ordem de pastas com Ctrl+Shift+Setas', async ({ page }) => {
+  seed({
+    folders: [{ id: 'f1', name: 'Alfa' }, { id: 'f2', name: 'Beta' }],
+    notebooks: [{ id: 'nb1', name: 'Caderno A', folderId: 'f1' }],
+    notes: [{ title: 'Na pasta', folderId: 'f1' }, { title: 'No caderno', notebookId: 'nb1' }, { title: 'Solta' }],
+  });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await expect(page.locator('[role="tree"]')).toBeVisible();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 1 de 2');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Aqui só pastas e cadernos mudam de ordem');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Pasta: Alfa');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Pasta: Alfa');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['Na pasta', 'No caderno']);
+  await flushSave(page);
+  expect(readData().folders.map((f) => f.name)).toEqual(['Beta', 'Alfa']);
+});
+
+test('FUN-14 Organizar: criar, renomear com F2, excluir pasta em cascata com contagem e restaurar', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [{ title: 'A', notebookId: 'nb1' }, { title: 'B', folderId: 'f1' }, { title: 'Fora' }] });
+  await openApp(page, '/#/organizar');
+  const tree = page.getByRole('tree');
+  await tree.locator('[role="treeitem"]').first().focus();
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('Projetos 2026');
+  await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Renomeado para Projetos 2026');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Pasta Projetos 2026');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  // Na árvore, só o caderno; as notas da pasta ficam na tabela abaixo dela
+  await expect(page.locator('[role="treeitem"][aria-level="2"]')).toHaveCount(1);
+  await expect(page.getByRole('table', { name: 'Notas da pasta Projetos 2026: 2 notas' })).toBeVisible();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('dialog[open]')).toContainText('1 caderno e 2 notas');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Excluir', exact: true }).click();
+  await waitAnnouncement(page, 'Pasta Projetos 2026 excluída');
+  await flushSave(page);
+  let d = readData();
+  expect(d.notes.map((n) => n.title)).toEqual(['Fora']);
+  expect(d.deleted.length).toBe(4);
+  await page.keyboard.press('Control+KeyZ');
+  await waitAnnouncement(page, 'Pasta restaurada: Projetos 2026');
+  await flushSave(page);
+  d = readData();
+  expect(d.notes.length).toBe(3);
+  expect(d.notebooks[0].folderId).toBe('f1');
+});
+
+test('FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para baixo e Esc', async ({ page }) => {
+  seed({ notes: [
+    { title: 'Relatório mensal', content: '<p>números do mês</p>' },
+    { title: 'Reunião', content: '<p>discutir o relatório e a ação</p>', laneId: 'done' },
+    { title: 'Nada a ver', content: '<p>outra coisa</p>' },
+  ] });
+  await openApp(page);
+  await page.keyboard.press('Control+Shift+KeyB');
+  await expect(page.locator('#campo-busca')).toBeFocused();
+  await page.keyboard.type('relat acao', { delay: 30 });
+  await expect(page.locator('#resultados-titulo')).toHaveText('Resultados: 2 notas');
+  await expect(page.locator('#campo-busca')).toBeFocused();
+  await expect(page.locator('.resultado a.cartao-titulo').first()).toHaveText('Reunião');
+  const tabela = page.getByRole('table', { name: 'Resultados: 2 notas' });
+  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Ações']);
+  await expect(tabela.locator('tbody tr').first().getByRole('cell').first()).toHaveText('Concluído');
+  await waitAnnouncement(page, '2 notas encontradas');
+  const n = (await announcements(page)).filter((t) => /encontrad/.test(t)).length;
+  expect(n).toBe(1);
+  await page.keyboard.press('ArrowDown');
+  await expectFocusText(page, 'Reunião');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open] #nota-titulo')).toHaveText('Reunião');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText('Resultados: 2 notas');
+  await expectFocusText(page, 'Reunião');
+  await page.locator('#campo-busca').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#campo-busca')).toHaveValue('');
+  await page.locator('#campo-busca').fill('"discutir o"');
+  await expect(page.locator('#resultados-titulo')).toHaveText('Resultados: 1 nota');
+  await page.getByLabel('Status').selectOption({ label: 'Backlog' });
+  await expect(page.locator('#resultados-titulo')).toHaveText('Resultados: 0 notas');
+  await waitAnnouncement(page, 'Nenhuma nota encontrada');
+});
+
+test('FUN-17 exportar e importar dados (.json), aceitando arquivo do NotasWorkflowNVDA', async ({ page }) => {
+  seed({ notes: [{ id: 'a', title: 'Minha nota' }] });
+  await openApp(page, '/#/configuracoes');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar dados' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^notas-workflow-\d{4}-\d{2}-\d{2}\.json$/);
+  const nvda = { format: 'notas-workflow', version: 1, folders: [], notebooks: [{ id: 'nb', name: 'Do NVDA', folderId: null, color: '#007AFF', createdAt: '2026-01-01T00:00:00.000Z' }], notes: [{ id: 'z1', title: 'Do complemento', content: '<p>oi</p>', tags: ['x'], laneId: 'blocked', notebookId: 'nb', folderId: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }] };
+  await page.locator('#arquivo-importar-dados').setInputFiles({ name: 'NotasWorkflowNVDA-data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(nvda)) });
+  await waitAnnouncement(page, /Importado: 1 notas, 1 cadernos e 0 pastas/);
+  const d = readData();
+  expect(d.notes.map((n) => n.title).sort()).toEqual(['Do complemento', 'Minha nota']);
+  expect(d.notes.find((n) => n.id === 'z1').tags).toEqual(['x']);
+  await page.locator('#arquivo-importar-dados').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"foo":1}') });
+  await waitAnnouncement(page, 'Este arquivo não tem notas do Notas Workflow.');
+});
+
+test('FUN-19 exportar como documento: Word de um caderno e Markdown de uma nota', async ({ page }) => {
+  seed({ notebooks: [{ id: 'nb1', name: 'Trabalho' }], notes: [{ title: 'Ata', notebookId: 'nb1', content: '<h2>Pauta</h2><ul><li><p>um</p></li></ul>' }] });
+  await openApp(page, '/#/configuracoes');
+  await page.getByRole('button', { name: 'Exportar como documento…' }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('dialog[open] button[type="submit"]').click()]);
+  expect(dl.suggestedFilename()).toBe('Trabalho.docx');
+  await waitAnnouncement(page, 'Exportado: 1 nota, em Trabalho.docx');
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').click();
+  await page.getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Exportar esta nota…' }).click();
+  await page.getByLabel('Formato').selectOption('md');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.locator('dialog[open] button[type="submit"]').click()]);
+  expect(dl2.suggestedFilename()).toBe('Ata.md');
+  const fs = await import('node:fs');
+  const md = fs.readFileSync(await dl2.path(), 'utf8');
+  expect(md).toContain('# Ata');
+  expect(md).toContain('## Pauta');
+  expect(md).toContain('- um');
+});
+
+test('FUN-20 nota a partir de documento (.docx gerado) e inserir documento (.eml)', async ({ page }) => {
+  await openApp(page, '/#/organizar');
+  const docx = await page.evaluate(async () => {
+    // usa o próprio exportador para gerar um .docx de teste
+    return null;
+  });
+  expect(docx).toBe(null);
+  const { NotesStore } = await import('../../src/core/store.js');
+  const { toDocx, collect } = await import('../../src/core/exporter.js');
+  const { textToHtml } = await import('../../src/core/markup.js');
+  const s = new NotesStore();
+  const n = s.createNote({ title: 'Documento de teste', content: textToHtml('## Seção\n- item **forte**\n1. primeiro\nparágrafo final') });
+  const bytes = Buffer.from(toDocx(s, collect(s, { kind: 'note', id: n.id })));
+  await page.getByRole('button', { name: 'Criar…' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Nota a partir de documento…' }).click();
+  await (await chooser).setFiles({ name: 'Relatorio.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: bytes });
+  await expect(page.locator('dialog[open] input[type="text"]').first()).toHaveValue('Relatorio');
+  await page.locator('dialog[open] button[type="submit"]').click();
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  await expect(page.locator('textarea.campo-conteudo')).toHaveValue(/Documento de teste/);
+  const value = await page.locator('textarea.campo-conteudo').inputValue();
+  expect(value).toContain('# Documento de teste');
+  expect(value).toContain('- item **forte**');
+  expect(value).toContain('1. primeiro');
+  const eml = ['From: Ana <ana@exemplo.com>', 'To: Wellington', 'Subject: =?UTF-8?B?UmV1bmnDo28=?=', 'Date: Fri, 4 Dec 2026 10:00:00 -0300', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: quoted-printable', '', 'Ol=C3=A1, segue a pauta.'].join('\r\n');
+  await page.locator('textarea.campo-conteudo').press('Control+End');
+  const chooser2 = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Inserir documento…' }).click();
+  await (await chooser2).setFiles({ name: 'mensagem.eml', mimeType: 'message/rfc822', buffer: Buffer.from(eml) });
+  await waitAnnouncement(page, 'Texto de mensagem.eml inserido');
+  const v2 = await page.locator('textarea.campo-conteudo').inputValue();
+  expect(v2).toContain('**De:** Ana <ana@exemplo.com>');
+  expect(v2).toContain('Olá, segue a pauta.');
+  const chooser3 = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Inserir documento…' }).click();
+  await (await chooser3).setFiles({ name: 'velho.doc', mimeType: 'application/msword', buffer: Buffer.from('x') });
+  await waitAnnouncement(page, /velho\.doc não pode ser lido/);
+});
+
+test('FUN-SY-01/02/03 dois computadores na mesma pasta: mescla, cópia de conflito e exclusão', async ({ browser }) => {
+  seed({ notes: [{ id: 'a', title: 'Comum' }, { id: 'b', title: 'Outra' }, { id: 'c', title: 'Apagar' }] });
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  const A = await ctxA.newPage();
+  const B = await ctxB.newPage();
+  await A.addInitScript(() => localStorage.setItem('notas-workflow-web:prefs', JSON.stringify({ device: 'Mac' })));
+  await B.addInitScript(() => localStorage.setItem('notas-workflow-web:prefs', JSON.stringify({ device: 'Windows' })));
+  await openApp(A);
+  await openApp(B);
+  // Notas diferentes
+  await A.evaluate(() => window.__nww.store.updateNote('a', { content: '<p>do Mac</p>' }));
+  await A.evaluate(() => window.__nww.persistence.save());
+  await B.evaluate(() => window.__nww.store.updateNote('b', { content: '<p>do Windows</p>' }));
+  await B.evaluate(() => window.__nww.persistence.save());
+  await A.evaluate(() => window.__nww.persistence.checkExternal());
+  let d = readData();
+  expect(d.notes.find((n) => n.id === 'a').content).toBe('<p>do Mac</p>');
+  expect(d.notes.find((n) => n.id === 'b').content).toBe('<p>do Windows</p>');
+  expect(await A.evaluate(() => window.__nww.store.getNote('b').content)).toBe('<p>do Windows</p>');
+  await waitAnnouncement(A, /Notas atualizadas de outro computador/);
+  // A mesma nota nos dois
+  await A.evaluate(() => window.__nww.store.updateNote('a', { content: '<p>versão Mac</p>' }));
+  await B.evaluate(() => window.__nww.persistence.checkExternal());
+  await B.evaluate(() => window.__nww.store.updateNote('a', { content: '<p>versão Windows</p>' }));
+  await A.evaluate(() => window.__nww.persistence.save());
+  await new Promise((r) => setTimeout(r, 20));
+  await B.evaluate(() => window.__nww.persistence.save());
+  d = readData();
+  const contents = d.notes.map((n) => n.content);
+  expect(contents).toContain('<p>versão Mac</p>');
+  expect(contents).toContain('<p>versão Windows</p>');
+  expect(d.notes.some((n) => /\(versão de (Mac|Windows)\)$/.test(n.title))).toBe(true);
+  // Exclusão não volta
+  await A.evaluate(() => window.__nww.persistence.checkExternal());
+  await A.evaluate(() => window.__nww.store.deleteNote('c'));
+  await A.evaluate(() => window.__nww.persistence.save());
+  await B.evaluate(() => window.__nww.store.updateNote('b', { title: 'Outra editada' }));
+  await B.evaluate(() => window.__nww.persistence.save());
+  d = readData();
+  expect(d.notes.some((n) => n.id === 'c')).toBe(false);
+  expect(d.notes.find((n) => n.id === 'b').title).toBe('Outra editada');
+  await ctxA.close();
+  await ctxB.close();
+});
+
+test('FUN-CORRUPT arquivo danificado é guardado e a cópia de segurança é usada', async ({ page }) => {
+  const fs = await import('node:fs');
+  seed({ notes: [{ title: 'Boa' }] });
+  fs.copyFileSync(DATA_FILE, `${DATA_FILE}.bak`);
+  fs.writeFileSync(DATA_FILE, '{ quebrado');
+  await openApp(page);
+  await expect(page.locator('#avisos-topo')).toContainText('estava danificado');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['Boa']);
+  const files = fs.readdirSync('tests/.dados');
+  expect(files.some((f) => /^notas-workflow-web\.corrupt-\d{8}-\d{6}\.json$/.test(f))).toBe(true);
+});
+
+test('FUN-27 desfazer com Ctrl+Z e aviso Desfazer que não rouba o foco', async ({ page }) => {
+  seed({ notes: [{ title: 'X' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo').focus();
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await expect(page.locator('.aviso-desfazer')).toBeVisible();
+  await expectFocusText(page, 'X');
+  await page.locator('.aviso-desfazer button').click();
+  await waitAnnouncement(page, 'Status voltou para Backlog');
+  await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['X']);
+});
+
+test('FUN-LISTA tela Notas: seções que abrem e fecham e Mostrar mais', async ({ page }) => {
+  seed({ notes: Array.from({ length: 205 }, (_, i) => ({ title: `Nota ${i + 1}` })) });
+  await openApp(page, '/#/notas');
+  const btn = page.locator('#raia-todo');
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('section.raia-todo a.cartao-titulo')).toHaveCount(200);
+  await page.getByRole('button', { name: /Mostrar mais 5 notas/ }).click();
+  await expect(page.locator('section.raia-todo a.cartao-titulo')).toHaveCount(205);
+  await expectFocusText(page, 'Nota 201');
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  await expect(btn).toBeFocused();
+});
+
+test('FUN-CONFIG intervalo do salvamento e atalho trocado', async ({ page }) => {
+  await openApp(page, '/#/configuracoes');
+  await page.getByLabel('Salvar automaticamente a cada (segundos)').fill('50');
+  await page.getByLabel('Salvar automaticamente a cada (segundos)').press('Tab');
+  await waitAnnouncement(page, 'Use um número inteiro de 1 a 30.');
+  await page.getByLabel('Salvar automaticamente a cada (segundos)').fill('3');
+  await page.getByLabel('Salvar automaticamente a cada (segundos)').press('Tab');
+  await waitAnnouncement(page, 'Salvamento automático a cada 3 segundos');
+  const field = page.getByRole('textbox', { name: 'Nova nota' });
+  await field.fill('N');
+  await field.press('Tab');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('Ctrl+Shift+B');
+  await field.press('Tab');
+  await waitAnnouncement(page, 'Já é o atalho de Buscar.');
+  // Ctrl+Shift+N é a janela anônima: o navegador nem passa a tecla para a página
+  await field.fill('Ctrl+Shift+N');
+  await field.press('Tab');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('Alt+Shift+J');
+  await field.press('Tab');
+  await page.keyboard.press('Alt+Shift+KeyJ');
+  await expect(page.locator('dialog[open] h2')).toHaveText('Nova nota');
+});
+
+test('FUN-MODO-C sem File System Access e sem servidor: usa o navegador e avisa', async ({ page }) => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync('dist/index.html', 'utf8');
+  await page.route('http://localhost:4999/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
+  await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  await page.goto('http://localhost:4999/');
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('#avisos-topo')).toContainText('As notas ficam só neste navegador');
+  await expect(page.locator('#estado-salvamento')).toHaveText(/Salvo|Alterações não salvas/);
+  await createNote(page, 'No navegador');
+  await closeNote(page);
+  await expect(page.locator('h1')).toHaveText('Home');
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['No navegador']);
+});
+
+test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava o .json nela', async ({ page }) => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync('dist/index.html', 'utf8');
+  await page.route('http://localhost:4998/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
+  await page.addInitScript(() => {
+    // Pasta simulada: o sistema de arquivos privado do navegador (mesma API dos arquivos reais).
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    const P = window.FileSystemDirectoryHandle && window.FileSystemDirectoryHandle.prototype;
+    if (P && !P.queryPermission) { P.queryPermission = async () => 'granted'; P.requestPermission = async () => 'granted'; }
+  });
+  await page.goto('http://localhost:4998/');
+  await expect(page.locator('h1')).toHaveText('Escolha a pasta das notas');
+  await page.getByRole('button', { name: 'Escolher a pasta da ferramenta…' }).click();
+  await page.waitForSelector('body.pronto');
+  await createNote(page, 'Na pasta');
+  await page.keyboard.type('conteúdo');
+  await closeNote(page);
+  await flushSave(page);
+  const text = await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory();
+    const f = await (await dir.getFileHandle('notas-workflow-web.json')).getFile();
+    return f.text();
+  });
+  expect(JSON.parse(text).notes[0].title).toBe('Na pasta');
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['Na pasta']);
+});
+
+test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota, com Título, Status, Local e Ações', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [
+    { title: 'Um' }, { title: 'Dois', notebookId: 'nb1' }, { title: 'Três', laneId: 'blocked', folderId: 'f1' },
+  ] });
+  await openApp(page);
+  const backlog = page.getByRole('table', { name: /Backlog, 2 notas/ });
+  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Ações']);
+  await expect(backlog.getByRole('rowheader')).toHaveText(['Um', 'Dois']);
+  const dois = backlog.getByRole('row', { name: /Dois/ });
+  await expect(dois.getByRole('cell')).toHaveText(['Backlog', 'Caderno Site (pasta Projetos)', '']);
+  await expect(dois.getByRole('button', { name: 'Ações da nota Dois' })).toBeVisible();
+  await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
+  await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
+  // As raias ficam uma embaixo da outra
+  const boxes = await page.locator('section.coluna').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect(boxes).toEqual([...boxes].sort((x, y) => x - y));
+  expect(new Set(boxes).size).toBe(4);
+  await page.goto('/#/notas?status=todo');
+  await expect(page.getByRole('table', { name: 'Backlog: 2 notas' }).getByRole('rowheader')).toHaveText(['Um', 'Dois']);
+});
+
+test('FUN-TAB-02 Organizar: a árvore tem só pastas e cadernos; as notas do item escolhido ficam numa tabela', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [
+    { title: 'A', notebookId: 'nb1' }, { title: 'B', folderId: 'f1' }, { title: 'Fora' },
+  ] });
+  await openApp(page, '/#/organizar');
+  await expect(page.locator('[role="treeitem"]', { hasText: /^A$/ })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Notas da pasta Projetos: 2 notas' }).getByRole('rowheader')).toHaveText(['A', 'B']);
+  const tree = page.getByRole('tree');
+  await tree.locator('[role="treeitem"]').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('table', { name: 'Notas do caderno Site: 1 nota' }).getByRole('rowheader')).toHaveText(['A']);
+  await page.keyboard.press('Enter');
+  await expectFocusText(page, 'A');
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('A renomeada');
+  await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Renomeado para A renomeada');
+  await expectFocusText(page, 'A renomeada');
+  await page.keyboard.press('End');
+  await page.locator('[role="treeitem"]', { hasText: 'Notas soltas' }).click();
+  await expect(page.getByRole('table', { name: 'Notas soltas: 1 nota' }).getByRole('rowheader')).toHaveText(['Fora']);
+});
+
+test('FUN-SC-04 atalhos padrão: Ctrl+Shift+F abre a Nova nota e Ctrl+Shift+B a busca; quem tinha os antigos passa para os novos', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('body')).toBeVisible();
+  await page.keyboard.press('Control+Shift+KeyF');
+  await expect(page.locator('dialog[open] h2')).toHaveText('Nova nota');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+KeyB');
+  await expect(page.locator('#campo-busca')).toBeFocused();
+  // Preferência gravada com os padrões antigos (versão 1.0.0) e um atalho trocado pela pessoa
+  await page.evaluate(() => localStorage.setItem('notas-workflow-web:prefs', JSON.stringify({ shortcuts: { newNote: 'Alt+Shift+KeyN', search: 'Alt+Shift+KeyB', home: 'Alt+Shift+KeyJ' } })));
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await page.keyboard.press('Control+Shift+KeyF');
+  await expect(page.locator('dialog[open] h2')).toHaveText('Nova nota');
+  await page.keyboard.press('Escape');
+  await page.goto('/#/configuracoes');
+  await expect(page.getByRole('textbox', { name: 'Nova nota' })).toHaveValue('Ctrl+Shift+F');
+  await expect(page.getByRole('textbox', { name: 'Buscar' })).toHaveValue('Ctrl+Shift+B');
+  await expect(page.getByRole('textbox', { name: 'Ir para a Home' })).toHaveValue('Alt+Shift+J');
+});
+
+test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pasta e nota a partir de documento', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notes: [{ title: 'Uma' }] });
+  await openApp(page);
+  for (const route of ['#/', '#/notas', '#/organizar', '#/lixeira', '#/configuracoes', '#/busca?q=uma']) {
+    await page.goto(`/${route}`);
+    const btn = page.locator('header').getByRole('button', { name: 'Criar…' });
+    await expect(btn, route).toHaveCount(1);
+    await btn.click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Nota a partir de documento…']);
+    await page.keyboard.press('Escape');
+    await expect(btn).toBeFocused();
+  }
+  // Também dentro de uma nota
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').first().click();
+  await expect(page.locator('header').getByRole('button', { name: 'Criar…' })).toHaveCount(1);
+  // Pasta e caderno pelo cabeçalho; no Organizar, o caderno nasce na pasta escolhida
+  await page.goto('/#/organizar');
+  await page.locator('header').getByRole('button', { name: 'Criar…' }).click();
+  await page.getByRole('menuitem', { name: 'Caderno…' }).click();
+  await expect(page.locator('dialog[open] input[type="text"]').first()).toBeFocused();
+  await page.keyboard.type('Novo caderno');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Caderno Novo caderno');
+  await flushSave(page);
+  expect(readData().notebooks.find((nb) => nb.name === 'Novo caderno').folderId).toBe('f1');
+  await page.locator('header').getByRole('button', { name: 'Criar…' }).click();
+  await page.getByRole('menuitem', { name: 'Pasta…' }).click();
+  await expect(page.locator('dialog[open] input[type="text"]').first()).toBeFocused();
+  await page.keyboard.type('Pessoal');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Pasta Pessoal');
+  // Nota pelo menu: abre a nota com o foco no Conteúdo
+  await page.locator('header').getByRole('button', { name: 'Criar…' }).click();
+  await page.getByRole('menuitem', { name: 'Nota…' }).click();
+  await expect(page.locator('dialog[open] input[type="text"]').first()).toBeFocused();
+  await page.keyboard.type('Pelo menu');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+});
+
+test('FUN-ST-01 situação do salvamento no cabeçalho: só "Salvo em DD/MM/AAAA às HH:MM", sem o nome do arquivo', async ({ page }) => {
+  seed({ notes: [{ title: 'Uma' }] });
+  await openApp(page);
+  const st = page.locator('#estado-salvamento');
+  await expect(st).toHaveText(/^\s*Salvo em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/);
+  await expect(page.locator('header')).not.toContainText('notas-workflow-web.json');
+  await expect(page.locator('header')).not.toContainText('Arquivo:');
+  await page.locator('a.cartao-titulo').first().click();
+  await page.locator('textarea.campo-conteudo').fill('mudou');
+  await page.keyboard.press('Control+KeyS');
+  await expect(st).toHaveText(/^\s*Salvo em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/);
+  await expect(page.locator('#situacao-salvamento')).toContainText(/Salva em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}/);
+});
+
+test('FUN-MD-01 a nota abre numa janela modal com o nome da nota; Esc grava e fecha, com o foco indo uma vez só para a linha', async ({ page }) => {
+  seed({ notes: [{ title: 'Primeira' }, { title: 'Segunda' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Segunda' }).focus();
+  await page.keyboard.press('Enter');
+  const dlg = page.getByRole('dialog', { name: 'Segunda' });
+  await expect(dlg).toBeVisible();
+  await expect(page.locator('dialog.janela-nota')).toHaveJSProperty('open', true);
+  // Modal: a tela de baixo continua lá, mas fora do alcance (inerte)
+  await expect(page.locator('main h1')).toHaveText('Home');
+  expect(await page.evaluate(() => document.querySelector('dialog.janela-nota').matches(':modal'))).toBe(true);
+  // Tab fica dentro da janela
+  await page.locator('dialog.janela-nota button', { hasText: 'Fechar' }).focus();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => Boolean(document.activeElement.closest('dialog.janela-nota')))).toBe(true);
+  // Esc dentro do Conteúdo, no meio da digitação: grava e fecha
+  await page.locator('textarea.campo-conteudo').click();
+  await page.keyboard.type('texto da janela');
+  await page.evaluate(() => { window.__focos = []; document.addEventListener('focusin', (e) => window.__focos.push((e.target.textContent || e.target.tagName).trim().slice(0, 20)), true); });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expectFocusText(page, 'Segunda');
+  expect(await page.evaluate(() => window.__focos)).toEqual(['Segunda']);
+  expect(readData().notes.find((n) => n.title === 'Segunda').content).toContain('texto da janela');
+  await expect(page).toHaveTitle('Home — Notas Workflow');
+  // O botão Fechar faz o mesmo
+  await page.keyboard.press('Enter');
+  await expect(dlg).toBeVisible();
+  await page.locator('dialog.janela-nota button', { hasText: 'Fechar' }).click();
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expectFocusText(page, 'Segunda');
+  // E o Voltar do navegador também
+  await page.keyboard.press('Enter');
+  await expect(dlg).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expect(page.locator('main h1')).toHaveText('Home');
+});
+
+test('FUN-MD-02 com a nota aberta: Ctrl+Shift+B fecha a nota e vai para a busca; endereço da nota abre a janela sobre a Home', async ({ page }) => {
+  seed({ notes: [{ title: 'Alfa' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo').first().click();
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(1);
+  await page.locator('textarea.campo-conteudo').fill('antes da busca');
+  await page.keyboard.press('Control+Shift+KeyB');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expect(page.locator('#campo-busca')).toBeFocused();
+  await flushSave(page);
+  expect(readData().notes[0].content).toContain('antes da busca');
+  // Endereço direto da nota
+  const id = readData().notes[0].id;
+  await page.goto(`/#/nota/${id}`);
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.getByRole('dialog', { name: 'Alfa' })).toBeVisible();
+  await expect(page.locator('main h1')).toHaveText('Home');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await expectFocusText(page, 'Alfa');
+});
+
+test('FUN-CT-01 na Home, ao lado de "Salvo em", a quantidade de notas mostradas, seguindo o filtro e as mudanças', async ({ page }) => {
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notes: [
+    { title: 'A' }, { title: 'B', laneId: 'inprogress' }, { title: 'C', laneId: 'blocked', folderId: 'f1' },
+    { title: 'Feita agora', laneId: 'done' }, { title: 'Feita há tempo', laneId: 'done', daysAgo: 40 },
+  ] });
+  await openApp(page);
+  const ct = page.locator('#contagem-notas');
+  // A concluída há 40 dias não aparece na Home, então não conta
+  await expect(ct).toHaveText('· 4 notas nesta visualização');
+  await expect(page.locator('header .estado')).toContainText(/Salvo em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}.*4 notas nesta visualização/);
+  // Excluir uma nota atualiza a conta
+  await page.locator('a.cartao-titulo', { hasText: /^A$/ }).focus();
+  await page.keyboard.press('Delete');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Excluir', exact: true }).click();
+  await expect(ct).toHaveText('· 3 notas nesta visualização');
+  // Filtro Mostrar: só a pasta Projetos
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await page.locator('[role="treeitem"]', { hasText: 'Pasta: Projetos' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(ct).toHaveText('· 1 nota nesta visualização');
+  // Com a nota aberta por cima da Home, a conta continua; nas outras telas, some
+  await page.locator('a.cartao-titulo').first().click();
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(1);
+  await expect(page.locator('#nota-titulo')).toBeFocused();
+  await expect(ct).toHaveText('· 1 nota nesta visualização');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
+  await page.goto('/#/organizar');
+  await expect(ct).toBeHidden();
+  await page.goto('/#/');
+  await expect(ct).toBeVisible();
+});
+
+test('FUN-IM-01 Configurações: baixar o modelo e importar notas de uma planilha Excel e de um .json', async ({ page }) => {
+  const { readXlsxRows, TEMPLATE_COLUMNS } = await import('../../src/core/planilha.js');
+  const { htmlToText } = await import('../../src/core/markup.js');
+  const fs = await import('node:fs');
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [{ title: 'Já existia' }] });
+  await openApp(page, '/#/configuracoes');
+  // 1. Baixar o modelo
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar modelo para importação' }).click();
+  const dl = await download;
+  expect(dl.suggestedFilename()).toBe('modelo-importacao-notas.xlsx');
+  const model = fs.readFileSync(await dl.path());
+  expect((await readXlsxRows(model)).rows[0]).toEqual(TEMPLATE_COLUMNS);
+  await waitAnnouncement(page, 'Modelo baixado: modelo-importacao-notas.xlsx');
+  // 2. Importar uma planilha preenchida (gravada por outro programa, como o Excel grava)
+  let chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar notas (Excel ou .json)…' }).click();
+  await (await chooser).setFiles('tests/fixtures/preenchida-openpyxl.xlsx');
+  const result = page.locator('#resultado-importacao');
+  await expect(result).toHaveText(/^Importadas 7 notas, com 2 pastas novas e 2 cadernos novos\./);
+  await waitAnnouncement(page, /Importadas 7 notas/);
+  let d = readData();
+  expect(d.notes).toHaveLength(8);
+  const revisar = d.notes.find((n) => n.title === 'Revisar relatório');
+  expect(revisar.notebookId).toBe('nb1');
+  expect(revisar.laneId).toBe('inprogress');
+  expect(htmlToText(revisar.content)).toBe('Linha 1\nLinha 2\n---\n## não é título\nResponsável: Wellington');
+  expect(d.folders.map((f) => f.name)).toEqual(['Projetos', 'Clientes', '2026']);
+  // As notas importadas aparecem nas tabelas
+  await page.goto('/#/organizar');
+  await expect(page.getByRole('table', { name: /Notas da pasta Projetos/ }).getByRole('rowheader')).toHaveText(['Revisar relatório']);
+  // 3. Importar um .json com uma lista de notas
+  await page.goto('/#/configuracoes');
+  fs.writeFileSync('tests/.dados/importar.json', JSON.stringify([{ Título: 'Do JSON', Status: 'Bloqueado', Pasta: 'Projetos', Caderno: 'Site', Conteúdo: 'linha 1\nlinha 2' }]));
+  chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar notas (Excel ou .json)…' }).click();
+  await (await chooser).setFiles('tests/.dados/importar.json');
+  await expect(result).toHaveText(/^Importadas 1 nota\./);
+  d = readData();
+  const j = d.notes.find((n) => n.title === 'Do JSON');
+  expect(j.laneId).toBe('blocked');
+  expect(j.notebookId).toBe('nb1');
+  expect(htmlToText(j.content)).toBe('linha 1\nlinha 2');
+  // 4. Arquivo errado: erro claro, nada importado
+  fs.writeFileSync('tests/.dados/errado.xlsx', 'não sou planilha');
+  chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar notas (Excel ou .json)…' }).click();
+  await (await chooser).setFiles('tests/.dados/errado.xlsx');
+  await expect(page.locator('#anuncio-alerta')).toContainText('não é uma planilha do Excel');
+  expect(readData().notes).toHaveLength(9);
+});

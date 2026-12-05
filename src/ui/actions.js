@@ -1,0 +1,179 @@
+// Notas Workflow Web - ações sobre notas usadas pelo board, pela lista e pela busca,
+// com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
+
+import { h, icon, nextId } from './dom.js';
+import { laneName, LANE_IDS } from '../core/model.js';
+import { announce, announceError } from './announce.js';
+import { confirmDialog, placeDialog, menuButton } from './dialogs.js';
+
+const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
+
+export function laneBadge(laneId) {
+  return h('span', { class: `etiqueta etiqueta-${laneId}` }, icon(LANE_ICON[laneId]), laneName(laneId));
+}
+
+/** Toast "Desfazer": não recebe o foco; some depois de 10 s; Ctrl+Z continua valendo. */
+let toastTimer = null;
+export function showUndo(ctx, message) {
+  const region = document.getElementById('avisos');
+  if (!region) return;
+  clearTimeout(toastTimer);
+  const btn = h('button', {
+    type: 'button',
+    class: 'botao texto',
+    onclick: () => { region.replaceChildren(); ctx.undo(); },
+  }, 'Desfazer');
+  region.replaceChildren(h('div', { class: 'aviso-desfazer' }, h('span', {}, message), btn));
+  toastTimer = setTimeout(() => region.replaceChildren(), 10000);
+}
+
+export async function deleteNoteFlow(ctx, note, { focusNext } = {}) {
+  const ok = await confirmDialog({
+    title: 'Excluir nota',
+    message: `Excluir a nota ${note.title || 'Sem título'}? Ela fica 30 dias na Lixeira.`,
+    confirmLabel: 'Excluir',
+    danger: true,
+  });
+  if (!ok) return false;
+  if (focusNext) ctx.pendingFocus = focusNext;
+  ctx.store.deleteNote(note.id);
+  announce(`Nota excluída: ${note.title || 'Sem título'}`);
+  showUndo(ctx, `Nota excluída: ${note.title || 'Sem título'}.`);
+  return true;
+}
+
+export function shiftLaneFlow(ctx, note, step) {
+  ctx.pendingFocus = { noteId: note.id };
+  const next = ctx.store.shiftLane(note.id, step);
+  if (!next) {
+    ctx.pendingFocus = null;
+    announce(step < 0 ? 'Já está no primeiro status' : 'Já está no último status');
+    return null;
+  }
+  announce(`Status atualizado para ${laneName(next.laneId)}`);
+  showUndo(ctx, `Status atualizado para ${laneName(next.laneId)}.`);
+  return next;
+}
+
+export function reorderFlow(ctx, note, step, visibleIds, { recent = false } = {}) {
+  if (recent) {
+    announce('Notas recentes ficam na ordem da última alteração; aqui a ordem não pode ser mudada');
+    return;
+  }
+  ctx.pendingFocus = { noteId: note.id };
+  const r = ctx.store.reorderNote(note.id, step, visibleIds);
+  if (r.edge) {
+    ctx.pendingFocus = null;
+    announce(r.edge === 'top' ? 'Já está no topo da coluna' : 'Já está no fim da coluna');
+    return;
+  }
+  announce(`Posição ${r.position} de ${r.total}`);
+}
+
+export async function moveFlow(ctx, note) {
+  const place = await placeDialog(ctx.store, { title: `Mover ${note.title || 'Sem título'} para`, current: note });
+  if (!place) return;
+  ctx.pendingFocus = { noteId: note.id };
+  ctx.store.moveNote(note.id, place);
+  announce(`Agora em: ${ctx.store.placeLabel(place)}`);
+}
+
+/** Trata as teclas de uma nota num cartão ou item. Devolve true se tratou. */
+export function noteKeys(ctx, e, note, { visibleIds, recent = false, neighbours }) {
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    e.preventDefault();
+    shiftLaneFlow(ctx, note, e.key === 'ArrowRight' ? 1 : -1);
+    return true;
+  }
+  if (mod && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    reorderFlow(ctx, note, e.key === 'ArrowUp' ? -1 : 1, visibleIds(), { recent });
+    return true;
+  }
+  if (e.key === 'Delete' && !mod && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    const n = neighbours ? neighbours() : null;
+    deleteNoteFlow(ctx, note, { focusNext: n });
+    return true;
+  }
+  return false;
+}
+
+/** Link do título de uma nota, com as teclas de status, ordem e exclusão. */
+export function noteLink(ctx, note, { visibleIds, recent = false, neighbours, from, onKey } = {}) {
+  return h('a', {
+    href: `#/nota/${encodeURIComponent(note.id)}`,
+    id: nextId('nota'),
+    class: 'cartao-titulo',
+    dataset: { noteId: note.id },
+    onclick: (e) => { e.preventDefault(); ctx.openNote(note.id, { from }); },
+    onkeydown: (e) => {
+      const cur = ctx.store.getNote(note.id) || note;
+      if (onKey && onKey(e, cur)) return;
+      noteKeys(ctx, e, cur, { visibleIds: visibleIds || (() => [note.id]), recent, neighbours });
+    },
+  }, note.title || 'Sem título');
+}
+
+/** Botão de três pontos com o menu Ações da nota. */
+export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, from, extraItems } = {}) {
+  return menuButton({
+    label: '',
+    iconName: 'more',
+    ariaLabel: `Ações da nota ${note.title || 'Sem título'}`,
+    className: 'botao icone-so',
+    items: () => {
+      const cur = ctx.store.getNote(note.id);
+      if (!cur) return [];
+      const i = LANE_IDS.indexOf(cur.laneId);
+      return [
+        { label: 'Abrir', action: () => ctx.openNote(cur.id, { from }) },
+        ...(extraItems ? extraItems(cur) : []),
+        i < LANE_IDS.length - 1 && { label: `Mover para ${laneName(LANE_IDS[i + 1])}`, action: () => shiftLaneFlow(ctx, cur, 1) },
+        i > 0 && { label: `Voltar para ${laneName(LANE_IDS[i - 1])}`, action: () => shiftLaneFlow(ctx, cur, -1) },
+        !recent && visibleIds && { label: 'Subir uma posição', action: () => reorderFlow(ctx, cur, -1, visibleIds()) },
+        !recent && visibleIds && { label: 'Descer uma posição', action: () => reorderFlow(ctx, cur, 1, visibleIds()) },
+        { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
+        { label: 'Excluir…', action: () => deleteNoteFlow(ctx, cur, { focusNext: neighbours ? neighbours() : null }) },
+      ];
+    },
+  });
+}
+
+/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Status, Local, Ações. */
+export function noteRow(ctx, note, opts = {}) {
+  const place = ctx.store.placeOf(note);
+  return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
+    h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts)),
+    h('td', { class: 'col-status' }, laneBadge(note.laneId)),
+    h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
+    h('td', { class: 'col-acoes' }, noteMenu(ctx, note, opts)));
+}
+
+/** Tabela de notas, uma linha por nota. rows: elementos <tr> (de noteRow). */
+export function noteTable({ labelledBy, label, rows, className = '' }) {
+  const tbody = h('tbody', {}, ...rows);
+  const table = h('table', { class: `tabela-notas ${className}`, 'aria-labelledby': labelledBy, 'aria-label': labelledBy ? undefined : label },
+    h('thead', {}, h('tr', {},
+      h('th', { scope: 'col', class: 'col-titulo' }, 'Título'),
+      h('th', { scope: 'col', class: 'col-status' }, 'Status'),
+      h('th', { scope: 'col', class: 'col-local' }, 'Local'),
+      h('th', { scope: 'col', class: 'col-acoes' }, 'Ações'))),
+    tbody);
+  return h('div', { class: 'tabela-rolagem' }, table);
+}
+
+export function focusNoteCard(container, noteId) {
+  const link = container.querySelector(`a[data-note-id="${CSS.escape(noteId)}"]`);
+  if (link) {
+    link.focus();
+    link.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  return false;
+}
+
+export function reportError(err) {
+  announceError(err && err.message ? err.message : 'Algo deu errado.');
+}

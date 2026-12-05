@@ -1,0 +1,27 @@
+{
+  "name": "notas-workflow-web",
+  "version": "1.0.0",
+  "description": "Notas e tarefas em status, cadernos e pastas, num arquivo .json local (OneDrive), acessível (WCAG 2.2 AA).",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/run-all.mjs",
+    "test:rapido": "node tests/run-all.mjs --rapido",
+    "test:unidade": "node --test tests/unit/core.test.mjs tests/unit/export.test.mjs tests/unit/more.test.mjs",
+    "test:funcional": "node build.mjs && npx playwright test tests/e2e",
+    "test:acessibilidade": "node build.mjs && npx playwright test tests/a11y",
+    "test:seguranca": "node build.mjs && npx playwright test tests/security",
+    "test:desempenho": "node build.mjs && npx playwright test tests/perf",
+    "test:todos-navegadores": "NWW_TODOS_NAVEGADORES=1 node tests/run-all.mjs",
+    "release": "node release.mjs",
+    "ganchos": "git config core.hooksPath .githooks"
+  },
+  "author": "Wellington Cruz",
+  "license": "GPL-2.0-only",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.63.0",
+    "esbuild": "^0.28.2"
+  },
+  "type": "module",
+  "private": true
+}

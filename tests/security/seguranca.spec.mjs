@@ -1,0 +1,202 @@
+// Testes de segurança (SEG-xx): sem rede, CSP, nada executado das notas, servidor local
+// fechado para fora, limites de tamanho e código sem padrões proibidos.
+import { test, expect } from '@playwright/test';
+import http from 'node:http';
+import { readFileSync, readdirSync, statSync, openSync, closeSync, ftruncateSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { resetData, seed, openApp, createNote, flushSave, DATA_DIR, DATA_FILE, waitAnnouncement, closeNote,
+} from '../helpers.mjs';
+
+const PORT = 4820;
+
+test.beforeEach(() => resetData());
+
+test('SEG-01 nenhuma requisição para fora do computador num uso completo', async ({ page }) => {
+  const external = [];
+  page.on('request', (req) => {
+    const u = req.url();
+    if (!u.startsWith(`http://127.0.0.1:${PORT}/`) && !u.startsWith('blob:') && !u.startsWith('data:')) external.push(u);
+  });
+  seed({ notes: [{ title: 'Uma nota', content: '<p>texto</p>' }] });
+  await openApp(page);
+  await createNote(page, 'Outra');
+  await page.keyboard.type('conteúdo com ação');
+  await closeNote(page);
+  await expect(page.locator('h1')).toHaveText('Home');
+  await page.locator('#campo-busca').fill('acao');
+  await expect(page.locator('#resultados-titulo')).toHaveText(/Resultados: 1 nota/);
+  for (const r of ['#/notas', '#/organizar', '#/lixeira', '#/configuracoes']) await page.goto(`/${r}`);
+  await page.goto('/manual.html');
+  expect(external).toEqual([]);
+});
+
+test('SEG-02 Content-Security-Policy: sem script inline genérico, sem eval, sem origens de fora', async ({ page }) => {
+  const html = readFileSync('dist/index.html', 'utf8');
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+  expect(csp).toContain("default-src 'none'");
+  expect(csp).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
+  expect(csp).not.toContain('unsafe-inline');
+  expect(csp).not.toContain('unsafe-eval');
+  expect(csp).not.toMatch(/https?:/);
+  const errors = [];
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
+  await openApp(page);
+  await createNote(page, 'CSP');
+  await page.goto('/#/organizar');
+  expect(errors).toEqual([]);
+  // Um script colocado na página (como faria um conteúdo hostil) é recusado pela CSP.
+  const blocked = await page.evaluate(() => new Promise((resolve) => {
+    document.addEventListener('securitypolicyviolation', (e) => resolve(e.violatedDirective), { once: true });
+    const sc = document.createElement('script');
+    sc.textContent = 'window.__injetado = 1';
+    document.body.append(sc);
+    setTimeout(() => resolve(window.__injetado ? 'executou' : 'sem evento'), 500);
+  }));
+  expect(blocked).toMatch(/^script-src/);
+  expect(await page.evaluate(() => window.__injetado)).toBeUndefined();
+});
+
+test('SEG-03 HTML hostil no arquivo nunca é executado nem vira página', async ({ page }) => {
+  seed({ notes: [{
+    title: '<img src=x onerror="window.__pwned=1">Título hostil',
+    content: '<p>oi</p><script>window.__pwned=2</script><img src=x onerror="window.__pwned=3"><a href="javascript:window.__pwned=4">clique</a><iframe src="https://exemplo.com"></iframe><style>body{display:none}</style><p onclick="window.__pwned=5">fim</p>',
+  }] });
+  await openApp(page);
+  const link = page.locator('a.cartao-titulo').first();
+  await expect(link).toHaveText('<img src=x onerror="window.__pwned=1">Título hostil');
+  await link.click();
+  await page.getByRole('button', { name: 'Visualizar' }).click();
+  const prev = page.locator('#nota-visualizacao');
+  await expect(prev).toContainText('oi');
+  await expect(prev).toContainText('fim');
+  expect(await prev.locator('script, img, iframe, a, style, [onclick]').count()).toBe(0);
+  await page.goto('/#/busca?q=oi');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+  await expect(page.locator('body')).toBeVisible();
+});
+
+function req(pathname, { method = 'GET', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method, headers }, (res) => {
+      let data = '';
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body: data, headers: res.headers }));
+    });
+    r.on('error', reject);
+    if (body) r.write(body);
+    r.end();
+  });
+}
+
+test('SEG-04 servidor local: token, Host, Origin, rotas fixas e só JSON válido', async ({ page }) => {
+  seed({ notes: [{ title: 'Segredo' }] });
+  expect((await req('/api/dados')).status).toBe(403);
+  expect((await req('/api/dados', { headers: { 'X-NWW-Token': 'errado' } })).status).toBe(403);
+  await page.goto('/');
+  const token = await page.locator('meta[name="nww-token"]').getAttribute('content');
+  expect(token).toMatch(/^[0-9a-f]{48}$/);
+  const ok = await req('/api/dados', { headers: { 'X-NWW-Token': token } });
+  expect(ok.status).toBe(200);
+  expect(ok.headers['x-content-type-options']).toBe('nosniff');
+  expect((await req('/api/dados', { headers: { 'X-NWW-Token': token, Host: `evil.example:${PORT}` } })).status).toBe(403);
+  expect((await req('/api/dados', { headers: { 'X-NWW-Token': token, Origin: 'http://evil.example' } })).status).toBe(403);
+  for (const p of ['/servidor.mjs', '/../servidor.mjs', '/%2e%2e/servidor.mjs', '/notas-workflow-web.json', '/package.json', '/api/../servidor.mjs']) {
+    expect((await req(p)).status, p).toBe(404);
+  }
+  const before = readFileSync(DATA_FILE, 'utf8');
+  const bad = await req('/api/dados', { method: 'PUT', headers: { 'X-NWW-Token': token, 'Content-Type': 'application/json' }, body: '{ não é json' });
+  expect(bad.status).toBe(500);
+  expect(readFileSync(DATA_FILE, 'utf8')).toBe(before);
+  // O token muda a cada início do servidor: não fica gravado em nenhum arquivo.
+  expect(readFileSync('dist/index.html', 'utf8')).toContain('<meta name="nww-token" content="">');
+});
+
+test('SEG-05 arquivo acima de 200 MB não é lido: é guardado com outro nome e nada é sobrescrito', async ({ page }) => {
+  resetData();
+  const fd = openSync(DATA_FILE, 'w');
+  ftruncateSync(fd, 201 * 1024 * 1024);
+  closeSync(fd);
+  await openApp(page);
+  await expect(page.locator('#avisos-topo')).toContainText('mais de 200 MB');
+  const files = readdirSync(DATA_DIR);
+  const kept = files.find((f) => /^notas-workflow-web\.corrupt-\d{8}-\d{6}\.json$/.test(f));
+  expect(kept).toBeTruthy();
+  expect(statSync(path.join(DATA_DIR, kept)).size).toBe(201 * 1024 * 1024);
+});
+
+test('SEG-06 o conteúdo das notas nunca vai para o console', async ({ page }) => {
+  const logs = [];
+  page.on('console', (m) => logs.push(m.text()));
+  await openApp(page);
+  await createNote(page, 'Título-secreto-123');
+  await page.keyboard.type('conteudo-secreto-456');
+  await flushSave(page);
+  await page.route('**/api/dados', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500 }) : r.continue()));
+  await page.keyboard.type(' mais');
+  await flushSave(page);
+  expect(logs.join('\n')).not.toMatch(/secreto/);
+});
+
+test('SEG-07 importação de arquivo hostil: tipos e IDs inválidos descartados', async ({ page }) => {
+  await openApp(page, '/#/configuracoes');
+  const hostile = {
+    notes: [
+      { id: '../../etc/passwd', title: 'caminho' },
+      { id: 'ok-1', title: 'x'.repeat(5000), content: 12345, laneId: 'hack', notebookId: 'nao-existe' },
+      { id: 'ok-2', title: { toString: 'x' }, content: 'a'.repeat(2 * 1024 * 1024) },
+      { id: '__proto__', title: 'proto' },
+    ],
+    __proto__: { polluted: true },
+  };
+  await page.locator('#arquivo-importar-dados').setInputFiles({ name: 'h.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(hostile)) });
+  await waitAnnouncement(page, /Importado:/);
+  const d = JSON.parse(readFileSync(DATA_FILE, 'utf8'));
+  const ids = d.notes.map((n) => n.id);
+  expect(ids).not.toContain('../../etc/passwd');
+  const n1 = d.notes.find((n) => n.id === 'ok-1');
+  expect(n1.title.length).toBe(200);
+  expect(n1.content).toBe('');
+  expect(n1.laneId).toBe('todo');
+  expect(n1.notebookId).toBe(null);
+  expect(d.notes.find((n) => n.id === 'ok-2').content).toBe('');
+  expect(await page.evaluate(() => ({}).polluted)).toBeUndefined();
+});
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((f) => {
+    const p = path.join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+test('SEG-08 código sem eval, Function, innerHTML, document.write nem requisições para fora', () => {
+  const banned = [/\beval\s*\(/, /new\s+Function\s*\(/, /\.innerHTML\s*=/, /\.outerHTML\s*=/, /insertAdjacentHTML/, /document\.write/, /https?:\/\/(?!127\.0\.0\.1|localhost|www\.w3\.org|schemas\.openxmlformats|purl\.org)/];
+  const found = [];
+  for (const f of [...walk('src').filter((x) => x.endsWith('.js')), 'servidor.mjs']) {
+    const lines = readFileSync(f, 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      for (const re of banned) if (re.test(line)) found.push(`${f}:${i + 1}: ${line.trim().slice(0, 100)}`);
+    });
+  }
+  expect(found, found.join('\n')).toEqual([]);
+  const srv = readFileSync('servidor.mjs', 'utf8');
+  expect(srv).toContain("server.listen(PORT, '127.0.0.1'");
+  expect(existsSync('dist/index.html')).toBe(true);
+});
+
+test('SEG-09 excluir sempre pergunta com Não como padrão', async ({ page }) => {
+  seed({ folders: [{ id: 'f', name: 'P' }], notes: [{ title: 'N', folderId: 'f' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo').focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('dialog[open]').getByRole('button', { name: 'Não' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.goto('/#/organizar');
+  await page.getByRole('tree').locator('[role="treeitem"]').first().focus();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('dialog[open]').getByRole('button', { name: 'Não' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(JSON.parse(readFileSync(DATA_FILE, 'utf8')).notes.length).toBe(1);
+});

@@ -1,0 +1,485 @@
+// Notas Workflow Web - janelas modais (elemento <dialog> nativo) e menus de ações.
+// Toda janela devolve o foco ao elemento que a abriu, na mesma posição do cursor.
+
+import { h, nextId, icon } from './dom.js';
+import { Tree } from './tree.js';
+import { LANES, MAX_TITLE, MAX_NAME } from '../core/model.js';
+import { announce, announceError } from './announce.js';
+
+let openCount = 0;
+let confirmOpen = 0;
+
+export function isModalOpen() {
+  return openCount > 0;
+}
+
+export function isConfirmOpen() {
+  return confirmOpen > 0;
+}
+
+function rememberFocus() {
+  const el = document.activeElement;
+  const sel = el && 'selectionStart' in el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+  return () => {
+    if (el && el.isConnected) {
+      el.focus({ preventScroll: true });
+      if (sel && typeof el.setSelectionRange === 'function') {
+        try { el.setSelectionRange(sel.start, sel.end); } catch { /* campo sem seleção */ }
+      }
+    }
+  };
+}
+
+/** Abre uma janela. build(close) devolve {body, initialFocus}. Resolve com o valor de close(v). */
+export function modal({ title, build, className = '', isConfirm = false }) {
+  return new Promise((resolve) => {
+    const restore = rememberFocus();
+    const titleId = nextId('dlg-titulo');
+    const dlg = h('dialog', { class: `janela ${className}`, 'aria-labelledby': titleId });
+    let done = false;
+    const close = (value) => {
+      if (done) return;
+      done = true;
+      openCount -= 1;
+      if (isConfirm) confirmOpen -= 1;
+      dlg.close();
+      dlg.remove();
+      restore();
+      resolve(value);
+    };
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(undefined); });
+    // Mantém o Tab dentro da janela (sem fugir para a barra do navegador).
+    dlg.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const items = [...dlg.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex="0"]')]
+        .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    const { body, initialFocus } = build(close);
+    dlg.append(h('h2', { id: titleId, class: 'janela-titulo' }, title), body);
+    document.body.append(dlg);
+    openCount += 1;
+    if (isConfirm) confirmOpen += 1;
+    dlg.showModal();
+    const first = typeof initialFocus === 'function' ? initialFocus() : initialFocus;
+    if (first) first.focus();
+  });
+}
+
+function buttons(...list) {
+  return h('div', { class: 'janela-botoes' }, ...list);
+}
+
+/** Pergunta Sim/Não com Não como padrão (RS-09). */
+export function confirmDialog({ title, message, confirmLabel = 'Sim', cancelLabel = 'Não', danger = false }) {
+  return modal({
+    title,
+    isConfirm: true,
+    build(close) {
+      const no = h('button', { type: 'button', class: 'botao secundario', onclick: () => close(false) }, cancelLabel);
+      const yes = h('button', { type: 'button', class: `botao ${danger ? 'perigo' : 'primario'}`, onclick: () => close(true) }, confirmLabel);
+      const msgId = nextId('msg');
+      const body = h('div', {}, h('p', { id: msgId }, message), buttons(no, yes));
+      setTimeout(() => body.closest('dialog') && body.closest('dialog').setAttribute('aria-describedby', msgId));
+      return { body, initialFocus: no };
+    },
+  });
+}
+
+/** Pede um texto (nome de pasta, caderno, título). Resolve com o texto ou undefined. */
+export function promptDialog({ title, label, value = '', okLabel = 'OK', max = MAX_NAME, spellcheck = true }) {
+  return modal({
+    title,
+    build(close) {
+      const id = nextId('campo');
+      const errId = nextId('erro');
+      const input = h('input', { id, type: 'text', value, maxlength: max, spellcheck: spellcheck ? 'true' : 'false', lang: 'pt-BR', autocomplete: 'off', 'aria-describedby': errId, required: true });
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const form = h('form', {
+        method: 'dialog',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const v = input.value.trim();
+          if (!v) {
+            err.hidden = false;
+            err.replaceChildren(icon('warn'), ' O nome não pode ficar vazio.');
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
+            announceError('O nome não pode ficar vazio.');
+            return;
+          }
+          close(v);
+        },
+      },
+      h('label', { for: id }, label), input, err,
+      buttons(
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+        h('button', { type: 'submit', class: 'botao primario' }, okLabel),
+      ));
+      return { body: form, initialFocus: () => { input.select(); return input; } };
+    },
+  });
+}
+
+// ---- árvores de lugares ---------------------------------------------------------------
+
+/** Nós da árvore Local: Nota solta, pastas (com seus cadernos) e cadernos sem pasta. */
+export function placeNodes(store, { includeLoose = true, foldersOnly = false } = {}) {
+  const nodes = [];
+  if (includeLoose) nodes.push({ id: 'loose', label: foldersOnly ? 'Sem pasta' : 'Nota solta (sem caderno nem pasta)', place: { notebookId: null, folderId: null } });
+  for (const f of store.folders) {
+    const nbs = store.notebooksIn(f.id);
+    const node = {
+      id: `f:${f.id}`,
+      icon: 'folder',
+      label: `Pasta ${f.name}`,
+      description: `${nbs.length} ${nbs.length === 1 ? 'caderno' : 'cadernos'}`,
+      place: { notebookId: null, folderId: f.id },
+    };
+    if (!foldersOnly) node.children = nbs.map((nb) => ({ id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno ${nb.name}`, place: { notebookId: nb.id, folderId: null } }));
+    nodes.push(node);
+  }
+  if (!foldersOnly) {
+    for (const nb of store.notebooksIn(null)) nodes.push({ id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno ${nb.name}`, place: { notebookId: nb.id, folderId: null } });
+  }
+  return nodes;
+}
+
+export function placeKey(place) {
+  if (!place) return 'loose';
+  if (place.notebookId) return `nb:${place.notebookId}`;
+  if (place.folderId) return `f:${place.folderId}`;
+  return 'loose';
+}
+
+/** Árvore Local (Nova nota, nota, Mover para). */
+export function locationTree(store, { labelledBy, current, onActivate, onSelect }) {
+  const tree = new Tree({ labelledBy, onActivate, onSelect, className: 'arvore-local' });
+  tree.setNodes(placeNodes(store), { activeId: placeKey(current) });
+  tree.reveal(placeKey(current), { focus: false });
+  tree.refresh = (place) => {
+    tree.setNodes(placeNodes(store), { activeId: placeKey(place) });
+    tree.reveal(placeKey(place), { focus: false });
+  };
+  return tree;
+}
+
+/** "Mover … para": resolve com o lugar escolhido ou undefined. */
+export function placeDialog(store, { title, current }) {
+  return modal({
+    title,
+    build(close) {
+      const labelId = nextId('rot');
+      let chosen = current;
+      const tree = locationTree(store, {
+        labelledBy: labelId,
+        current,
+        onSelect: (n) => { chosen = n.place; },
+        onActivate: (n) => close(n.place),
+      });
+      const body = h('div', {},
+        h('p', { id: labelId, class: 'rotulo' }, 'Local'),
+        tree.el,
+        buttons(
+          h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+          h('button', { type: 'button', class: 'botao primario', onclick: () => close(chosen) }, 'OK'),
+        ));
+      return { body, initialFocus: () => { tree.focus(); return null; } };
+    },
+  });
+}
+
+/** Mover caderno: Sem pasta ou uma pasta. */
+export function folderDialog(store, { title, current }) {
+  return modal({
+    title,
+    build(close) {
+      const labelId = nextId('rot');
+      let chosen = current || null;
+      const tree = new Tree({
+        labelledBy: labelId,
+        onSelect: (n) => { chosen = n.place.folderId; },
+        onActivate: (n) => close({ folderId: n.place.folderId }),
+      });
+      tree.setNodes(placeNodes(store, { foldersOnly: true }), { activeId: current ? `f:${current}` : 'loose' });
+      const body = h('div', {},
+        h('p', { id: labelId, class: 'rotulo' }, 'Pasta'),
+        tree.el,
+        buttons(
+          h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+          h('button', { type: 'button', class: 'botao primario', onclick: () => close({ folderId: chosen }) }, 'OK'),
+        ));
+      return { body, initialFocus: () => { tree.focus(); return null; } };
+    },
+  });
+}
+
+// ---- Novo caderno e Nova nota ---------------------------------------------------------
+
+export async function newFolderFlow(ctx) {
+  const name = await promptDialog({ title: 'Nova pasta', label: 'Nome da pasta' });
+  if (!name) return null;
+  const f = ctx.store.createFolder(name);
+  announce(`Pasta ${f.name} criada`);
+  return f;
+}
+
+export function newNotebookDialog(ctx, { folderId = null } = {}) {
+  const { store } = ctx;
+  return modal({
+    title: 'Novo caderno',
+    build(close) {
+      const nameId = nextId('campo');
+      const folderSel = nextId('campo');
+      const errId = nextId('erro');
+      const name = h('input', { id: nameId, type: 'text', maxlength: MAX_NAME, spellcheck: 'true', lang: 'pt-BR', autocomplete: 'off', required: true, 'aria-describedby': errId });
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const select = h('select', { id: folderSel });
+      const fill = (selected) => {
+        select.replaceChildren(h('option', { value: '' }, 'Nenhuma pasta'), ...store.folders.map((f) => h('option', { value: f.id, selected: f.id === selected }, f.name)));
+        select.value = selected || '';
+      };
+      fill(folderId);
+      const create = h('button', { type: 'submit', class: 'botao primario' }, 'Criar');
+      const form = h('form', {
+        onsubmit: (e) => {
+          e.preventDefault();
+          const v = name.value.trim();
+          if (!v) {
+            err.hidden = false;
+            err.replaceChildren(icon('warn'), ' O nome não pode ficar vazio.');
+            name.setAttribute('aria-invalid', 'true');
+            name.focus();
+            announceError('O nome não pode ficar vazio.');
+            return;
+          }
+          const nb = store.createNotebook(v, select.value || null);
+          announce(`Caderno ${nb.name} criado`);
+          close(nb);
+        },
+      },
+      h('div', { class: 'campo' }, h('label', { for: nameId }, 'Nome'), name, err),
+      h('div', { class: 'campo' }, h('label', { for: folderSel }, 'Pasta'), select),
+      h('button', {
+        type: 'button',
+        class: 'botao secundario',
+        onclick: async () => {
+          const f = await newFolderFlow(ctx);
+          if (f) { fill(f.id); select.focus(); }
+        },
+      }, 'Nova pasta…'),
+      buttons(h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'), create));
+      return { body: form, initialFocus: name };
+    },
+  });
+}
+
+/** Nova nota: Título, Local, Novo caderno…, Nova pasta…, Status. Resolve com a nota criada. */
+export function newNoteDialog(ctx, { title = '', laneId, place } = {}) {
+  const { store, prefs } = ctx;
+  const startPlace = place || prefs.lastPlace || { notebookId: null, folderId: null };
+  const startLane = laneId || prefs.lastLane || 'todo';
+  return modal({
+    title: 'Nova nota',
+    className: 'janela-larga',
+    build(close) {
+      const titleId = nextId('campo');
+      const errId = nextId('erro');
+      const placeLabel = nextId('rot');
+      const laneSelId = nextId('campo');
+      let chosen = store.validPlace(startPlace);
+      const input = h('input', {
+        id: titleId, type: 'text', value: title, maxlength: MAX_TITLE, required: true, autocomplete: 'off',
+        spellcheck: prefs.spellcheck ? 'true' : 'false', lang: prefs.spellLang, 'aria-describedby': errId,
+      });
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const lane = h('select', { id: laneSelId }, ...LANES.map((l) => h('option', { value: l.id, selected: l.id === startLane }, l.name)));
+      const submit = () => {
+        const v = input.value.trim();
+        if (!v) {
+          err.hidden = false;
+          err.replaceChildren(icon('warn'), ' Digite um título para a nota.');
+          input.setAttribute('aria-invalid', 'true');
+          input.focus();
+          announceError('Digite um título para a nota.');
+          return;
+        }
+        const note = store.createNote({ title: v, laneId: lane.value, ...chosen });
+        ctx.savePrefs({ lastLane: lane.value, lastPlace: chosen });
+        close(note);
+      };
+      const tree = locationTree(store, {
+        labelledBy: placeLabel,
+        current: chosen,
+        onSelect: (n) => { chosen = n.place; },
+        onActivate: (n) => { chosen = n.place; submit(); },
+      });
+      const form = h('form', { onsubmit: (e) => { e.preventDefault(); submit(); } },
+        h('div', { class: 'campo' }, h('label', { for: titleId }, 'Título'), input, err),
+        h('div', { class: 'campo' }, h('p', { id: placeLabel, class: 'rotulo' }, 'Local'), tree.el),
+        h('div', { class: 'linha-botoes' },
+          h('button', {
+            type: 'button',
+            class: 'botao secundario',
+            onclick: async () => {
+              const folderId = chosen.folderId || (chosen.notebookId && store.getNotebook(chosen.notebookId) ? store.getNotebook(chosen.notebookId).folderId : null);
+              const nb = await newNotebookDialog(ctx, { folderId });
+              if (nb) { chosen = { notebookId: nb.id, folderId: null }; tree.refresh(chosen); tree.focus(); }
+            },
+          }, 'Novo caderno…'),
+          h('button', {
+            type: 'button',
+            class: 'botao secundario',
+            onclick: async () => {
+              const f = await newFolderFlow(ctx);
+              if (f) { chosen = { notebookId: null, folderId: f.id }; tree.refresh(chosen); tree.focus(); }
+            },
+          }, 'Nova pasta…')),
+        h('div', { class: 'campo' }, h('label', { for: laneSelId }, 'Status'), lane),
+        buttons(
+          h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+          h('button', { type: 'submit', class: 'botao primario' }, 'Criar'),
+        ));
+      return { body: form, initialFocus: input };
+    },
+  });
+}
+
+// ---- filtro Mostrar -------------------------------------------------------------------
+
+export function filterNodes(store) {
+  const nodes = [
+    { id: 'all', label: 'Todas as notas', filter: { kind: 'all', id: null } },
+    { id: 'loose', label: 'Notas soltas', filter: { kind: 'loose', id: null } },
+    { id: 'recent', label: 'Notas recentes', filter: { kind: 'recent', id: null } },
+  ];
+  for (const f of store.folders) {
+    nodes.push({
+      id: `f:${f.id}`,
+      icon: 'folder',
+      label: `Pasta: ${f.name}`,
+      filter: { kind: 'folder', id: f.id },
+      reorder: { kind: 'folder', id: f.id },
+      children: store.notebooksIn(f.id).map((nb) => ({ id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno: ${nb.name}`, filter: { kind: 'notebook', id: nb.id }, reorder: { kind: 'notebook', id: nb.id } })),
+    });
+  }
+  for (const nb of store.notebooksIn(null)) nodes.push({ id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno: ${nb.name}`, filter: { kind: 'notebook', id: nb.id }, reorder: { kind: 'notebook', id: nb.id } });
+  return nodes;
+}
+
+export function filterKey(filter) {
+  if (!filter || filter.kind === 'all') return 'all';
+  if (filter.kind === 'folder') return `f:${filter.id}`;
+  if (filter.kind === 'notebook') return `nb:${filter.id}`;
+  return filter.kind;
+}
+
+export function filterLabel(store, filter) {
+  if (!filter || filter.kind === 'all') return 'Todas as notas';
+  if (filter.kind === 'loose') return 'Notas soltas';
+  if (filter.kind === 'recent') return 'Notas recentes';
+  if (filter.kind === 'folder') { const f = store.getFolder(filter.id); return f ? `Pasta: ${f.name}` : 'Todas as notas'; }
+  if (filter.kind === 'notebook') { const nb = store.getNotebook(filter.id); return nb ? `Caderno: ${nb.name}` : 'Todas as notas'; }
+  return 'Todas as notas';
+}
+
+/** Ctrl+Shift+Setas numa árvore de lugares (RF-10). Devolve true se tratou a tecla. */
+export function handlePlaceReorder(ctx, e, node, tree, rebuild) {
+  const mod = e.ctrlKey || e.metaKey;
+  if (!(mod && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) return false;
+  if (!node.reorder) { announce('Aqui só pastas e cadernos mudam de ordem'); return true; }
+  const r = ctx.store.reorderPlace(node.reorder.kind, node.reorder.id, e.key === 'ArrowUp' ? -1 : 1);
+  if (r.edge) { announce(r.edge === 'top' ? 'Já está no topo da lista' : 'Já está no fim da lista'); return true; }
+  rebuild();
+  tree.reveal(node.id);
+  announce(`Posição ${r.position} de ${r.total}`);
+  return true;
+}
+
+export function filterDialog(ctx, current) {
+  const { store } = ctx;
+  return modal({
+    title: 'Mostrar',
+    build(close) {
+      const labelId = nextId('rot');
+      const tree = new Tree({
+        labelledBy: labelId,
+        onActivate: (n) => close(n.filter),
+        onKey: (e, n) => handlePlaceReorder(ctx, e, n, tree, () => tree.setNodes(filterNodes(store))),
+      });
+      tree.setNodes(filterNodes(store), { activeId: filterKey(current) });
+      tree.reveal(filterKey(current), { focus: false });
+      const body = h('div', {},
+        h('p', { id: labelId, class: 'rotulo' }, 'Mostrar quais notas'),
+        tree.el,
+        h('p', { class: 'dica' }, 'Enter escolhe. Ctrl+Shift+Seta para cima ou para baixo muda a ordem de pastas e cadernos.'),
+        buttons(
+          h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+          h('button', { type: 'button', class: 'botao primario', onclick: () => close(tree.active && tree.active.filter) }, 'Mostrar'),
+        ));
+      return { body, initialFocus: () => { tree.focus(); return null; } };
+    },
+  });
+}
+
+// ---- menu de ações (botão + menu) -------------------------------------------------------
+
+/** Botão que abre um menu (role=menu). items: [{label, action, disabled}] ou () => items. */
+export function menuButton({ label, ariaLabel, items, className = 'botao secundario', iconName }) {
+  const menuId = nextId('menu');
+  const btnId = nextId('btn');
+  const btn = h('button', {
+    type: 'button', id: btnId, class: className, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': menuId, 'aria-label': ariaLabel,
+  }, iconName ? icon(iconName) : null, label);
+  const menu = h('ul', { role: 'menu', id: menuId, class: 'menu', 'aria-labelledby': btnId, hidden: true });
+  const wrap = h('div', { class: 'menu-envoltorio' }, btn, menu);
+  let current = [];
+  const closeMenu = (refocus = true) => {
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', outside, true);
+    if (refocus) btn.focus();
+  };
+  const outside = (e) => { if (!wrap.contains(e.target)) closeMenu(false); };
+  const openMenu = (focusLast = false) => {
+    current = (typeof items === 'function' ? items() : items).filter(Boolean);
+    menu.replaceChildren(...current.map((it, i) => h('li', {
+      role: 'menuitem', tabindex: '-1', 'aria-disabled': it.disabled ? 'true' : undefined, dataset: { i: String(i) },
+      onclick: () => activate(i),
+    }, it.label)));
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', outside, true);
+    const all = [...menu.querySelectorAll('[role="menuitem"]')];
+    (focusLast ? all[all.length - 1] : all[0]).focus();
+  };
+  const activate = (i) => {
+    const it = current[i];
+    if (!it || it.disabled) return;
+    closeMenu(true);
+    setTimeout(() => it.action(), 0);
+  };
+  btn.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()));
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openMenu(e.key === 'ArrowUp'); }
+  });
+  menu.addEventListener('keydown', (e) => {
+    const all = [...menu.querySelectorAll('[role="menuitem"]')];
+    const i = all.indexOf(document.activeElement);
+    let handled = true;
+    if (e.key === 'ArrowDown') all[(i + 1) % all.length].focus();
+    else if (e.key === 'ArrowUp') all[(i - 1 + all.length) % all.length].focus();
+    else if (e.key === 'Home') all[0].focus();
+    else if (e.key === 'End') all[all.length - 1].focus();
+    else if (e.key === 'Escape') closeMenu(true);
+    else if (e.key === 'Tab') { closeMenu(false); handled = false; }
+    else if (e.key === 'Enter' || e.key === ' ') activate(i);
+    else handled = false;
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
+  });
+  return wrap;
+}

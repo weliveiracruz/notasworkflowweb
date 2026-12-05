@@ -1,0 +1,32 @@
+NOTAS WORKFLOW WEB 1.0.0
+========================
+
+Notas e tarefas em status (Backlog, Em andamento, Bloqueado, Concluído), cadernos e pastas.
+Tudo fica no arquivo notas-workflow-web.json, nesta pasta. Com esta pasta dentro do
+OneDrive, as notas ficam iguais em todos os computadores.
+
+COMO ABRIR
+1. Chrome ou Edge: abra o arquivo index.html. Na primeira vez, escolha esta pasta
+   (NotasWorkflowWeb) quando a ferramenta pedir. Nas próximas vezes, um clique em
+   "Continuar com a pasta NotasWorkflowWeb" basta.
+2. Safari, Firefox ou qualquer navegador: dê dois cliques em "Abrir Notas.command" (Mac)
+   ou "Abrir Notas.cmd" (Windows). Precisa do Node.js instalado (https://nodejs.org).
+   O navegador abre sozinho em http://127.0.0.1:4810/. Feche a janela do terminal para
+   encerrar.
+
+ATALHOS PRINCIPAIS (Windows / Mac)
+- Nova nota de qualquer lugar: Ctrl+Shift+F / Control+Shift+F
+- Buscar: Ctrl+Shift+B / Control+Shift+B
+- Lista de atalhos: Alt+Shift+K / Option+Shift+K
+
+ARQUIVOS DESTA PASTA
+- index.html .............. a ferramenta
+- servidor.mjs ............ servidor local opcional (só aceita conexões deste computador)
+- manual.html ............. manual de uso
+- notas-workflow-web.json . as suas notas (criado no primeiro uso)
+- notas-workflow-web.json.bak  cópia de segurança da versão anterior
+- fonte/ .................. código-fonte, testes e relatórios
+
+ONEDRIVE
+No OneDrive, clique com o botão direito na pasta NotasWorkflowWeb e escolha
+"Sempre manter neste dispositivo".

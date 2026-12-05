@@ -1,0 +1,3 @@
+#!/bin/sh
+# Antes de cada push: todas as suítes, inclusive desempenho.
+node tests/run-all.mjs || { echo "Testes falharam: push recusado."; exit 1; }

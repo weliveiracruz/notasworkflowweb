@@ -1,0 +1,121 @@
+/* Notas Workflow Web - tokens (seção 11 da especificação).
+   Valores públicos da marca Itaú com ajustes de contraste. Para usar os tokens oficiais do
+   Itaú Design Language, troque só este arquivo: o teste de contraste recusa pares abaixo da WCAG. */
+:root {
+  --itau-laranja: #EC7000;
+  --itau-laranja-texto: #A84A00;
+  --itau-laranja-suave: #FDEBDC;
+  --itau-azul: #1C2B6B;
+
+  --cor-fundo: #FFFFFF;
+  --cor-fundo-alt: #F5F5F7;
+  --cor-superficie: #FFFFFF;
+  --cor-texto: #1C2B6B;
+  --cor-texto-suave: #5C5C5C;
+  --cor-borda: #D0D0D6;
+  --cor-borda-campo: #767676;
+  --cor-erro: #D0021B;
+  --cor-sucesso: #007A3D;
+  --cor-info: #0B6BCB;
+  --cor-link: #A84A00;
+  --cor-topo: #1C2B6B;
+  --cor-topo-texto: #FFFFFF;
+  --cor-primario: #EC7000;
+  --cor-primario-texto: #FFFFFF;
+  --cor-primario-hover: #D96600;
+  --cor-foco: #1C2B6B;
+  --cor-foco-externo: #EC7000;
+  --cor-marca-fundo: #FDEBDC;
+  --cor-mark: #FDEBDC;
+
+  --status-todo: #0B6BCB;
+  --status-inprogress: #A84A00;
+  --status-blocked: #D0021B;
+  --status-done: #007A3D;
+
+  --fonte: "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fonte-titulo: "Itau Display", "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fonte-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --texto-xs: 0.875rem;
+  --texto-base: 1rem;
+  --texto-md: 1.125rem;
+  --texto-lg: 1.25rem;
+  --texto-xl: 1.5rem;
+  --texto-xxl: 2rem;
+  --altura-linha: 1.5;
+
+  --esp-1: 0.25rem;
+  --esp-2: 0.5rem;
+  --esp-3: 0.75rem;
+  --esp-4: 1rem;
+  --esp-6: 1.5rem;
+  --esp-8: 2rem;
+  --esp-12: 3rem;
+
+  --raio: 8px;
+  --raio-janela: 12px;
+  --raio-pilula: 999px;
+  --alvo: 2.75rem;
+  --sombra-cartao: 0 1px 2px rgba(28, 43, 107, 0.12), 0 1px 3px rgba(28, 43, 107, 0.08);
+  --sombra-janela: 0 12px 32px rgba(28, 43, 107, 0.28);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --cor-fundo: #121212;
+    --cor-fundo-alt: #1C1C1E;
+    --cor-superficie: #1E1E20;
+    --cor-texto: #F2F2F2;
+    --cor-texto-suave: #B3B3B3;
+    --cor-borda: #4A4A50;
+    --cor-borda-campo: #9A9AA0;
+    --cor-erro: #FF6B6B;
+    --cor-sucesso: #4CD787;
+    --cor-info: #6CB4FF;
+    --cor-link: #FF8A1F;
+    --cor-topo: #0E1638;
+    --cor-primario: #FF8A1F;
+    --cor-primario-texto: #121212;
+    --cor-primario-hover: #FFA04D;
+    --cor-foco: #FFFFFF;
+    --cor-foco-externo: #FF8A1F;
+    --cor-marca-fundo: #3A2410;
+    --cor-mark: #5A3510;
+    --status-todo: #6CB4FF;
+    --status-inprogress: #FF8A1F;
+    --status-blocked: #FF6B6B;
+    --status-done: #4CD787;
+    --sombra-cartao: 0 1px 2px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+
+:root[data-tema="escuro"] {
+  --cor-fundo: #121212;
+  --cor-fundo-alt: #1C1C1E;
+  --cor-superficie: #1E1E20;
+  --cor-texto: #F2F2F2;
+  --cor-texto-suave: #B3B3B3;
+  --cor-borda: #4A4A50;
+  --cor-borda-campo: #9A9AA0;
+  --cor-erro: #FF6B6B;
+  --cor-sucesso: #4CD787;
+  --cor-info: #6CB4FF;
+  --cor-link: #FF8A1F;
+  --cor-topo: #0E1638;
+  --cor-primario: #FF8A1F;
+  --cor-primario-texto: #121212;
+  --cor-primario-hover: #FFA04D;
+  --cor-foco: #FFFFFF;
+  --cor-foco-externo: #FF8A1F;
+  --cor-marca-fundo: #3A2410;
+  --cor-mark: #5A3510;
+  --status-todo: #6CB4FF;
+  --status-inprogress: #FF8A1F;
+  --status-blocked: #FF6B6B;
+  --status-done: #4CD787;
+  --sombra-cartao: 0 1px 2px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}

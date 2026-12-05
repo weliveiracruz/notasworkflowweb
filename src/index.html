@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="nww-token" content="">
+<meta name="description" content="Notas e tarefas em status, cadernos e pastas, salvas num arquivo .json no computador.">
+<title>Notas Workflow</title>
+<link rel="icon" href="data:,">
+<style>__CSS__</style>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+  <p class="marca"><span class="marca-simbolo" aria-hidden="true">N</span>Notas Workflow</p>
+  <nav id="navegacao" aria-label="Principal">
+    <ul>
+      <li><a href="#/" data-rota="">Home</a></li>
+      <li><a href="#/notas" data-rota="notas">Notas</a></li>
+      <li><a href="#/organizar" data-rota="organizar">Organizar</a></li>
+      <li><a href="#/lixeira" data-rota="lixeira">Lixeira</a></li>
+      <li><a href="#/configuracoes" data-rota="configuracoes">Configurações</a></li>
+    </ul>
+  </nav>
+  <!-- Ao focar o campo, o leitor de tela fala só "Buscar notas": sem descrição e sem repetir o nome na região.
+       As instruções (Seta para baixo, Esc) ficam no manual. -->
+  <form id="form-busca" class="busca" role="search">
+    <label for="campo-busca" class="visualmente-oculto">Buscar notas</label>
+    <input type="search" id="campo-busca" placeholder="Buscar notas" autocomplete="off" spellcheck="true" lang="pt-BR">
+    <button type="submit" class="botao secundario">Buscar</button>
+  </form>
+  <div class="topo-acoes" id="topo-acoes">
+    <button type="button" id="botao-atalhos" class="botao secundario">Atalhos</button>
+    <a href="manual.html" class="link-ajuda" target="_blank" rel="noopener">Ajuda<span class="visualmente-oculto"> (abre em nova aba)</span></a>
+  </div>
+  <p class="estado"><span id="estado-salvamento">Carregando as notas…</span><span id="contagem-notas" hidden></span></p>
+</header>
+<div id="avisos-topo"></div>
+<main id="conteudo" tabindex="-1">
+  <h1 tabindex="-1">Carregando as notas…</h1>
+  <noscript><p>Esta ferramenta precisa de JavaScript ligado no navegador.</p></noscript>
+</main>
+<div id="avisos" class="avisos" role="region" aria-label="Avisos"></div>
+<div id="anuncio" class="visualmente-oculto" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="anuncio-alerta" class="visualmente-oculto" role="alert" aria-atomic="true"></div>
+<script>__JS__</script>
+</body>
+</html>

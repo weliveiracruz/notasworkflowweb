@@ -1,0 +1,74 @@
+# SDD do Notas Workflow Web
+
+Documento de projeto de software da versão 1.0.0. Descreve **o que** a ferramenta faz, **como** é construída, **como** é testada e **como** uma versão é liberada. A especificação aprovada está no doc “Especificação — Notas Workflow Web (local, JSON, WCAG 2.2 AA)”; este documento registra como ela foi implementada e as decisões tomadas na construção.
+
+## 1. Decisões aplicadas
+
+| ID | Decisão | Como ficou |
+| --- | --- | --- |
+| D-01 | Gravação do `.json` | Três adaptadores com a mesma interface (`src/storage/adapters.js`): pasta escolhida pelo navegador (Chrome e Edge), servidor local `servidor.mjs` (qualquer navegador) e só o navegador (emergência, com aviso) |
+| D-02 | Arquivo próprio | `notas-workflow-web.json`, formato `notas-workflow` versão 1; importa e exporta arquivos do NotasWorkflowNVDA |
+| D-03 | Nomes dos status | Backlog, Em andamento, Bloqueado, Concluído com os IDs `todo`, `inprogress`, `blocked`, `done` |
+| D-04 | Editor | `textarea` com a marcação leve do complemento e visualização formatada segura, numa janela modal (`<dialog>` com `showModal`) por cima da tela de origem; Esc grava e fecha; endereço `#/nota/<id>` continua valendo |
+| D-05 | Atalho de nova nota | `Ctrl+Shift+F` (Windows) / `Control+Shift+F` (Mac), configurável; buscar com `Ctrl+Shift+B` / `Control+Shift+B`. Antes, `Alt+Shift+N` e `Alt+Shift+B`: quem ainda está com os antigos passa para os novos ao abrir. `Ctrl+Shift+N` é recusado porque o navegador não o entrega à página |
+| D-06 | Fonte | `Itau Text` / `Itau Display` se instaladas; senão a fonte do sistema |
+| D-07 | Excluir caderno ou pasta | Exclui o que está dentro, com contagem na pergunta e Lixeira de 30 dias |
+
+## 2. Arquitetura
+
+```
+index.html (um arquivo só: HTML + CSS + JS, gerado por build.mjs)
+ ├─ src/ui/main.js           escolha do armazenamento, rotas (#/…), atalhos, salvamento, anúncios
+ ├─ src/ui/views/*.js        Home, Notas, nota, busca, Organizar, Lixeira, Configurações
+ ├─ src/ui/tree.js           árvore acessível (padrão Treeview do ARIA APG)
+ ├─ src/ui/dialogs.js        janelas <dialog> e menus de ações
+ ├─ src/app/persistence.js   relógio de 5 s, diário de mudanças, mesclagem
+ ├─ src/storage/adapters.js  pasta do navegador, servidor local, IndexedDB
+ ├─ src/core/*.js            modelo, store, marcação, busca, mesclagem, exportação, zip, planilha (modelo .xlsx e importação de notas)
+ └─ Workers (embutidos como texto e iniciados por Blob)
+     ├─ search.worker.js     índice invertido da busca (2 Workers em máquinas com 6+ núcleos)
+     └─ sync.worker.js       lê o arquivo mudado por outro computador e devolve só as diferenças
+servidor.mjs                 servidor local opcional, sem dependências
+```
+
+O `index.html` precisa ser um arquivo só porque o navegador não carrega módulos separados de uma página aberta direto do disco (`file://`). O código-fonte continua em módulos ES; o `esbuild` (só no desenvolvimento) junta tudo.
+
+### 2.1 Salvamento automático sem mexer no foco
+
+1. A tela da nota passa o texto para o store 300 ms depois de parar de digitar, ou antes de cada gravação (`beforeSave`). O store marca `updatedAt` na hora da mudança.
+2. Um relógio fixo de 5 s (`Persistence.start`) grava se houver mudança. A gravação nunca toca no DOM do editor: só o texto da situação do salvamento muda.
+3. O arquivo é montado em blocos de 1.000 notas (`Serializer.blobAsync`), reaproveitados entre gravações e montados cedendo a vez à tela: nenhuma tarefa longa, mesmo com 100 mil notas.
+4. Cada mudança entra num diário (`journal`) com as notas alteradas, gravado no IndexedDB em 400 ms e, ao fechar a aba, na hora (`idbPutNow`). Na abertura seguinte, o diário é mesclado se for mais novo que o arquivo.
+5. Falha de gravação: anúncio único de erro, situação “Não salva”, nova tentativa no ciclo seguinte e anúncio de volta ao normal.
+
+### 2.2 Vários computadores
+
+Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data e o tamanho do arquivo são conferidos. Se mudaram, o `sync.worker` lê o arquivo, valida pastas e cadernos e só as notas cuja data difere da página, e devolve essas notas. A página aplica a mudança (`applyPartial`): fica a versão mais recente; se a mesma nota mudou nos dois lados desde a última gravação, a versão que perde vira uma nota “(versão de …)”; marcas de exclusão (`deleted`, 90 dias) impedem que uma nota excluída volte; a ordem vem do lado que a mudou por último (`orderedAt`).
+
+### 2.3 Busca
+
+Índice invertido por palavra (sem acentos e sem maiúsculas), com busca por prefixo de palavra, frase exata entre aspas e listas prontas para prefixos de 1 e 2 letras (montadas em fatias depois do índice). Pontuação igual à do complemento (termos encontrados ÷ termos), desempate pelo título e pela data. Uma nota alterada ganha um documento novo no índice e o antigo é marcado como morto (compactação automática). Enquanto o índice é montado, a busca responde com o que já foi indexado mais uma varredura simples, marcada como parcial (“Preparando a busca…”).
+
+## 3. Requisitos
+
+Os requisitos funcionais RF-01 a RF-28, de acessibilidade (WCAG 2.2 A e AA), de segurança RS-01 a RS-13 e de desempenho RNF-01 a RNF-11 são os da especificação. Cada um tem um ou mais casos em [SDD-TESTES.md](SDD-TESTES.md).
+
+Diferenças em relação à especificação, decididas na construção:
+
+| Item | Especificação | Implementado | Motivo |
+| --- | --- | --- | --- |
+| Home | Quatro colunas lado a lado com cartões | Raias uma embaixo da outra, cada uma numa tabela (uma linha por nota: Título, Status, Local, Ações), 50 linhas por vez, linhas reaproveitadas entre desenhos | Pedido do usuário: tabelas são mais rápidas de percorrer com leitor de tela (Ctrl+Alt+Setas); mudar status continua rápido com 100 mil notas |
+| Lista Notas | Árvore por status | Seções com botão de abrir e fechar (`aria-expanded`) e uma tabela por status | Mais simples para leitores de tela na web; mesma função |
+| Busca | Lista com trecho, relevância e data | Tabela com Título, Status, Local e Ações, na ordem de relevância | Pedido do usuário: mesmas colunas em todas as tabelas |
+| Organizar | Notas dentro da árvore | Árvore só com pastas e cadernos; as notas do item escolhido numa tabela abaixo | Pedido do usuário |
+| Data da última atualização | Em todo cartão, item e resultado | Só na tela da nota | Pedido do usuário: tabelas com Título, Status, Local e Ações |
+| Exportar um arquivo por nota | Pasta nova | Um `.zip` baixado com a pasta dentro | O navegador não cria pastas fora da escolhida |
+| Desempenho | p95 de 20 execuções | Mediana de 3 execuções completas (cada uma com p95 de 50 buscas) | 20 execuções levariam cerca de 15 minutos por rodada |
+
+## 4. Processo de versão (obrigatório)
+
+1. Atualizar `version` em `package.json`, `APP_VERSION` em `src/core/model.js`, `CHANGELOG.md` e o capítulo “Novidades da versão” do `static/manual.html`.
+2. Escrever ou atualizar os testes das funções novas ou alteradas e os casos em `SDD-TESTES.md`.
+3. `npm test` (todas as suítes). Falhas vão para `reports/PROBLEMAS-<versão>.md` (ID, gravidade, causa, correção) e são corrigidas até zero.
+4. `npm run release` roda tudo de novo, recusa gerar o pacote se algo falhar e grava `reports/RELATORIO-TESTES-<versão>.md`.
+5. Roteiro manual de [TESTES-MANUAIS.md](TESTES-MANUAIS.md).

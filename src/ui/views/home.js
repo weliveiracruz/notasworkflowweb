@@ -1,0 +1,154 @@
+// Notas Workflow Web - Home: o que está pendente, uma raia embaixo da outra, cada uma
+// numa tabela com uma linha por nota (seção 5 da especificação).
+
+import { h, icon } from '../dom.js';
+import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS } from '../../core/model.js';
+
+import { noteRow, noteTable, focusNoteCard } from '../actions.js';
+import { filterDialog, filterLabel } from '../dialogs.js';
+import { announce } from '../announce.js';
+
+const PAGE = 50;
+const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
+
+/** Filtro, colunas e concluídas calculados numa passada só (rápido com 100 mil notas). */
+export function boardData(store, filter) {
+  const notes = store.filtered(filter);
+  const lanes = byLane(notes);
+  return { notes, lanes, done: recentlyDone(lanes.done), allDone: lanes.done.length };
+}
+
+export function summaryText(store, filter, data = boardData(store, filter)) {
+  const { lanes, done } = data;
+  return `Backlog ${lanes.todo.length}, Em andamento ${lanes.inprogress.length}, Bloqueado ${lanes.blocked.length}, Concluído nos últimos ${DONE_WINDOW_DAYS} dias ${done.length}`;
+}
+
+export function renderHome(ctx, main) {
+  const { store } = ctx;
+  const shown = { todo: PAGE, inprogress: PAGE, blocked: PAGE, done: PAGE };
+  const summary = h('p', { class: 'resumo', id: 'resumo-status' });
+  const filterBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-describedby': 'filtro-atual' }, 'Mostrar…');
+  const filterNow = h('span', { id: 'filtro-atual', class: 'filtro-atual' });
+  const board = h('div', { class: 'board' });
+  const columns = {};
+  // Linhas reaproveitadas: só a nota que mudou (objeto novo) ganha uma linha nova.
+  const cards = new Map();
+
+  const filter = () => ctx.prefs.filter;
+  let data = null;
+  const fresh = () => { data = boardData(store, filter()); return data; };
+
+  function columnNotes(laneId) {
+    if (!data) fresh();
+    return laneId === 'done' ? data.done : data.lanes[laneId];
+  }
+
+  function renderColumn(laneId) {
+    const lane = LANES.find((l) => l.id === laneId);
+    const all = columnNotes(laneId);
+    const list = all.slice(0, shown[laneId]);
+    const headingId = `coluna-${laneId}`;
+    const title = laneId === 'done' ? `Concluído (${DONE_WINDOW_DAYS} dias)` : lane.name;
+    const count = `${all.length} ${all.length === 1 ? 'nota' : 'notas'}`;
+    const ids = () => { fresh(); return columnNotes(laneId).slice(0, shown[laneId]).map((n) => n.id); };
+    const neighboursOf = (id) => () => {
+      const cur = ids();
+      const i = cur.indexOf(id);
+      const next = cur[i + 1] || cur[i - 1];
+      return next ? { noteId: next } : { selector: `#${headingId}` };
+    };
+    const section = h('section', { class: `coluna coluna-${laneId}`, 'aria-labelledby': headingId },
+      h('h2', { id: headingId, class: 'coluna-titulo', tabindex: '-1' }, icon(LANE_ICON[laneId]), h('span', {}, title, h('span', { class: 'contagem' }, `, ${count}`))));
+    if (!all.length) {
+      section.append(h('p', { class: 'vazio' }, laneId === 'done' ? `Nenhuma nota concluída nos últimos ${DONE_WINDOW_DAYS} dias` : `Nenhuma nota em ${lane.name}`));
+    } else {
+      const recent = laneId === 'done' || filter().kind === 'recent';
+      const key = (n) => `${laneId}:${n.id}`;
+      const rows = [];
+      for (const n of list) {
+        const c = cards.get(key(n));
+        if (c && c.note === n && c.recent === recent) { rows.push(c.tr); continue; }
+        const tr = noteRow(ctx, n, { visibleIds: ids, recent, neighbours: neighboursOf(n.id), from: 'home' });
+        cards.set(key(n), { note: n, tr, recent });
+        rows.push(tr);
+      }
+      section.append(noteTable({ labelledBy: headingId, rows }));
+      if (all.length > list.length) {
+        const rest = all.length - list.length;
+        section.append(h('button', {
+          type: 'button',
+          class: 'botao texto mostrar-mais',
+          onclick: () => {
+            const firstNew = all[shown[laneId]];
+            shown[laneId] += PAGE;
+            renderColumn(laneId);
+            if (firstNew) focusNoteCard(columns[laneId], firstNew.id);
+          },
+        }, `Mostrar mais ${Math.min(PAGE, rest)} (${rest} ${rest === 1 ? 'restante' : 'restantes'})`));
+      }
+    }
+    if (laneId === 'done') {
+      const total = data.allDone;
+      section.append(h('p', {}, h('a', { href: '#/notas?status=done', class: 'link' }, `Ver todas as concluídas (${total})`)));
+    }
+    if (columns[laneId]) columns[laneId].replaceWith(section); else board.append(section);
+    columns[laneId] = section;
+    if (cards.size > 2000) for (const [k, c] of cards) if (!c.tr.isConnected) cards.delete(k);
+  }
+
+  /** Notas que a Home mostra: Backlog, Em andamento, Bloqueado e concluídas nos últimos dias. */
+  const shownCount = () => {
+    if (!data) fresh();
+    return data.lanes.todo.length + data.lanes.inprogress.length + data.lanes.blocked.length + data.done.length;
+  };
+
+  function renderAll() {
+    fresh();
+    summary.textContent = summaryText(store, filter(), data);
+    filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;
+    for (const l of LANES) renderColumn(l.id);
+  }
+
+  filterBtn.addEventListener('click', async () => {
+    const f = await filterDialog(ctx, filter());
+    if (!f) return;
+    ctx.savePrefs({ filter: f });
+    renderAll();
+    if (ctx.paintCount) ctx.paintCount();
+    announce(`Mostrando: ${filterLabel(store, f)}. ${summaryText(store, f)}`);
+  });
+
+  main.replaceChildren(
+    h('div', { class: 'cabecalho-tela' },
+      h('h1', { tabindex: '-1' }, 'Home'),
+      h('div', { class: 'filtro' }, filterNow, filterBtn)),
+    summary,
+    board,
+  );
+  renderAll();
+
+  return {
+    title: 'Home',
+    count: shownCount,
+    update(change) {
+      if (change && change.type === 'places-changed') cards.clear(); // locais mudaram de nome
+      if (change && change.type === 'external') {
+        // Mudanças de outro computador: uma coluna por tarefa, sem travar a tela.
+        fresh();
+        summary.textContent = summaryText(store, filter(), data);
+        filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;
+        const lanes = LANES.map((l) => l.id);
+        const next = () => { const l = lanes.shift(); if (!l) return; renderColumn(l); if (lanes.length) setTimeout(next, 0); };
+        setTimeout(next, 0);
+        return;
+      }
+      if (!change || change.type === 'places-changed' || change.type === 'external' || change.type === 'restored' || change.type === 'loaded') { renderAll(); return; }
+      const lanes = new Set(change.lanes && change.lanes.length ? change.lanes : LANES.map((l) => l.id));
+      fresh();
+      summary.textContent = summaryText(store, filter(), data);
+      if (change.type === 'note-updated') lanes.add('done');
+      for (const l of lanes) renderColumn(l);
+    },
+    focusNote(id) { return focusNoteCard(board, id); },
+  };
+}

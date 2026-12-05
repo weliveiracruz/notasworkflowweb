@@ -1,0 +1,293 @@
+// Notas Workflow Web - modelo de dados (sem DOM).
+// Formato "notas-workflow" versão 1, o mesmo do complemento NotasWorkflowNVDA,
+// com campos a mais que o complemento ignora (completedAt, updatedBy, deleted, trash).
+
+export const FORMAT = 'notas-workflow';
+export const FORMAT_VERSION = 1;
+export const APP_NAME = 'notas-workflow-web';
+export const APP_VERSION = '1.0.0';
+
+export const LANES = Object.freeze([
+  { id: 'todo', name: 'Backlog', color: '#007AFF' },
+  { id: 'inprogress', name: 'Em andamento', color: '#FF9500' },
+  { id: 'blocked', name: 'Bloqueado', color: '#FF2D55' },
+  { id: 'done', name: 'Concluído', color: '#34C759' },
+]);
+export const LANE_IDS = LANES.map((l) => l.id);
+export const DEFAULT_LANE = 'todo';
+
+export const NOTEBOOK_COLORS = ['#007AFF', '#34C759', '#FF9500', '#FF2D55', '#AF52DE', '#5856D6'];
+export const FOLDER_COLORS = ['#FF9500', '#5856D6', '#34C759', '#FF2D55', '#007AFF', '#AF52DE'];
+
+export const MAX_TITLE = 200;
+export const MAX_NAME = 100;
+export const MAX_TAG = 50;
+export const MAX_TAGS = 30;
+export const MAX_CONTENT = 1024 * 1024;
+export const MAX_ID = 64;
+export const RECENT_COUNT = 10;
+export const DONE_WINDOW_DAYS = 15;
+export const TRASH_DAYS = 30;
+export const TOMBSTONE_DAYS = 90;
+export const MAX_FILE_BYTES = 200 * 1024 * 1024;
+
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+// eslint-disable-next-line no-control-regex
+const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+
+export function laneName(laneId) {
+  const lane = LANES.find((l) => l.id === laneId);
+  return lane ? lane.name : LANES[0].name;
+}
+
+export function newId() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const b = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function isValidId(value) {
+  return typeof value === 'string' && ID_RE.test(value);
+}
+
+export function nowIso(now) {
+  return (now instanceof Date ? now : new Date(now === undefined ? Date.now() : now)).toISOString();
+}
+
+export function parseIso(value) {
+  if (typeof value !== 'string' || !ISO_RE.test(value)) return null;
+  const t = Date.parse(value);
+  return Number.isNaN(t) ? null : t;
+}
+
+const CANON_RE = /^\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d{3}Z$/;
+
+function isoOr(value, fallback) {
+  // Já no formato do toISOString(): usa como está (rápido com 100 mil notas).
+  if (typeof value === 'string' && CANON_RE.test(value)) return value;
+  const t = parseIso(value);
+  return t === null ? fallback : new Date(t).toISOString();
+}
+
+export function cleanText(value, limit) {
+  if (typeof value !== 'string') return '';
+  return value.replace(CONTROL_RE, '').replace(/[\r\n\t]/g, ' ').trim().slice(0, limit);
+}
+
+export function cleanTags(tags) {
+  if (typeof tags === 'string') tags = tags.split(',');
+  if (!Array.isArray(tags)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of tags) {
+    const tag = cleanText(raw, MAX_TAG);
+    const key = tag.toLocaleLowerCase('pt-BR');
+    if (tag && !seen.has(key)) {
+      seen.add(key);
+      out.push(tag);
+    }
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}
+
+export function laneIndex(laneId) {
+  const i = LANE_IDS.indexOf(laneId);
+  return i === -1 ? 0 : i;
+}
+
+export function neighbourLane(laneId, step) {
+  const i = laneIndex(laneId) + step;
+  return i >= 0 && i < LANE_IDS.length ? LANE_IDS[i] : null;
+}
+
+export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, folderId = null, content = '', now, device = '' } = {}) {
+  const stamp = nowIso(now);
+  const lane = LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE;
+  return {
+    id: newId(),
+    title: cleanText(title, MAX_TITLE),
+    content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
+    tags: [],
+    laneId: lane,
+    notebookId: notebookId || null,
+    folderId: notebookId ? null : folderId || null,
+    createdAt: stamp,
+    updatedAt: stamp,
+    completedAt: lane === 'done' ? stamp : null,
+    updatedBy: cleanText(device, MAX_NAME),
+  };
+}
+
+export function makeFolder({ name, color, now }) {
+  const stamp = nowIso(now);
+  return { id: newId(), name: cleanText(name, MAX_NAME), color: color || FOLDER_COLORS[0], createdAt: stamp, updatedAt: stamp };
+}
+
+export function makeNotebook({ name, folderId = null, color, now }) {
+  const stamp = nowIso(now);
+  return { id: newId(), name: cleanText(name, MAX_NAME), color: color || NOTEBOOK_COLORS[0], folderId: folderId || null, createdAt: stamp, updatedAt: stamp };
+}
+
+export function emptyData() {
+  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], deleted: [], trash: [], orderedAt: {} };
+}
+
+function sanitizeFolder(raw, now) {
+  if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
+  const name = cleanText(raw.name, MAX_NAME);
+  if (!name) return null;
+  const created = isoOr(raw.createdAt, now);
+  return {
+    id: raw.id,
+    name,
+    color: typeof raw.color === 'string' && COLOR_RE.test(raw.color) ? raw.color : FOLDER_COLORS[0],
+    createdAt: created,
+    updatedAt: isoOr(raw.updatedAt, created),
+  };
+}
+
+function sanitizeNotebook(raw, now, folderIds) {
+  if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
+  const name = cleanText(raw.name, MAX_NAME);
+  if (!name) return null;
+  const created = isoOr(raw.createdAt, now);
+  return {
+    id: raw.id,
+    name,
+    color: typeof raw.color === 'string' && COLOR_RE.test(raw.color) ? raw.color : NOTEBOOK_COLORS[0],
+    folderId: folderIds.has(raw.folderId) ? raw.folderId : null,
+    createdAt: created,
+    updatedAt: isoOr(raw.updatedAt, created),
+  };
+}
+
+export function sanitizeNote(raw, now, notebookIds, folderIds) {
+  if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
+  let content = raw.content;
+  if (typeof content !== 'string' || content.length > MAX_CONTENT) content = '';
+  const lane = LANE_IDS.includes(raw.laneId) ? raw.laneId : DEFAULT_LANE;
+  const created = isoOr(raw.createdAt, now);
+  const updated = isoOr(raw.updatedAt, created);
+  const notebookId = notebookIds.has(raw.notebookId) ? raw.notebookId : null;
+  const folderId = !notebookId && folderIds.has(raw.folderId) ? raw.folderId : null;
+  let completedAt = null;
+  if (lane === 'done') completedAt = isoOr(raw.completedAt, updated);
+  return {
+    id: raw.id,
+    title: cleanText(raw.title, MAX_TITLE),
+    content,
+    tags: cleanTags(raw.tags),
+    laneId: lane,
+    notebookId,
+    folderId,
+    createdAt: created,
+    updatedAt: updated,
+    completedAt,
+    updatedBy: cleanText(raw.updatedBy, MAX_NAME),
+  };
+}
+
+function sanitizeTombstone(raw, now) {
+  if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
+  const kind = ['note', 'notebook', 'folder'].includes(raw.kind) ? raw.kind : 'note';
+  return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
+}
+
+/** Dados válidos a partir de qualquer coisa lida (arquivo, importação). Aceita o formato
+ * completo, o do web original e só uma lista de notas. */
+export function sanitizeData(raw, now = nowIso()) {
+  let src = raw;
+  if (Array.isArray(raw)) src = { notes: raw };
+  if (!src || typeof src !== 'object') throw new Error('invalid');
+  const hasAny = Array.isArray(src.notes) || Array.isArray(src.notebooks) || Array.isArray(src.folders);
+  if (!hasAny) throw new Error('invalid');
+  const out = emptyData();
+  const seen = new Set();
+  for (const f of Array.isArray(src.folders) ? src.folders : []) {
+    const v = sanitizeFolder(f, now);
+    if (v && !seen.has(v.id)) { seen.add(v.id); out.folders.push(v); }
+  }
+  const folderIds = new Set(out.folders.map((f) => f.id));
+  for (const nb of Array.isArray(src.notebooks) ? src.notebooks : []) {
+    const v = sanitizeNotebook(nb, now, folderIds);
+    if (v && !seen.has(v.id)) { seen.add(v.id); out.notebooks.push(v); }
+  }
+  const notebookIds = new Set(out.notebooks.map((n) => n.id));
+  for (const n of Array.isArray(src.notes) ? src.notes : []) {
+    const v = sanitizeNote(n, now, notebookIds, folderIds);
+    if (v && !seen.has(v.id)) { seen.add(v.id); out.notes.push(v); }
+  }
+  for (const t of Array.isArray(src.deleted) ? src.deleted : []) {
+    const v = sanitizeTombstone(t, now);
+    if (v) out.deleted.push(v);
+  }
+  out.orderedAt = {};
+  if (src.orderedAt && typeof src.orderedAt === 'object') {
+    for (const k of ['folders', 'notebooks', 'notes']) {
+      if (parseIso(src.orderedAt[k]) !== null) out.orderedAt[k] = src.orderedAt[k];
+    }
+  }
+  for (const entry of Array.isArray(src.trash) ? src.trash : []) {
+    if (!entry || typeof entry !== 'object' || !entry.item || !isValidId(entry.item.id)) continue;
+    const kind = ['note', 'notebook', 'folder'].includes(entry.kind) ? entry.kind : 'note';
+    out.trash.push({
+      kind,
+      item: entry.item,
+      children: Array.isArray(entry.children) ? entry.children : [],
+      deletedAt: isoOr(entry.deletedAt, now),
+    });
+  }
+  return out;
+}
+
+export function updatedKey(note) {
+  return parseIso(note.updatedAt) || 0;
+}
+
+/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id}. */
+export function filterNotes(notes, notebooks, filter) {
+  const kind = filter ? filter.kind : 'all';
+  const id = filter ? filter.id : null;
+  if (kind === 'loose') return notes.filter((n) => !n.notebookId && !n.folderId);
+  if (kind === 'recent') {
+    return [...notes].sort((a, b) => updatedKey(b) - updatedKey(a)).slice(0, RECENT_COUNT);
+  }
+  if (kind === 'notebook') return notes.filter((n) => n.notebookId === id);
+  if (kind === 'folder') {
+    const inFolder = new Set(notebooks.filter((nb) => nb.folderId === id).map((nb) => nb.id));
+    return notes.filter((n) => n.folderId === id || inFolder.has(n.notebookId));
+  }
+  return notes; // só leitura: sem copiar 100 mil notas a cada desenho
+}
+
+export function byLane(notes) {
+  const out = {};
+  for (const id of LANE_IDS) out[id] = [];
+  for (const n of notes) (out[n.laneId] || out[DEFAULT_LANE]).push(n);
+  return out;
+}
+
+/** Concluídas na janela (padrão 15 dias), da mais recente para a mais antiga. */
+const doneAt = new WeakMap();
+
+function doneStamp(n) {
+  let t = doneAt.get(n);
+  if (t === undefined) { t = parseIso(n.completedAt) || parseIso(n.updatedAt) || 0; doneAt.set(n, t); }
+  return t;
+}
+
+export function recentlyDone(notes, now = Date.now(), days = DONE_WINDOW_DAYS) {
+  const limit = now - days * 86400000;
+  const out = [];
+  for (const n of notes) if (n.laneId === 'done') { const t = doneStamp(n); if (t >= limit) out.push([n, t]); }
+  return out.sort((a, b) => b[1] - a[1]).map(([n]) => n);
+}

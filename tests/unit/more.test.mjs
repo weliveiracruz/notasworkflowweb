@@ -1,0 +1,324 @@
+// Testes de unidade: caminhos do store, do modelo, da busca e do zip ainda não cobertos.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as M from '../../src/core/model.js';
+import { NotesStore, StoreError } from '../../src/core/store.js';
+import { SearchIndex, fold, searchText } from '../../src/core/search.js';
+import { zipEntries, zipText } from '../../src/core/zip.js';
+import { applyPartial, merge } from '../../src/core/merge.js';
+import { htmlToText } from '../../src/core/markup.js';
+
+const T0 = Date.parse('2026-12-05T12:00:00.000Z');
+
+test('UNI-40 store: lugares, rótulos, contagens e operações de caderno e pasta', () => {
+  let t = T0;
+  const s = new NotesStore(M.emptyData(), { clock: () => t, device: 'Mac' });
+  const f = s.createFolder('Projetos');
+  const nb = s.createNotebook('Site', f.id);
+  const solto = s.createNotebook('Casa');
+  const a = s.createNote({ title: 'A', notebookId: nb.id });
+  const b = s.createNote({ title: 'B', folderId: f.id });
+  const c = s.createNote({ title: 'C', notebookId: 'nao-existe' });
+  assert.equal(s.placeOf(a), 'caderno Site (pasta Projetos)');
+  assert.equal(s.placeOf(b), 'pasta Projetos');
+  assert.equal(s.placeOf(c), '');
+  assert.equal(s.placeLabel({ notebookId: solto.id }), 'Caderno Casa');
+  assert.equal(s.placeLabel({ notebookId: nb.id }), 'Caderno Site (pasta Projetos)');
+  assert.equal(s.placeLabel({ folderId: f.id }), 'Pasta Projetos');
+  assert.equal(s.placeLabel({}), 'Nota solta');
+  assert.deepEqual(s.notebookContents(nb.id), { notes: 1 });
+  assert.deepEqual(s.laneCounts(), { todo: 3, inprogress: 0, blocked: 0, done: 0 });
+  assert.deepEqual(s.laneCounts({ kind: 'folder', id: f.id }), { todo: 2, inprogress: 0, blocked: 0, done: 0 });
+  t += 1000;
+  assert.equal(s.setLane(a.id, 'done').laneId, 'done');
+  assert.equal(s.undo().label, 'Status voltou para Backlog');
+  s.moveNote(c.id, { notebookId: solto.id });
+  assert.equal(s.getNote(c.id).notebookId, solto.id);
+  assert.equal(s.undo().label, 'Nota voltou ao local anterior');
+  assert.equal(s.getNote(c.id).notebookId, null);
+  s.renameFolder(f.id, 'Projetos 2026');
+  assert.equal(s.getFolder(f.id).name, 'Projetos 2026');
+  assert.throws(() => s.renameFolder(f.id, ' '), StoreError);
+  assert.throws(() => s.renameFolder('x', 'y'), StoreError);
+  assert.throws(() => s.renameNotebook('x', 'y'), StoreError);
+  assert.throws(() => s.renameNotebook(nb.id, ''), StoreError);
+  assert.equal(s.moveNotebook(nb.id, f.id).folderId, f.id, 'mesma pasta: nada muda');
+  assert.throws(() => s.moveNotebook('x', null), StoreError);
+  assert.deepEqual(s.deleteNotebook(nb.id), { notes: 1 });
+  assert.throws(() => s.deleteNotebook(nb.id), StoreError);
+  assert.throws(() => s.deleteFolder('x'), StoreError);
+  assert.equal(s.emptyTrash(), 1);
+  assert.throws(() => s.restoreFromTrash(nb.id), StoreError);
+  assert.throws(() => s.reorderPlace('folder', 'x', 1), StoreError);
+  assert.throws(() => s.reorderNote('x', 1, []), StoreError);
+  assert.throws(() => s.shiftLane('x', 1), StoreError);
+  assert.throws(() => s.setLane('x', 'done'), StoreError);
+  assert.throws(() => s.moveNote('x', {}), StoreError);
+  assert.throws(() => s.deleteNote('x'), StoreError);
+  assert.equal(s.undo() === null || typeof s.undo() === 'object', true);
+  const snap = s.snapshot();
+  assert.equal(snap.format, 'notas-workflow');
+  assert.equal(snap.app.name, 'notas-workflow-web');
+  assert.ok(s.stamps().has(b.id));
+});
+
+test('UNI-41 desfazer que falha devolve a mensagem do erro', () => {
+  const s = new NotesStore(M.emptyData(), { clock: () => T0 });
+  const n = s.createNote({ title: 'X' });
+  s.shiftLane(n.id, 1);
+  s.deleteNote(n.id);
+  s.emptyTrash();
+  s.undo(); // desfaz a exclusão: o item já saiu da Lixeira
+  const r = s.undo();
+  assert.equal(r.failed, true);
+  assert.match(r.label, /excluída/);
+  assert.equal(new NotesStore().undo(), null);
+});
+
+test('UNI-42 desfazer em pilha limitada a 50 e restauração de caderno sem a pasta', () => {
+  const s = new NotesStore(M.emptyData(), { clock: () => T0 });
+  const n = s.createNote({ title: 'X' });
+  for (let i = 0; i < 60; i += 1) s.shiftLane(n.id, i % 2 ? -1 : 1);
+  assert.equal(s.undoStack.length, 50);
+  const f = s.createFolder('F');
+  const nb = s.createNotebook('N', f.id);
+  s.createNote({ title: 'no caderno', notebookId: nb.id });
+  s.deleteNotebook(nb.id);
+  s.deleteFolder(f.id);
+  s.restoreFromTrash(nb.id); // a pasta continua na Lixeira: o caderno volta sem pasta
+  assert.equal(s.getNotebook(nb.id).folderId, null);
+  assert.equal(s.notes.find((x) => x.title === 'no caderno').notebookId, nb.id);
+});
+
+test('UNI-43 modelo: tags, marcas, Lixeira, ordem e ids', () => {
+  assert.deepEqual(M.cleanTags('a, A ,b,,'), ['a', 'b']);
+  assert.deepEqual(M.cleanTags(5), []);
+  assert.equal(M.cleanTags(Array.from({ length: 40 }, (_, i) => `t${i}`)).length, 30);
+  const d = M.sanitizeData({
+    notes: [], folders: [], notebooks: [],
+    deleted: [{ id: 'a', kind: 'estranho', deletedAt: 'ontem' }, { id: '../x' }, null],
+    trash: [{ kind: 'note', item: { id: 'n1', title: 'x' }, deletedAt: '2026-01-01T00:00:00.000Z' }, { item: { id: 'bad id' } }, { kind: 'x', item: { id: 'n2' }, children: 'não' }],
+    orderedAt: { notes: '2026-01-01T00:00:00.000Z', folders: 'lixo' },
+  }, '2026-12-05T00:00:00.000Z');
+  assert.deepEqual(d.deleted, [{ id: 'a', kind: 'note', deletedAt: '2026-12-05T00:00:00.000Z' }]);
+  assert.equal(d.trash.length, 2);
+  assert.equal(d.trash[1].kind, 'note');
+  assert.deepEqual(d.trash[1].children, []);
+  assert.deepEqual(d.orderedAt, { notes: '2026-01-01T00:00:00.000Z' });
+  assert.equal(M.laneName('xx'), 'Backlog');
+  assert.equal(M.laneIndex('xx'), 0);
+  assert.equal(M.parseIso('2026-01-01T00:00:00+03:00'), Date.parse('2026-01-01T00:00:00+03:00'));
+  assert.equal(M.parseIso('2026-13-45T00:00:00.000Z'), null);
+  const nb = M.makeNotebook({ name: 'x' });
+  assert.equal(nb.folderId, null);
+  const f = M.makeFolder({ name: 'y', now: T0 });
+  assert.equal(f.createdAt, new Date(T0).toISOString());
+  const saved = globalThis.crypto.randomUUID;
+  try {
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined, configurable: true });
+    assert.match(M.newId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: saved, configurable: true });
+  }
+  assert.deepEqual(M.filterNotes([{ id: 'x' }], [], null).map((n) => n.id), ['x']);
+});
+
+test('UNI-44 busca: filtros por local, remoção, compactação e prefixos depois de pronta', () => {
+  const idx = new SearchIndex();
+  const notes = Array.from({ length: 30 }, (_, i) => ({
+    id: `n${i}`, title: `tarefa ${i}`, content: `<p>texto comum ${i % 3 ? 'azul' : 'verde'}</p>`,
+    updatedAt: new Date(T0 + i * 1000).toISOString(), laneId: i % 2 ? 'done' : 'todo',
+    notebookId: i < 10 ? 'nb1' : null, folderId: i >= 10 && i < 20 ? 'f1' : null,
+  }));
+  idx.build(notes);
+  assert.equal(idx.search('verde', { places: new Set(['nb1']) }).length, 4);
+  assert.equal(idx.search('azul', { places: new Set(['loose']) }).length, 7);
+  assert.equal(idx.search('azul', { places: new Set(['f1']), lanes: new Set(['done']) }).length, 4); // 11, 13, 17 e 19
+  idx.remove('n0');
+  idx.remove('nada');
+  assert.equal(idx.search('verde').some((r) => r.id === 'n0'), false);
+  // muitas edições: a compactação mantém só os documentos vivos
+  for (let k = 0; k < 6; k += 1) for (const n of notes.slice(1)) idx.set({ ...n, content: `<p>versão ${k} ${n.id}</p>`, updatedAt: new Date(T0 + 1e6 + k).toISOString() });
+  idx.compact();
+  assert.equal(idx.dead, 0);
+  assert.equal(idx.docs.length, 29);
+  assert.deepEqual(idx.search('n5').map((r) => r.id), ['n5']);
+  assert.ok(idx.search('v').length > 0, 'prefixo de uma letra depois da compactação');
+  // nota nova depois de pronta entra nas listas de prefixo
+  idx.set({ id: 'novo', title: 'xilofone', content: '', updatedAt: new Date(T0).toISOString(), laneId: 'todo' });
+  assert.deepEqual(idx.search('x').map((r) => r.id), ['novo']);
+  assert.deepEqual(idx.search('xi').map((r) => r.id), ['novo']);
+  // só a data e o status mudaram: o documento é trocado no lugar
+  idx.set({ id: 'novo', title: 'xilofone', content: '', updatedAt: new Date(T0 + 5).toISOString(), laneId: 'done' });
+  assert.equal(idx.search('xilo', { lanes: new Set(['done']) }).length, 1);
+  assert.equal(idx.entries.size, idx.size);
+});
+
+test('UNI-45 busca: texto de outros alfabetos e HTML com script', () => {
+  assert.equal(fold('ÀÇÉÎÕÜ'), 'aceiou');
+  assert.equal(fold('Ελληνικά'), 'ελληνικα');
+  assert.equal(searchText('<p>a</p><script>x()</script><style>p{}</style>b &amp; c'), ' a   b & c');
+  assert.equal(searchText(''), '');
+});
+
+test('UNI-46 zip comprimido (como o Word grava) e zip danificado', async () => {
+  const data = new TextEncoder().encode('conteúdo comprimido '.repeat(50));
+  const comp = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  const name = new TextEncoder().encode('a.txt');
+  const lh = new DataView(new ArrayBuffer(30));
+  lh.setUint32(0, 0x04034b50, true); lh.setUint16(8, 8, true); lh.setUint32(18, comp.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+  const ch = new DataView(new ArrayBuffer(46));
+  ch.setUint32(0, 0x02014b50, true); ch.setUint16(10, 8, true); ch.setUint32(20, comp.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, 0, true);
+  const end = new DataView(new ArrayBuffer(22));
+  const centralOff = 30 + name.length + comp.length;
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, 1, true); end.setUint16(10, 1, true); end.setUint32(12, 46 + name.length, true); end.setUint32(16, centralOff, true);
+  const zip = new Uint8Array([...new Uint8Array(lh.buffer), ...name, ...comp, ...new Uint8Array(ch.buffer), ...name, ...new Uint8Array(end.buffer)]);
+  const e = zipEntries(zip);
+  assert.equal(await zipText(e, 'a.txt'), 'conteúdo comprimido '.repeat(50));
+  assert.equal(await zipText(e, 'nao.txt'), null);
+  assert.throws(() => zipEntries(new Uint8Array(100)), /zip/);
+});
+
+test('UNI-47 mesclagem parcial: versão local mais nova vence e vira cópia a remota; pasta excluída solta notas', () => {
+  const N = (id, title, at, extra = {}) => ({ id, title, content: '', tags: [], laneId: 'todo', notebookId: null, folderId: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: at, completedAt: null, updatedBy: '', ...extra });
+  const local = { ...M.emptyData(), folders: [{ id: 'f', name: 'F', color: '#FF9500', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }], notes: [N('a', 'A', '2026-01-05T00:00:00.000Z', { content: '<p>local</p>' }), N('b', 'B', '2026-01-01T00:00:00.000Z', { folderId: 'f' })] };
+  const base = new Map([['a', '2026-01-01T00:00:00.000Z']]);
+  const partial = { folders: [], notebooks: [], trash: [], orderedAt: {}, notes: [N('a', 'A', '2026-01-03T00:00:00.000Z', { content: '<p>remoto</p>' })], deleted: [{ id: 'f', kind: 'folder', deletedAt: '2026-01-04T00:00:00.000Z' }] };
+  const JAN = Date.parse('2026-01-10T00:00:00.000Z');
+  const r = applyPartial(local, partial, { base, remoteDevice: 'Windows', now: JAN });
+  assert.equal(r.conflicts[0].winner, 'local');
+  assert.equal(r.data.notes.find((n) => n.id === 'a').content, '<p>local</p>');
+  assert.ok(r.data.notes.some((n) => n.title === 'A (versão de Windows)'));
+  assert.equal(r.data.folders.length, 0);
+  assert.equal(r.data.notes.find((n) => n.id === 'b').folderId, null);
+  assert.equal(r.removed, true);
+  // mesclagem completa com o mesmo cenário de pasta excluída
+  const m = merge({ ...M.emptyData(), notebooks: [{ id: 'nb', name: 'x', folderId: 'f', color: '#007AFF', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }] }, { ...M.emptyData(), deleted: [] }, { now: JAN });
+  assert.equal(m.data.notebooks[0].folderId, null);
+});
+
+test('UNI-48 HTML de páginas comuns: div, títulos, código e entidades', () => {
+  assert.equal(htmlToText('<div>um</div><div>dois</div>'), 'um\ndois');
+  assert.equal(htmlToText('<pre>linha 1\nlinha 2</pre>'), '```\nlinha 1\nlinha 2\n```');
+  assert.equal(htmlToText('<p>&#x41;&#66;&nbsp;&copy;&naoexiste;</p>'), 'AB ©&naoexiste;');
+  assert.equal(htmlToText('<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>'), 'a b | c');
+});
+
+test('UNI-49 atalhos: Ctrl+Shift+F e Ctrl+Shift+B por padrão, migração dos antigos e combinações do navegador recusadas', async () => {
+  const { DEFAULT_SHORTCUTS, migrateShortcuts } = await import('../../src/ui/prefs.js');
+  const { parseCombo } = await import('../../src/ui/shortcuts.js');
+  assert.equal(DEFAULT_SHORTCUTS.newNote, 'Ctrl+Shift+KeyF');
+  assert.equal(DEFAULT_SHORTCUTS.search, 'Ctrl+Shift+KeyB');
+  // Quem estava com os padrões antigos passa para os novos
+  const m = migrateShortcuts({ newNote: 'Alt+Shift+KeyN', search: 'Alt+Shift+KeyB' });
+  assert.equal(m.newNote, 'Ctrl+Shift+KeyF');
+  assert.equal(m.search, 'Ctrl+Shift+KeyB');
+  // Quem escolheu outro atalho fica com o seu
+  assert.equal(migrateShortcuts({ newNote: 'Alt+Shift+KeyJ' }).newNote, 'Alt+Shift+KeyJ');
+  // Se o atalho novo já é de outra ação, o antigo fica
+  const clash = migrateShortcuts({ newNote: 'Alt+Shift+KeyN', home: 'Ctrl+Shift+KeyF' });
+  assert.equal(clash.newNote, 'Alt+Shift+KeyN');
+  // Sem nada gravado, valem os padrões
+  assert.deepEqual(migrateShortcuts({}), DEFAULT_SHORTCUTS);
+  // Combinações do navegador
+  for (const t of ['Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Shift+P', 'Ctrl+N']) assert.ok(parseCombo(t).error, t);
+  assert.deepEqual(parseCombo('Ctrl+Shift+F'), { combo: 'Ctrl+Shift+KeyF' });
+  assert.deepEqual(parseCombo('control+shift+b'), { combo: 'Ctrl+Shift+KeyB' });
+});
+
+test('UNI-50 planilha de importação: modelo legível, linhas do Excel viram notas sem perder texto', async () => {
+  const P = await import('../../src/core/planilha.js');
+  const { htmlToText } = await import('../../src/core/markup.js');
+  const { makeZip } = await import('../../src/core/zip.js');
+  // O modelo gerado é lido de volta: aba Notas com as cinco colunas
+  const model = P.buildTemplateXlsx({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'n1', name: 'Site', folderId: 'f1' }] });
+  assert.deepEqual((await P.readXlsxRows(model)).rows, [P.TEMPLATE_COLUMNS]);
+  // Planilha montada à mão como o Excel grava: textos compartilhados, texto rico, células puladas, número e quebra de linha
+  const sst = '<sst><si><t>Título</t></si><si><t>Status</t></si><si><t>Pasta</t></si><si><t>Caderno</t></si><si><t>Conteúdo</t></si><si><t>Responsável</t></si>'
+    + '<si><r><t>Revisar </t></r><r><rPr><b/></rPr><t>relatório</t></r></si><si><t>em andamento</t></si><si><t>Projetos</t></si><si><t>Site</t></si>'
+    + '<si><t xml:space="preserve">Linha 1&#10;---&#10;## não é título&#10;a &lt; b &amp; c_x000D_</t></si><si><t>Ana</t></si><si><t>Talvez</t></si></sst>';
+  const sheet = '<worksheet><sheetData>'
+    + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row>'
+    + '<row r="2"><c r="A2" t="s"><v>6</v></c><c r="B2" t="s"><v>7</v></c><c r="C2" t="s"><v>8</v></c><c r="D2" t="s"><v>9</v></c><c r="E2" t="s"><v>10</v></c><c r="F2" t="s"><v>11</v></c></row>'
+    + '<row r="4"><c r="A4" t="inlineStr"><is><t>Outra</t></is></c><c r="B4" t="s"><v>12</v></c><c r="C4"><v>2026</v></c></row>'
+    + '<row r="5"><c r="E5" t="inlineStr"><is><t>Sem título aqui&#10;segunda linha</t></is></c></row>'
+    + '</sheetData></worksheet>';
+  const wb = '<workbook xmlns:r="r"><sheets><sheet name="Notas" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  const rels = '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>';
+  const stored = makeZip([{ name: 'xl/workbook.xml', data: wb }, { name: 'xl/_rels/workbook.xml.rels', data: rels }, { name: 'xl/sharedStrings.xml', data: sst }, { name: 'xl/worksheets/sheet1.xml', data: sheet }]);
+  const { rows } = await P.readXlsxRows(stored);
+  assert.equal(rows[1][0], 'Revisar relatório');
+  // &#10; é quebra de linha; _x000D_ (retorno de carro, como o Excel grava) vira quebra de linha
+  assert.equal(rows[1][4], 'Linha 1\n---\n## não é título\na < b & c\n');
+  assert.deepEqual(rows[2], []);
+  const existing = { folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'n1', name: 'Site', folderId: 'f1' }] };
+  const { incoming, report } = P.rowsToImport(rows, existing, { now: Date.parse('2026-12-05T12:00:00Z'), device: 'PC' });
+  assert.equal(incoming.notes.length, 3);
+  const [a, b, c] = incoming.notes;
+  // Pasta e caderno existentes são usados; o texto volta exatamente igual, sem virar formatação
+  assert.equal(a.title, 'Revisar relatório');
+  assert.equal(a.laneId, 'inprogress');
+  assert.equal(a.notebookId, 'n1');
+  assert.equal(htmlToText(a.content), `${rows[1][4]}\nResponsável: Ana`);
+  assert.ok(!/<hr>|<h2>/.test(a.content));
+  // Status desconhecido: Backlog, com o texto guardado; pasta "2026" criada
+  assert.equal(b.laneId, 'todo');
+  assert.match(htmlToText(b.content), /Status na planilha: Talvez/);
+  assert.equal(incoming.folders.length, 1);
+  assert.equal(incoming.folders[0].name, '2026');
+  assert.equal(b.folderId, incoming.folders[0].id);
+  // Linha sem título: a primeira linha do conteúdo vira o título; nada se perde
+  assert.equal(c.title, 'Sem título aqui');
+  assert.equal(htmlToText(c.content), 'Sem título aqui\nsegunda linha');
+  assert.equal(report.unknownStatus, 1);
+  assert.equal(report.titleFromContent, 1);
+  assert.deepEqual(report.extraColumns, ['Responsável']);
+  assert.match(P.importSummary(report), /^Importadas 3 notas, com 1 pasta nova\. Atenção: .*a coluna Responsável foi guardada/);
+});
+
+test('UNI-51 importação: cadernos por pasta, título longo guardado inteiro, .json em lista e cabeçalhos em outros nomes', async () => {
+  const P = await import('../../src/core/planilha.js');
+  const { htmlToText } = await import('../../src/core/markup.js');
+  const long = 'x'.repeat(250);
+  const rows = [
+    ['titulo', 'situação', 'Pasta', 'Caderno', 'descrição'],
+    ['A', 'feito', 'Nova', 'Cad', ''],
+    ['B', 'BLOQUEADO', 'nova', 'cad', ''], // mesma pasta e caderno (sem diferenciar maiúsculas)
+    ['C', '', '', 'Cad', ''], // caderno sem pasta: usa o "Cad" que já foi criado
+    [long, 'Backlog', 'Outra', 'Cad', 'corpo'], // mesmo nome de caderno, outra pasta: caderno novo
+  ];
+  const { incoming, report } = P.rowsToImport(rows, { folders: [], notebooks: [] });
+  assert.deepEqual(incoming.folders.map((f) => f.name), ['Nova', 'Outra']);
+  assert.deepEqual(incoming.notebooks.map((n) => n.name), ['Cad', 'Cad']);
+  const [a, b, c, d] = incoming.notes;
+  assert.equal(a.laneId, 'done');
+  assert.ok(a.completedAt);
+  assert.equal(b.laneId, 'blocked');
+  assert.equal(a.notebookId, b.notebookId);
+  assert.equal(c.notebookId, a.notebookId);
+  assert.notEqual(d.notebookId, a.notebookId);
+  assert.equal(d.title.length, 200);
+  assert.equal(htmlToText(d.content), `Título completo: ${long}\ncorpo`);
+  assert.equal(report.longTitles, 1);
+  // .json: lista de objetos
+  const json = P.rowsFromJson([{ Título: 'J1', Status: 'Concluído', Pasta: 'P' }, { Título: 'J2', Conteúdo: 'texto', Extra: 7 }]);
+  const r2 = P.rowsToImport(json, { folders: [], notebooks: [] });
+  assert.deepEqual(r2.incoming.notes.map((n) => n.title), ['J1', 'J2']);
+  assert.equal(htmlToText(r2.incoming.notes[1].content), 'texto\nExtra: 7');
+  // Sem coluna Título: erro claro
+  assert.throws(() => P.rowsToImport([['Qualquer'], ['x']], { folders: [], notebooks: [] }), /coluna Título/);
+  assert.equal(P.rowsFromJson({ nada: 1 }), null);
+});
+
+test('UNI-52 planilha gravada por outro programa (openpyxl: zip comprimido e textos compartilhados) é lida inteira', async () => {
+  const P = await import('../../src/core/planilha.js');
+  const { htmlToText } = await import('../../src/core/markup.js');
+  const { readFileSync } = await import('node:fs');
+  const { rows } = await P.readXlsxRows(readFileSync(new URL('../fixtures/preenchida-openpyxl.xlsx', import.meta.url)));
+  assert.deepEqual(rows[0], ['Título', 'Status', 'Pasta', 'Caderno', 'Conteúdo', 'Responsável']);
+  assert.equal(rows[1][4], 'Linha 1\nLinha 2\n---\n## não é título');
+  const { incoming } = P.rowsToImport(rows, { folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'n1', name: 'Site', folderId: 'f1' }] });
+  assert.equal(incoming.notes.length, 7);
+  assert.equal(htmlToText(incoming.notes[0].content), 'Linha 1\nLinha 2\n---\n## não é título\nResponsável: Wellington');
+  assert.equal(incoming.notes[0].notebookId, 'n1');
+});

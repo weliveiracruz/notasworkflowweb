@@ -1,0 +1,388 @@
+// Testes de acessibilidade (ACE-xx): axe-core com as regras WCAG 2.0, 2.1 e 2.2 níveis A e AA,
+// e verificações próprias do que o axe não cobre (alvos, refluxo, foco, ordem, atalhos).
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
+import { resetData, seed, openApp, NEW_NOTE, createNote, activeInfo, waitAnnouncement } from '../helpers.mjs';
+
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+async function axe(page, label) {
+  const r = await new AxeBuilder({ page }).withTags(TAGS).options({ rules: { 'label-content-name-mismatch': { enabled: true } } }).analyze();
+  const v = r.violations.map((x) => `${label}: ${x.id} (${x.impact}) ${x.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')} — ${x.nodes[0].failureSummary.split('\n').slice(0, 2).join(' ')}`);
+  expect(v, v.join('\n')).toEqual([]);
+  return r;
+}
+
+function richSeed() {
+  seed({
+    folders: [{ id: 'f1', name: 'Projetos' }],
+    notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }, { id: 'nb2', name: 'Casa' }],
+    notes: [
+      { title: 'Relatório mensal', notebookId: 'nb1', content: '<h2>Pauta</h2><ul><li><p>revisar o <strong>orçamento</strong></p></li></ul><blockquote><p>citação</p></blockquote>' },
+      { title: 'Em andamento agora', laneId: 'inprogress', folderId: 'f1' },
+      { title: 'Esperando aprovação', laneId: 'blocked' },
+      { title: 'Entregue ontem', laneId: 'done', daysAgo: 1 },
+      { title: 'Comprar café', notebookId: 'nb2' },
+    ],
+  });
+}
+
+test.beforeEach(() => resetData());
+
+test('ACE-01 axe WCAG 2.2 A/AA em todas as telas', async ({ page }) => {
+  await openApp(page);
+  await axe(page, 'Home vazia');
+  richSeed();
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await axe(page, 'Home');
+  await page.goto('/#/notas');
+  await axe(page, 'Notas');
+  await page.locator('a.cartao-titulo', { hasText: 'Relatório mensal' }).click();
+  await axe(page, 'Nota');
+  await page.getByRole('button', { name: 'Visualizar' }).click();
+  await axe(page, 'Nota com visualização');
+  await page.goto('/#/busca?q=or%C3%A7amento');
+  await expect(page.locator('#resultados-titulo')).toHaveText(/Resultados: 1 nota/);
+  await axe(page, 'Busca');
+  await page.goto('/#/organizar');
+  await page.getByRole('tree').locator('[role="treeitem"]').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await axe(page, 'Organizar');
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo', { hasText: 'Comprar café' }).focus();
+  await page.keyboard.press('Delete');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Excluir', exact: true }).click();
+  await page.goto('/#/lixeira');
+  await axe(page, 'Lixeira');
+  await page.goto('/#/configuracoes');
+  await axe(page, 'Configurações');
+});
+
+test('ACE-02 axe nas janelas e menus abertos', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  await page.keyboard.press(NEW_NOTE);
+  await axe(page, 'Nova nota');
+  await page.keyboard.press('Enter');
+  await axe(page, 'Nova nota com erro');
+  await page.getByRole('button', { name: 'Novo caderno…' }).click();
+  await axe(page, 'Novo caderno');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await axe(page, 'Mostrar');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Ações da nota Comprar café' }).click();
+  await axe(page, 'Menu de ações');
+  await page.getByRole('menuitem', { name: 'Mover para caderno ou pasta…' }).click();
+  await axe(page, 'Mover para');
+  await page.keyboard.press('Escape');
+  await page.locator('a.cartao-titulo', { hasText: 'Comprar café' }).focus();
+  await page.keyboard.press('Delete');
+  await axe(page, 'Confirmação');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+Shift+KeyK');
+  await axe(page, 'Atalhos');
+});
+
+test('ACE-03 tema escuro, alto contraste e 320 px também passam no axe', async ({ page }) => {
+  richSeed();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openApp(page);
+  await axe(page, 'Escuro: Home');
+  await page.locator('a.cartao-titulo').first().click();
+  await axe(page, 'Escuro: Nota');
+  await page.emulateMedia({ colorScheme: 'light', forcedColors: 'active' });
+  await page.goto('/#/');
+  await axe(page, 'Alto contraste');
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/#/');
+  await axe(page, '320 px');
+});
+
+function luminance(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+test('ACE-04 contraste de todos os pares de tokens (claro e escuro), 1.4.3 e 1.4.11', () => {
+  const css = readFileSync('src/css/tokens.css', 'utf8');
+  const block = (sel) => {
+    const i = css.indexOf(sel);
+    const body = css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i));
+    return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})/g)].map((m) => [m[1], m[2]]));
+  };
+  const light = block(':root {');
+  const dark = { ...light, ...block(':root[data-tema="escuro"]') };
+  const pairs = [
+    ['cor-texto', 'cor-fundo', 4.5], ['cor-texto', 'cor-fundo-alt', 4.5], ['cor-texto', 'cor-superficie', 4.5],
+    ['cor-texto-suave', 'cor-superficie', 4.5], ['cor-texto-suave', 'cor-fundo-alt', 4.5], ['cor-link', 'cor-superficie', 4.5],
+    ['cor-erro', 'cor-superficie', 4.5], ['cor-sucesso', 'cor-superficie', 4.5], ['cor-info', 'cor-superficie', 4.5],
+    ['status-todo', 'cor-superficie', 4.5], ['status-inprogress', 'cor-superficie', 4.5], ['status-blocked', 'cor-superficie', 4.5], ['status-done', 'cor-superficie', 4.5],
+    ['cor-topo-texto', 'cor-topo', 4.5], ['cor-texto', 'cor-marca-fundo', 4.5], ['cor-texto', 'cor-mark', 4.5],
+    ['cor-primario-texto', 'cor-primario', 3], // texto grande e negrito
+    ['cor-borda-campo', 'cor-superficie', 3], ['cor-foco', 'cor-superficie', 3], ['cor-foco-externo', 'cor-topo', 3],
+  ];
+  const fails = [];
+  for (const [name, theme] of [['claro', light], ['escuro', dark]]) {
+    for (const [fg, bg, min] of pairs) {
+      const r = contrast(theme[fg], theme[bg]);
+      if (r < min) fails.push(`${name}: --${fg} sobre --${bg} = ${r.toFixed(2)} (mínimo ${min})`);
+    }
+  }
+  expect(fails, fails.join('\n')).toEqual([]);
+});
+
+async function smallTargets(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('button, a[href], input, select, textarea, [role="treeitem"] > .arvore-linha, [role="menuitem"]')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || el.closest('[hidden]')) continue;
+      if (el.matches('input[type="checkbox"], input[type="radio"]') ) { if (r.width < 24 || r.height < 24) out.push(`${el.tagName} ${el.id}`); continue; }
+      // links dentro de frases são exceção do 2.5.8
+      if (el.tagName === 'A' && el.closest('p') && !el.classList.contains('cartao-titulo')) continue;
+      if (el.classList.contains('pular')) continue;
+      if (r.width < 24 || r.height < 24) out.push(`${el.tagName}.${el.className} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+
+test('ACE-05 alvos de pelo menos 24 × 24 px (2.5.8)', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  for (const route of ['#/', '#/notas', '#/organizar', '#/configuracoes', '#/busca?q=a']) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await page.waitForTimeout(200);
+    expect(await smallTargets(page), route).toEqual([]);
+  }
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').first().click();
+  expect(await smallTargets(page), 'nota').toEqual([]);
+  await page.keyboard.press(NEW_NOTE);
+  expect(await smallTargets(page), 'nova nota').toEqual([]);
+});
+
+test('ACE-06 refluxo em 320 px sem rolagem horizontal (1.4.10) e zoom de 200% (1.4.4)', async ({ page }) => {
+  richSeed();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openApp(page);
+  for (const route of ['#/', '#/notas', '#/organizar', '#/configuracoes', '#/lixeira', '#/busca?q=or']) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await page.waitForTimeout(150);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(sw, route).toBeLessThanOrEqual(320);
+  }
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').first().click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  // 200%: 1280 px de janela com o texto dobrado equivale a 640 px
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+});
+
+test('ACE-07 espaçamento de texto do 1.4.12 não corta conteúdo', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }' }).catch(() => {});
+  await page.evaluate(() => {
+    const s = document.createElement('style');
+    s.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
+    document.head.append(s);
+  });
+  const clipped = await page.evaluate(() => [...document.querySelectorAll('button, a, h1, h2, h3, p, label')]
+    .filter((el) => !el.closest('.visualmente-oculto') && !el.classList.contains('visualmente-oculto'))
+    .filter((el) => { const st = getComputedStyle(el); return (st.overflow === 'hidden' || st.overflowX === 'hidden') && el.scrollWidth > el.clientWidth + 1; })
+    .map((el) => `${el.tagName}.${el.className}: ${el.textContent.trim().slice(0, 30)}`));
+  expect(clipped, clipped.join('\n')).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('ACE-08 estrutura: idioma, título da página, marcos, um h1, link Pular para o conteúdo', async ({ page }) => {
+  await openApp(page);
+  expect(await page.getAttribute('html', 'lang')).toBe('pt-BR');
+  await expect(page.locator('header')).toHaveCount(1);
+  await expect(page.locator('nav[aria-label="Principal"]')).toHaveCount(1);
+  await expect(page.locator('[role="search"]')).toHaveCount(1);
+  await expect(page.locator('main')).toHaveCount(1);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  expect((await activeInfo(page)).text).toBe('Pular para o conteúdo');
+  await expect(page.locator('.pular')).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await activeInfo(page)).id).toBe('conteudo');
+  for (const [route, title] of [['#/notas', 'Notas'], ['#/organizar', 'Organizar'], ['#/lixeira', 'Lixeira'], ['#/configuracoes', 'Configurações']]) {
+    await page.goto(`/${route}`);
+    await expect(page).toHaveTitle(`${title} — Notas Workflow`);
+    await expect(page.locator(`#navegacao a[aria-current="page"]`)).toHaveText(title);
+    await expect(page.locator('h1')).toBeFocused();
+  }
+});
+
+test('ACE-09 regiões de anúncio e mensagens de status sem mover o foco (4.1.3)', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('#anuncio')).toHaveAttribute('aria-live', 'polite');
+  await expect(page.locator('#anuncio')).toHaveAttribute('role', 'status');
+  await expect(page.locator('#anuncio-alerta')).toHaveAttribute('role', 'alert');
+  await createNote(page, 'Anúncio');
+  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  // Criar a nota não é anunciado: o foco vai ao Conteúdo, e o leitor de tela fala só o nome do campo
+  await page.waitForTimeout(300);
+  await expect(page.locator('#anuncio')).not.toContainText('Nota criada');
+});
+
+test('ACE-10 ordem de tabulação da nota (2.4.3) e foco visível (2.4.7)', async ({ page }) => {
+  await openApp(page);
+  await createNote(page, 'Ordem');
+  await page.locator('input.campo-titulo').focus();
+  const order = [];
+  for (let i = 0; i < 9; i += 1) {
+    const info = await activeInfo(page);
+    order.push(info.tag === 'TEXTAREA' ? 'Conteúdo' : info.className.includes('campo-titulo') ? 'Título' : info.tag === 'SELECT' ? 'Status' : info.text || info.tag);
+    const ring = await page.evaluate(() => { const st = getComputedStyle(document.activeElement); return parseFloat(st.outlineWidth) >= 2 || st.boxShadow !== 'none'; });
+    expect(ring, `foco visível em ${order[order.length - 1]}`).toBe(true);
+    await page.keyboard.press('Tab');
+  }
+  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Visualizar', 'Inserir documento…', 'Mais ações', 'Fechar']);
+});
+
+test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async ({ page }) => {
+  seed({ notes: Array.from({ length: 60 }, (_, i) => ({ title: `Nota ${i + 1}` })) });
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await openApp(page, '/#/notas');
+  await page.locator('a.cartao-titulo').first().focus();
+  for (let i = 0; i < 25; i += 1) {
+    await page.keyboard.press('Tab');
+    const visible = await page.evaluate(() => {
+      const r = document.activeElement.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight;
+    });
+    expect(visible).toBe(true);
+  }
+});
+
+test('ACE-12 nenhum atalho de uma tecla só (2.1.4)', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  await page.locator('main h1').focus();
+  const before = page.url();
+  for (const k of ['n', 'b', 'h', 'l', 'o', 'r', 'k', '?', '/', 's']) await page.keyboard.press(k);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect(page.url()).toBe(before);
+});
+
+test('ACE-13 janelas: foco preso dentro, Esc fecha e devolve o foco (2.1.2, 2.4.3)', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  await page.getByRole('button', { name: 'Mostrar…' }).focus();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 8; i += 1) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest('dialog[open]')))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Mostrar…' })).toBeFocused();
+});
+
+test('ACE-14 árvores seguem o padrão Treeview: níveis, posições, expandido e um item na tabulação', async ({ page }) => {
+  richSeed();
+  await openApp(page, '/#/organizar');
+  const items = page.getByRole('tree').locator('[role="treeitem"]');
+  await items.first().focus();
+  await page.keyboard.press('ArrowRight');
+  const info = await page.evaluate(() => [...document.querySelectorAll('[role="tree"] [role="treeitem"]')].map((li) => ({
+    level: li.getAttribute('aria-level'), set: li.getAttribute('aria-setsize'), pos: li.getAttribute('aria-posinset'), exp: li.getAttribute('aria-expanded'), tab: li.getAttribute('tabindex'),
+  })));
+  expect(info.every((x) => x.level && x.set && x.pos)).toBe(true);
+  expect(info.filter((x) => x.tab === '0').length).toBe(1);
+  expect(info[0].exp).toBe('true');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('aria-level', '2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('aria-level', '1');
+  await page.keyboard.press('End');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Notas soltas');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('s');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Sem pasta');
+});
+
+test('ACE-15 status nunca só por cor (1.4.1) e ajuda consistente (3.2.6)', async ({ page }) => {
+  richSeed();
+  await openApp(page);
+  for (const name of ['Backlog', 'Em andamento', 'Bloqueado', 'Concluído']) await expect(page.locator('h2.coluna-titulo', { hasText: name })).toHaveCount(1);
+  await page.goto('/#/busca?q=e');
+  await expect(page.locator('.etiqueta').first()).toHaveText(/Backlog|Em andamento|Bloqueado|Concluído/);
+  const positions = [];
+  for (const route of ['#/', '#/notas', '#/configuracoes']) {
+    await page.goto(`/${route}`);
+    positions.push(await page.evaluate(() => [...document.querySelectorAll('header a, header button')].findIndex((el) => el.textContent.trim().startsWith('Ajuda'))));
+  }
+  expect(new Set(positions).size).toBe(1);
+  expect(positions[0]).toBeGreaterThan(-1);
+});
+
+test('ACE-16 manual de uso acessível', async ({ page }) => {
+  await page.goto('/manual.html');
+  await axe(page, 'Manual');
+  await expect(page.locator('h1')).toHaveCount(1);
+  expect(await page.getAttribute('html', 'lang')).toBe('pt-BR');
+  expect(await page.locator('th[scope="col"]').count()).toBeGreaterThan(5);
+});
+
+test('ACE-17 erros de formulário identificados e descritos (3.3.1, 3.3.3)', async ({ page }) => {
+  await openApp(page, '/#/configuracoes');
+  const f = page.getByLabel('Salvar automaticamente a cada (segundos)');
+  await f.fill('0');
+  await f.press('Tab');
+  await expect(f).toHaveAttribute('aria-invalid', 'true');
+  const id = await f.getAttribute('aria-describedby');
+  await expect(page.locator(`#${id}`)).toHaveText('Use um número inteiro de 1 a 30.');
+  await waitAnnouncement(page, 'Use um número inteiro de 1 a 30.');
+});
+
+test('ACE-18 campo Conteúdo da nota: ao receber o foco, o leitor de tela fala só o nome do campo', async ({ page }) => {
+  seed({ notes: [{ title: 'Uma nota', content: '<p>texto</p>' }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo').first().click();
+  const content = page.locator('textarea.campo-conteudo');
+  await expect(content).toHaveAccessibleName('Conteúdo');
+  await expect(content).toHaveAccessibleDescription('');
+  for (const attr of ['aria-describedby', 'aria-description', 'aria-label', 'title', 'placeholder']) expect(await content.getAttribute(attr), attr).toBeNull();
+  // A dica de marcação continua na tela, logo depois do campo
+  await expect(content.locator('xpath=following-sibling::p[contains(@class, "dica")]')).toContainText('Marcação');
+});
+
+test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o nome do campo; os resultados continuam anunciados', async ({ page }) => {
+  seed({ notes: [{ title: 'Relatório mensal' }] });
+  await openApp(page);
+  // O que o Chrome entrega ao leitor de tela (árvore de acessibilidade do navegador)
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Accessibility.enable');
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const box = nodes.find((n) => n.role && n.role.value === 'searchbox');
+  expect(box.name.value).toBe('Buscar notas');
+  expect(box.description ? box.description.value : '').toBe('');
+  const region = nodes.find((n) => n.role && n.role.value === 'search');
+  expect(region.name ? region.name.value : '').toBe('');
+  const input = page.locator('#campo-busca');
+  for (const attr of ['aria-describedby', 'aria-description', 'title']) expect(await input.getAttribute(attr), attr).toBeNull();
+  // A busca continua anunciando os resultados como antes
+  await input.focus();
+  await page.keyboard.type('relat', { delay: 30 });
+  await waitAnnouncement(page, '1 nota encontrada');
+  await expect(input).toBeFocused();
+});

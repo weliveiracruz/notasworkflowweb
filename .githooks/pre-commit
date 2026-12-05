@@ -1,0 +1,3 @@
+#!/bin/sh
+# Antes de cada commit: unidade, build, funcional, acessibilidade, segurança e dependências.
+node tests/run-all.mjs --rapido || { echo "Testes falharam: commit recusado."; exit 1; }

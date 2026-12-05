@@ -1,0 +1,95 @@
+# SDD de testes do Notas Workflow Web
+
+Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push, integração contínua) e a versão só é aceita com **zero falhas**. O histórico fica em `reports/execucoes.json` e o resumo em `reports/ULTIMA-EXECUCAO.md`.
+
+## 1. Suítes
+
+| Suíte | Arquivos | Ferramenta | Critério |
+| --- | --- | --- | --- |
+| Unidade (UNI) | `tests/unit/*.test.mjs` | `node:test` | Zero falhas e cobertura de linhas do núcleo ≥ 90% |
+| Funcional (FUN) | `tests/e2e/funcional.spec.mjs` | Playwright (Chromium; WebKit e Firefox com `NWW_TODOS_NAVEGADORES=1`) | Zero falhas |
+| Acessibilidade (ACE) | `tests/a11y/acessibilidade.spec.mjs` | `@axe-core/playwright` (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) + verificações próprias | Zero violações |
+| Segurança (SEG) | `tests/security/seguranca.spec.mjs` | Playwright, Node, `npm audit` | Zero falhas, nenhum alerta alto |
+| Desempenho (PERF) | `tests/perf/desempenho.spec.mjs` | Playwright, Long Tasks API, `gerar-massa.mjs` | Mediana de 3 execuções dentro de todos os limites |
+
+## 2. Casos
+
+### Unidade (UNI)
+
+| ID | Caso |
+| --- | --- |
+| UNI-01 a 05 | Status, criação de nota, validação de dados, filtros, concluídas em 15 dias |
+| UNI-06 a 10 | Marcação ↔ HTML sem perda, HTML hostil, HTML do web, formatação, analisador |
+| UNI-11 a 14, 44, 45 | Busca: normalização, frases, relevância, prefixo, trecho, índice incremental, filtros, compactação, outros alfabetos |
+| UNI-15 a 21, 40 a 42 | Store: criar, editar, status, ordem, pastas e cadernos, exclusão em cascata, Lixeira, desfazer |
+| UNI-22 a 26, 28, 47 | Mesclagem completa e parcial: versão mais recente, exclusões, conflito vira cópia, ordem, importação |
+| UNI-27 | Datas no formato brasileiro |
+| UNI-30 a 35, 46 | Exportação Markdown, HTML e Word, zip, nomes de arquivo, zip comprimido |
+| UNI-43, 48 | Modelo (tags, marcas, Lixeira, ids) e HTML de páginas comuns |
+| UNI-50, 51, 52 | Planilha: modelo legível; linhas do Excel (textos compartilhados, texto rico, quebras de linha, zip comprimido) viram notas sem perder texto; pastas e cadernos existentes usados e os que faltam criados; título longo, status desconhecido, colunas extras e .json em lista |
+| UNI-49 | Atalhos padrão Ctrl+Shift+F e Ctrl+Shift+B, migração dos antigos e combinações do navegador recusadas |
+
+### Funcional (FUN)
+
+| ID | Caso |
+| --- | --- |
+| ACE-19 | Campo Buscar notas: nome “Buscar notas” sem descrição (conferido na árvore de acessibilidade do Chrome); região de pesquisa sem nome repetido; resultados continuam anunciados |
+| ACE-18 | Campo Conteúdo: nome acessível só “Conteúdo”, sem descrição; dica de marcação visível abaixo do campo |
+| FUN-IM-01 | Configurações: baixar o modelo (.xlsx legível), importar planilha e .json com notas nas pastas e cadernos certos e texto igual; arquivo errado dá erro claro sem importar nada |
+| FUN-CT-01 | Na Home, “N notas nesta visualização” ao lado de “Salvo em”: sem as concluídas há mais de 15 dias, segue exclusões e o filtro Mostrar, continua com a nota aberta, some nas outras telas |
+| FUN-MD-01 | Nota em janela modal com o nome da nota; Tab preso na janela; Esc no Conteúdo grava e fecha; foco volta uma vez só à linha; Fechar e Voltar do navegador também fecham |
+| FUN-MD-02 | Com a nota aberta, Ctrl+Shift+B fecha e vai para a busca; endereço da nota abre a janela sobre a Home |
+| FUN-CR-01 | Botão Criar… no topo de todas as telas (e na nota) com Nota, Caderno, Pasta e Nota a partir de documento; no Organizar cria no item escolhido |
+| FUN-ST-01 | Topo com só “Salvo em DD/MM/AAAA às HH:MM”, sem nome do arquivo; nota com “Salva em …” |
+| FUN-01 | Primeiro uso cria o arquivo e mostra a Home vazia |
+| FUN-SC-04 | Ctrl+Shift+F abre a Nova nota e Ctrl+Shift+B a busca; preferências com os atalhos antigos passam para os novos, sem mexer nos trocados pela pessoa |
+| FUN-SC-01 a 03 | Atalho de nova nota em todas as telas, dentro de campos, no meio da digitação (grava antes, Esc volta ao cursor exato) e bloqueado com confirmação aberta |
+| FUN-02, 02b | Nova nota com status, pasta e caderno novos sem perder o título; erro de título vazio |
+| FUN-AS-01 a 03 | Salvamento a cada 5 s por 30 s de digitação sem mexer no foco, no cursor nem anunciar; fechar a aba logo após digitar; falha de gravação |
+| FUN-DT-01 | Data da última atualização na tela da nota; mudar a ordem não muda a data |
+| FUN-TAB-01 | Home e Notas: uma tabela por raia, raias uma embaixo da outra, colunas Título, Status, Local e Ações, título como cabeçalho da linha |
+| FUN-TAB-02 | Organizar: árvore só com pastas e cadernos; tabela com as notas do item escolhido; Enter leva à tabela; F2 renomeia a nota |
+| FUN-SP-01 | Verificação ortográfica em todos os campos e configurável |
+| FUN-HM-01 | Concluído só dos últimos 15 dias; resumo e atalho de resumo |
+| FUN-07, RF09, 09, 08, 27 | Status, ordem, excluir, trabalhar a pilha, desfazer |
+| FUN-05, 11, 10, 14 | Formatação, mover, filtro Mostrar com ordem das pastas, Organizar em cascata |
+| FUN-15 | Busca enquanto digita, foco no campo, setas, Esc, frase, filtros; resultados numa tabela com Título, Status, Local e Ações |
+| FUN-17, 19, 20 | Importar e exportar dados, exportar como documento, ler .docx e .eml |
+| FUN-SY-01/02/03 | Dois computadores: mescla, cópia de conflito, exclusão que não volta |
+| FUN-CORRUPT | Arquivo danificado guardado e cópia de segurança usada |
+| FUN-LISTA, CONFIG | Tela Notas com Mostrar mais; intervalo e atalhos configuráveis |
+| FUN-MODO-A, MODO-C | Pasta escolhida pelo navegador; só o navegador |
+
+### Acessibilidade (ACE)
+
+| ID | Caso |
+| --- | --- |
+| ACE-01 a 03 | axe em todas as telas, janelas e menus, tema escuro, alto contraste e 320 px |
+| ACE-04 | Contraste de todos os pares de tokens nos dois temas (1.4.3, 1.4.11) |
+| ACE-05 | Alvos de pelo menos 24 × 24 px (2.5.8) |
+| ACE-06, 07 | Refluxo em 320 px, zoom de 200% e espaçamento de texto (1.4.10, 1.4.4, 1.4.12) |
+| ACE-08 | Idioma, título da página, marcos, um h1, link Pular para o conteúdo |
+| ACE-09 | Regiões de anúncio sem mover o foco (4.1.3) |
+| ACE-10, 11 | Ordem de tabulação e foco visível; foco não encoberto (2.4.11) |
+| ACE-12, 13 | Nenhum atalho de uma tecla (2.1.4); foco preso nas janelas e devolvido |
+| ACE-14 | Árvores no padrão Treeview |
+| ACE-15 | Status nunca só por cor (1.4.1) e ajuda consistente (3.2.6) |
+| ACE-16, 17 | Manual acessível; erros identificados e descritos |
+
+### Segurança (SEG)
+
+| ID | Caso |
+| --- | --- |
+| SEG-01 | Nenhuma requisição para fora num uso completo |
+| SEG-02 | CSP sem `unsafe-inline` nem `unsafe-eval`; script injetado é recusado |
+| SEG-03 | HTML hostil no arquivo nunca executado |
+| SEG-04 | Servidor local: token, Host, Origin, rotas fixas, só JSON válido |
+| SEG-05 | Arquivo acima de 200 MB guardado com outro nome, nada sobrescrito |
+| SEG-06 | Conteúdo das notas nunca no console |
+| SEG-07 | Importação hostil: IDs, tipos e tamanhos inválidos descartados |
+| SEG-08 | Código sem `eval`, `Function`, `innerHTML`, `document.write` nem endereços de fora |
+| SEG-09 | Excluir sempre pergunta com Não como padrão |
+
+### Desempenho (PERF)
+
+Com 10 mil e 100 mil notas (80 cadernos, 12 pastas): abrir até a Home, montagem do índice, 50 buscas variadas (p95 e pior caso), busca digitando letra a letra (da tecla à tela), tarefas longas durante 11 s de digitação com salvamentos, maior tarefa durante uma gravação, tempo total de gravação, mudar status, abrir nota, mesclar 50 notas mudadas por outro computador (tempo total e maior tarefa) e memória. Limites na seção 13 da especificação.

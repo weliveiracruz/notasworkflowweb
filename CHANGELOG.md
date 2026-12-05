@@ -1,0 +1,28 @@
+# Histórico de versões
+
+## Próxima versão (em preparação)
+
+- A tela inicial passa a se chamar **Home** (antes, Pendências).
+- Botão **Criar…** no topo de todas as telas, com Nota, Caderno, Pasta e Nota a partir de documento (no lugar do botão Nova nota). No Organizar, cria no item escolhido na árvore.
+- Ao criar uma nota, nada é anunciado: a nota abre com o foco no Conteúdo.
+- O topo mostra só “Salvo em DD/MM/AAAA às HH:MM”, sem o nome do arquivo; a data começa com a da última gravação do arquivo. Quando as notas ficam só no navegador, um aviso permanente no topo diz isso.
+- Configurações > **Importar notas de uma planilha**: **Baixar modelo para importação** (Excel .xlsx com a aba Notas como tabela, instruções e as pastas e cadernos que já existem) e **Importar notas (Excel ou .json)**. Cada linha vira uma nota na pasta e no caderno indicados (criados se não existirem), com todo o texto da linha guardado sem virar formatação; colunas extras, títulos longos e status desconhecidos ficam no conteúdo. Sem novas dependências.
+- Na Home, ao lado de “Salvo em …”, a quantidade de notas mostradas (“· 23 notas nesta visualização”), de acordo com o filtro Mostrar.
+- A nota abre numa **janela modal** por cima da tela de onde veio. **Esc** salva e fecha a janela de qualquer campo, inclusive do Conteúdo; o botão Fechar (antes Voltar) e o Voltar do navegador fazem o mesmo. O foco volta uma vez só para a nota na lista.
+- Campo Buscar notas: ao receber o foco, o leitor de tela fala só “Buscar notas”. As instruções (Seta para baixo, Esc) saíram do campo e ficam no manual; a região de pesquisa não repete o nome. O anúncio da quantidade de resultados continua igual.
+- Campo Conteúdo da nota: ao receber o foco, o leitor de tela fala só “Conteúdo”. A dica de marcação deixou de ser lida junto e fica visível logo abaixo do campo.
+- Novos atalhos: **Nova nota com Ctrl+Shift+F** e **Buscar com Ctrl+Shift+B** (Control+Shift no Mac), no lugar de Alt+Shift+N e Alt+Shift+B. Quem estava com os atalhos antigos passa para os novos; atalhos trocados pela pessoa continuam. As Configurações recusam Ctrl+Shift+N, T, W e P, que são do navegador.
+- Notas em tabelas, uma linha por nota, com as colunas Título, Status, Local e Ações: nas raias da Home (agora uma embaixo da outra), na tela Notas, nos resultados da busca e no Organizar.
+- Organizar: a árvore mostra só pastas e cadernos; as notas do item escolhido ficam numa tabela logo abaixo dela, com F2 para renomear e Delete para excluir.
+- A data da última atualização fica só na tela da nota; nas tabelas não aparecem mais data, trecho e relevância.
+
+## 1.0.0 — 05/12/2026
+
+Primeira versão, com as funcionalidades do NotasWorkflowNVDA 1.13.0 e:
+
+- Tela Home com Backlog, Em andamento, Bloqueado e o que foi concluído nos últimos 15 dias.
+- Arquivo `notas-workflow-web.json` na pasta da ferramenta, gravado a cada 5 segundos sem mexer no foco; três formas de gravar (pasta escolhida no Chrome e no Edge, servidor local para qualquer navegador, só o navegador como emergência).
+- Uso em vários computadores pelo OneDrive, com mesclagem por nota, marcas de exclusão e cópia “(versão de …)” quando a mesma nota muda nos dois.
+- Data da última atualização em cada nota, verificação ortográfica, nova nota de qualquer lugar (Alt+Shift+N / Option+Shift+N), atalhos configuráveis, Lixeira de 30 dias e desfazer.
+- Busca por prefixo, sem acentos, com frase entre aspas, num Worker com índice invertido.
+- Cores e tokens da marca Itaú, temas claro, escuro e alto contraste.
