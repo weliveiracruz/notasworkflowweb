@@ -258,6 +258,10 @@ dialog::backdrop { background: rgba(14, 22, 56, 0.6); }
 .formato-strike { text-decoration: line-through; }
 .formato-code { font-family: var(--fonte-mono); }
 .visualizacao { border: 1px dashed var(--cor-borda-campo); border-radius: var(--raio); padding: var(--esp-4); margin-bottom: var(--esp-4); }
+.visualizacao { overflow-x: auto; }
+.visualizacao table { border-collapse: collapse; margin: var(--esp-2) 0 var(--esp-4); }
+.visualizacao th, .visualizacao td { border: 1px solid var(--cor-borda-campo); padding: var(--esp-1) var(--esp-2); text-align: left; vertical-align: top; }
+.visualizacao th { font-weight: 700; background: var(--cor-fundo-sutil, rgba(0, 0, 0, 0.04)); }
 .visualizacao blockquote { border-left: 4px solid var(--itau-laranja); margin-left: 0; padding-left: var(--esp-4); }
 .situacao { display: flex; align-items: center; gap: var(--esp-1); color: var(--cor-texto-suave); font-weight: 600; }
 

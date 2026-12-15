@@ -2,7 +2,7 @@
 // Documentos com títulos de verdade (estilos Título 1, 2…; h1, h2…), idioma pt-BR e
 // nada vindo da internet. Nomes de arquivo limpos e sem repetição (RS-08).
 
-import { tokenize, escapeHtml, escapeAttr } from './markup.js';
+import { tokenize, escapeHtml, escapeAttr, tableLines } from './markup.js';
 import { laneName, LANE_IDS } from './model.js';
 import { formatDate, formatDateTime } from './dates.js';
 import { makeZip } from './zip.js';
@@ -22,8 +22,39 @@ export function blocksOf(html) {
   const start = (b) => { if (cur && (cur.runs.length || cur.type !== 'p')) blocks.push(cur); cur = b; };
   const end = () => { if (cur) { blocks.push(cur); cur = null; } };
   const ensure = () => { if (!cur) cur = { type: quote ? 'quote' : 'p', runs: [] }; };
+  let tbl = null; // {type:'table', rows:[[{runs}]]} enquanto lê uma tabela
+  let cell = null;
+  let tdepth = 0;
   for (const tok of tokenize(html || '')) {
     if (tok.type === 'raw') continue;
+    if (tbl && !skip) {
+      // Dentro da tabela: linhas, células e o texto formatado de cada célula.
+      const t = tok.name;
+      if (tok.type === 'text') { if (cell) { const text = tok.text.replace(/[\r\n\t]+/g, ' '); if (text.trim() || cell.runs.length) cell.runs.push({ text, b: fmt.b > 0, i: fmt.i > 0, s: fmt.s > 0, code: fmt.code > 0 }); } continue; }
+      const isStart = tok.type === 'start';
+      if (t === 'table') { if (isStart && !tok.selfClosing) tdepth += 1; else if (!isStart) { if (tdepth) tdepth -= 1; else { blocks.push(tbl); tbl = null; cell = null; } } continue; }
+      if (t === 'tr' && isStart && !tdepth) { tbl.rows.push([]); cell = null; continue; }
+      if ((t === 'td' || t === 'th') && !tdepth) {
+        if (isStart) {
+          if (!tbl.rows.length) tbl.rows.push([]);
+          cell = { runs: [], head: t === 'th' };
+          const row = tbl.rows[tbl.rows.length - 1];
+          row.push(cell);
+          const span = Math.min(50, Math.max(1, parseInt(tok.attrs.colspan, 10) || 1));
+          for (let k = 1; k < span; k += 1) row.push({ runs: [], head: cell.head });
+        } else cell = null;
+        continue;
+      }
+      if (!cell) continue;
+      if (t === 'br' || ((t === 'p' || t === 'div' || t === 'li') && isStart && cell.runs.length)) { cell.runs.push({ text: '\n' }); continue; }
+      if (t === 'strong' || t === 'b') fmt.b += isStart ? 1 : -1;
+      else if (t === 'em' || t === 'i') fmt.i += isStart ? 1 : -1;
+      else if (t === 's' || t === 'del' || t === 'strike') fmt.s += isStart ? 1 : -1;
+      else if (t === 'code') fmt.code += isStart ? 1 : -1;
+      for (const k of Object.keys(fmt)) fmt[k] = Math.max(0, fmt[k]);
+      continue;
+    }
+    if (tok.type === 'start' && tok.name === 'table' && !skip && !pre) { end(); tbl = { type: 'table', rows: [] }; tdepth = 0; continue; }
     if (tok.type === 'text') {
       if (skip) continue;
       if (pre) { pre.text += tok.text; continue; }
@@ -56,12 +87,19 @@ export function blocksOf(html) {
     else if (t === 'em' || t === 'i') fmt.i += isStart ? 1 : -1;
     else if (t === 's' || t === 'del' || t === 'strike') fmt.s += isStart ? 1 : -1;
     else if (t === 'code' && !pre) fmt.code += isStart ? 1 : -1;
-    else if (t === 'tr') { if (isStart) start({ type: 'p', runs: [] }); else end(); }
-    else if ((t === 'td' || t === 'th') && isStart && cur && cur.runs.length) cur.runs.push({ text: ' | ' });
     for (const k of Object.keys(fmt)) fmt[k] = Math.max(0, fmt[k]);
   }
   end();
-  return blocks.filter((b) => b.type !== 'p' || b.runs.some((r) => r.text.trim()) || true);
+  if (tbl) blocks.push(tbl);
+  return blocks.map((b) => {
+    if (b.type !== 'table') return b;
+    // Linhas vazias fora; todas com o mesmo número de colunas; textos sem espaços nas pontas.
+    const rows = b.rows.filter((r) => r.length);
+    const cols = Math.max(0, ...rows.map((r) => r.length));
+    for (const r of rows) while (r.length < cols) r.push({ runs: [], head: false });
+    for (const r of rows) for (const c of r) { while (c.runs.length && c.runs[c.runs.length - 1].text === '\n') c.runs.pop(); }
+    return { ...b, rows };
+  }).filter((b) => b.type !== 'table' || b.rows.length).filter((b) => b.type !== 'p' || b.runs.some((r) => r.text.trim()) || true);
 }
 
 // ---- estrutura do documento ---------------------------------------------------------------
@@ -120,6 +158,7 @@ function noteMd(store, n, level, withPlace) {
     else if (b.type === 'quote') out.push(`> ${mdRuns(b.runs)}`, '');
     else if (b.type === 'hr') out.push('---', '');
     else if (b.type === 'code') out.push('```', b.text, '```', '');
+    else if (b.type === 'table') out.push(...tableLines(b.rows.map((r) => r.map((c) => mdRuns(c.runs).replace(/ {2}\n/g, '\n')))), '');
     else out.push(mdRuns(b.runs), '');
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n');
@@ -160,6 +199,12 @@ function noteHtml(store, n, level, withPlace) {
       continue;
     }
     closeList();
+    if (b.type === 'table') {
+      const [head, ...body] = b.rows;
+      out.push(`<table>\n<thead><tr>${head.map((c) => `<th scope="col">${htmlRuns(c.runs)}</th>`).join('')}</tr></thead>`
+        + (body.length ? `\n<tbody>\n${body.map((r) => `<tr>${r.map((c) => `<td>${htmlRuns(c.runs)}</td>`).join('')}</tr>`).join('\n')}\n</tbody>` : '') + '\n</table>');
+      continue;
+    }
     if (b.type === 'h') { const l = Math.min(6, level + b.level); out.push(`<h${l}>${htmlRuns(b.runs)}</h${l}>`); }
     else if (b.type === 'quote') out.push(`<blockquote><p>${htmlRuns(b.runs)}</p></blockquote>`);
     else if (b.type === 'hr') out.push('<hr>');
@@ -217,6 +262,15 @@ function wPara(style, inner, extra = '') {
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>${inner}</w:p>`;
 }
 
+/** Tabela do Word: a primeira linha é o cabeçalho (repete em cada página e o leitor de tela a reconhece). */
+function wTable(rows) {
+  const cols = rows[0].length;
+  const border = (side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="767676"/>`;
+  const grid = Array.from({ length: cols }, () => `<w:gridCol w:w="${Math.floor(9000 / cols)}"/>`).join('');
+  const tr = (r, head) => `<w:tr>${head ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${Math.floor(9000 / cols)}" w:type="dxa"/></w:tcPr>${wPara('', wRuns(head ? c.runs.map((x) => ({ ...x, b: true })) : c.runs), '<w:spacing w:after="0"/>')}</w:tc>`).join('')}</w:tr>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows.map((r, i) => tr(r, i === 0)).join('')}</w:tbl>`;
+}
+
 function noteDocx(store, n, level, withPlace) {
   const out = [wPara(`Heading${level}`, wRuns([{ text: n.title || 'Sem título' }]))];
   for (const l of metaLines(store, n, withPlace)) out.push(wPara('Meta', wRuns([{ text: l }])));
@@ -226,6 +280,7 @@ function noteDocx(store, n, level, withPlace) {
     else if (b.type === 'quote') out.push(wPara('Quote', wRuns(b.runs)));
     else if (b.type === 'hr') out.push(wPara('', '', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="767676"/></w:pBdr>'));
     else if (b.type === 'code') out.push(...b.text.split('\n').map((line) => wPara('Code', wRuns([{ text: line }]))));
+    else if (b.type === 'table') out.push(wTable(b.rows), wPara('', ''));
     else out.push(wPara('', wRuns(b.runs)));
   }
   return out.join('');

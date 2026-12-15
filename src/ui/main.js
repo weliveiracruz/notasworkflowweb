@@ -8,8 +8,18 @@ import { buildTemplateXlsx, readXlsxRows, rowsFromJson, rowsToImport, importSumm
 import { formatFullDateTime } from '../core/dates.js';
 import { Persistence } from '../app/persistence.js';
 import {
-  FsAccessStorage, ServerStorage, LocalStorageOnly, downloadText, downloadBlob, DATA_FILE, idbGet,
+  FsAccessStorage, ServerStorage, LocalStorageOnly, downloadText, downloadBlob, idbGet,
 } from '../storage/adapters.js';
+import { VaultStorage, FsVaultBackend, ServerVaultBackend } from '../storage/vault-storage.js';
+import { VAULT_DIR } from '../core/vault.js';
+import {
+  importMarkdown, importMarkdownSummary, addReports, dirsOf, MD_RE, MD_BATCH, MAX_MD_FILE,
+} from '../core/mdimport.js';
+import { zipEntries, zipText } from '../core/zip.js';
+
+/** Notas como arquivos .md na pasta "notas", dentro da pasta da ferramenta. */
+const fsVault = (dir) => new VaultStorage(new FsVaultBackend(dir), { kind: 'fs', label: dir.name });
+const serverVault = (token) => new VaultStorage(new ServerVaultBackend(token), { kind: 'server', label: 'servidor local' });
 import { h, icon, focusEl } from './dom.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
@@ -33,7 +43,7 @@ const SYNC_CODE = typeof __SYNC_WORKER_CODE__ !== 'undefined' ? __SYNC_WORKER_CO
 
 /** Worker que lê o arquivo mudado por outro computador e devolve só as diferenças. */
 function syncWorker(storage) {
-  if (!SYNC_CODE || typeof Worker === 'undefined' || storage.kind === 'local') return null;
+  if (!SYNC_CODE || typeof Worker === 'undefined' || storage.kind === 'local' || storage.vault) return null;
   let worker;
   try {
     worker = new Worker(URL.createObjectURL(new Blob([SYNC_CODE], { type: 'text/javascript' })));
@@ -134,9 +144,9 @@ ctx.saveNow = async () => {
 ctx.storageDescription = () => {
   const s = ctx.storage;
   if (!s) return '';
-  if (s.kind === 'fs') return `As notas ficam no arquivo ${DATA_FILE}, na pasta ${s.label}. Coloque essa pasta dentro do OneDrive para ter as notas atualizadas em todos os computadores.`;
-  if (s.kind === 'server') return `As notas ficam no arquivo ${DATA_FILE}, na pasta da ferramenta, gravado pelo servidor local.`;
-  return 'As notas estão só neste navegador: o arquivo .json não está sendo gravado. Use Exportar dados para guardar uma cópia, ou abra a ferramenta pelo Chrome ou pelo Edge, ou pelo servidor local (Abrir Notas), para gravar o arquivo na pasta.';
+  if (s.kind === 'fs') return `Cada nota é um arquivo .md na pasta ${VAULT_DIR}, dentro da pasta ${s.label}: as pastas e os cadernos são pastas do computador. Dá para abrir e editar as notas em qualquer editor de texto; a ferramenta percebe as mudanças em até 15 segundos. Coloque a pasta ${s.label} dentro do OneDrive para ter as notas atualizadas em todos os computadores.`;
+  if (s.kind === 'server') return `Cada nota é um arquivo .md na pasta ${VAULT_DIR}, dentro da pasta da ferramenta, gravado pelo servidor local: as pastas e os cadernos são pastas do computador. Dá para abrir e editar as notas em qualquer editor de texto; a ferramenta percebe as mudanças em até 15 segundos.`;
+  return 'As notas estão só neste navegador: os arquivos .md não estão sendo gravados. Use Exportar dados para guardar uma cópia, ou abra a ferramenta pelo Chrome ou pelo Edge, ou pelo servidor local (Abrir Notas), para gravar o arquivo na pasta.';
 };
 
 ctx.canPickFolder = () => FsAccessStorage.supported() && (!ctx.storage || ctx.storage.kind !== 'server');
@@ -149,7 +159,7 @@ ctx.pickFolder = async () => {
       location.reload();
       return;
     }
-    await start(new FsAccessStorage(dir));
+    await start(fsVault(dir));
   } catch (e) {
     if (e && e.name === 'AbortError') return;
     announceError('Não foi possível usar essa pasta. Escolha outra pasta.');
@@ -166,7 +176,7 @@ function startScreen(remembered) {
       onclick: async () => {
         try {
           const state = await FsAccessStorage.permission(remembered, true);
-          if (state === 'granted') await start(new FsAccessStorage(remembered));
+          if (state === 'granted') await start(fsVault(remembered));
           else announceError('O navegador não deu permissão para a pasta. Tente de novo ou escolha a pasta.');
         } catch {
           announceError('Não foi possível abrir a pasta. Escolha a pasta de novo.');
@@ -179,8 +189,8 @@ function startScreen(remembered) {
   main.replaceChildren(
     h('h1', { tabindex: '-1' }, remembered ? 'Continuar com as suas notas' : 'Escolha a pasta das notas'),
     h('p', {}, remembered
-      ? `As notas ficam no arquivo ${DATA_FILE}, na pasta ${remembered.name}. Por segurança, o navegador pede para confirmar o acesso à pasta a cada vez que a ferramenta é aberta.`
-      : `Escolha a pasta onde está esta ferramenta (por exemplo, NotasWorkflowWeb dentro do OneDrive). As notas serão gravadas no arquivo ${DATA_FILE}, nessa pasta, a cada 5 segundos.`),
+      ? `Cada nota é um arquivo .md na pasta ${VAULT_DIR}, dentro da pasta ${remembered.name}. Por segurança, o navegador pede para confirmar o acesso à pasta a cada vez que a ferramenta é aberta.`
+      : `Escolha a pasta onde está esta ferramenta (por exemplo, NotasWorkflowWeb dentro do OneDrive). Cada nota será um arquivo .md na pasta ${VAULT_DIR}, dentro dela, gravado a cada 5 segundos. Se a pasta tiver o arquivo notas-workflow-web.json da versão anterior, as notas dele viram arquivos .md (o .json fica como está).`),
     h('div', { class: 'linha-botoes' }, ...items),
     h('p', { class: 'dica' }, 'Usar só este navegador guarda as notas no navegador, sem o arquivo: serve para experimentar ou quando não for possível escolher uma pasta.'),
   );
@@ -190,19 +200,19 @@ function startScreen(remembered) {
 
 async function chooseStorage() {
   const token = ServerStorage.token();
-  if (token) return start(new ServerStorage(token));
+  if (token) return start(serverVault(token));
   if (FsAccessStorage.supported()) {
     const remembered = await FsAccessStorage.remembered();
     if (remembered) {
       let state = 'prompt';
       try { state = await FsAccessStorage.permission(remembered, false); } catch { state = 'prompt'; }
-      if (state === 'granted') return start(new FsAccessStorage(remembered));
+      if (state === 'granted') return start(fsVault(remembered));
     }
     return startScreen(remembered);
   }
   const notice = $('avisos-topo');
   notice.replaceChildren(h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'),
-    h('p', {}, 'Este navegador não grava arquivos pela página. As notas ficam só neste navegador. Para gravar o arquivo .json na pasta, abra a ferramenta pelo atalho Abrir Notas (servidor local) ou pelo Chrome ou Edge.')));
+    h('p', {}, 'Este navegador não grava arquivos pela página. As notas ficam só neste navegador. Para gravar as notas como arquivos .md na pasta, abra a ferramenta pelo atalho Abrir Notas (servidor local) ou pelo Chrome ou Edge.')));
   return start(new LocalStorageOnly());
 }
 
@@ -215,7 +225,7 @@ async function start(storage) {
     syncDiff: syncWorker(storage),
     onExternal: ({ conflicts }) => {
       if (conflicts.length) announce(`Notas atualizadas de outro computador. ${conflicts.length} ${conflicts.length === 1 ? 'nota foi mudada' : 'notas foram mudadas'} nos dois computadores: a outra versão virou uma nota com “versão de” no título.`);
-      else announce('Notas atualizadas de outro computador');
+      else announce(ctx.storage && ctx.storage.vault ? 'Notas atualizadas pelos arquivos da pasta' : 'Notas atualizadas de outro computador');
     },
   }, { intervalMs: ctx.prefs.autosaveSeconds * 1000 });
   let info;
@@ -229,6 +239,7 @@ async function start(storage) {
   if (info.notice && info.notice.kind === 'corrupt') notices.push(`O arquivo das notas estava danificado. Ele foi guardado como ${info.notice.name} e a cópia de segurança foi usada.`);
   if (info.notice && info.notice.kind === 'too-big') notices.push(`O arquivo das notas tem mais de 200 MB e não foi aberto. Ele foi guardado como ${info.notice.name || 'outro nome'}${ctx.store.notes.length ? ' e a cópia de segurança foi usada' : ''}.`);
   if (info.recovered) notices.push('Alterações que ainda não estavam no arquivo foram recuperadas deste navegador.');
+  if (info.migrated) announce(`As notas do arquivo notas-workflow-web.json estão sendo gravadas como arquivos .md na pasta ${VAULT_DIR}. O arquivo .json continua na pasta, sem mudanças.`);
   if (notices.length) {
     $('avisos-topo').append(...notices.map((t) => h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'), h('p', {}, t))));
     announceError(notices.join(' '));
@@ -249,12 +260,12 @@ async function start(storage) {
   // Só no navegador: o arquivo não está sendo gravado, então o aviso fica no topo o tempo todo.
   if (storage.kind === 'local' && !$('avisos-topo').textContent.includes('só neste navegador')) {
     $('avisos-topo').append(h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'),
-      h('p', {}, 'As notas ficam só neste navegador: o arquivo .json não está sendo gravado. Use Exportar dados, em Configurações, para guardar uma cópia.')));
+      h('p', {}, 'As notas ficam só neste navegador: os arquivos .md não estão sendo gravados. Use Exportar dados, em Configurações, para guardar uma cópia.')));
   }
   onStatus({ state: ctx.persistence.dirty ? 'dirty' : 'saved', lastSavedAt: ctx.persistence.lastSavedAt });
   ctx.persistence.start();
   ctx.persistence.warmUp();
-  if (info.created || info.recovered) ctx.persistence.save();
+  if (info.created || info.recovered || info.migrated) ctx.persistence.save();
   ctx.started = true;
   render();
   document.body.classList.add('pronto');
@@ -557,6 +568,67 @@ ctx.importNotesFile = async (file) => {
     return msg;
   } catch (e) {
     announceError(e && e.message ? e.message : 'Não foi possível importar as notas.');
+    return null;
+  }
+};
+
+/** Importa arquivos .md (vários, de uma pasta ou dentro de .zip). fromFolder: veio de
+ * "Escolher uma pasta" (o nome da pasta escolhida não vira pasta nem caderno). */
+ctx.importMarkdownFiles = async (fileList, { fromFolder = false } = {}) => {
+  if (!ctx.started) return null;
+  const list = [...fileList];
+  try {
+    announce('Lendo os arquivos .md…');
+    // Primeiro só a lista (sem ler o texto): a leitura e a importação vão em lotes.
+    const items = [];
+    let ignored = 0;
+    let tooBig = 0;
+    for (const f of list) {
+      const rel = (fromFolder && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name) || f.name;
+      if (/\.zip$/i.test(f.name)) {
+        let entries;
+        try { entries = zipEntries(await f.arrayBuffer()); } catch { throw new Error(`${f.name} não pôde ser aberto. Confira se o .zip não está danificado (ou se não passa de 200 MB).`); }
+        for (const name of entries.keys()) {
+          if (!MD_RE.test(name) || name.startsWith('__MACOSX/')) continue;
+          items.push({ path: name, read: () => zipText(entries, name), mtime: f.lastModified });
+        }
+      } else if (MD_RE.test(f.name)) {
+        if (f.size > MAX_MD_FILE) tooBig += 1;
+        else items.push({ path: rel, read: () => f.text(), mtime: f.lastModified });
+      } else ignored += 1;
+    }
+    if (!items.length) throw new Error('Nenhum arquivo .md encontrado. Escolha arquivos .md, uma pasta com arquivos .md ou um .zip exportado pela ferramenta.');
+    const dirs = dirsOf(items.map((it) => it.path));
+    const isMarker = (p) => /(^|\/)_(pasta|caderno)\.md$/i.test(p);
+    const markers = await Promise.all(items.filter((it) => isMarker(it.path)).map(async (it) => ({ path: it.path, text: await it.read(), mtime: it.mtime })));
+    const notes = items.filter((it) => !isMarker(it.path));
+    if (ctx.view && ctx.view.flush) ctx.view.flush();
+    let report = null;
+    let changed = false;
+    const total = notes.length;
+    for (let i = 0; i < Math.max(total, 1); i += MD_BATCH) {
+      const batch = await Promise.all(notes.slice(i, i + MD_BATCH).map(async (it) => ({ path: it.path, text: await it.read(), mtime: it.mtime })));
+      const r = importMarkdown([...markers, ...batch], ctx.store.data, { now: Date.now(), device: ctx.store.device, dirs });
+      report = report ? addReports(report, r.report) : r.report;
+      if (r.incoming.notes.length || r.incoming.folders.length || r.incoming.notebooks.length) {
+        ctx.store.load(importInto(ctx.store.data, r.incoming).data);
+        changed = true;
+      }
+      if (total > MD_BATCH) announce(`Importando: ${Math.min(i + MD_BATCH, total).toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} arquivos…`);
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    let msg = importMarkdownSummary(report);
+    if (tooBig) msg += ` ${tooBig} ${tooBig === 1 ? 'arquivo com mais de 16 MB foi ignorado' : 'arquivos com mais de 16 MB foram ignorados'}.`;
+    if (ignored) msg += ` ${ignored} ${ignored === 1 ? 'arquivo que não é .md foi ignorado' : 'arquivos que não são .md foram ignorados'}.`;
+    if (changed) {
+      ctx.store.emit({ type: 'loaded', ids: [], lanes: [] });
+      if (total > MD_BATCH) announce('Gravando as notas importadas…');
+      await ctx.persistence.save({ force: true });
+    }
+    announce(msg);
+    return msg;
+  } catch (e) {
+    announceError(e && e.message ? e.message : 'Não foi possível importar os arquivos .md.');
     return null;
   }
 };

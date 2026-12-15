@@ -1,12 +1,12 @@
 {
   "name": "notas-workflow-web",
   "version": "1.0.0",
-  "description": "Notas e tarefas em status, cadernos e pastas, num arquivo .json local (OneDrive), acessível (WCAG 2.2 AA).",
+  "description": "Notas e tarefas em status, cadernos e pastas, um arquivo .md por nota numa pasta local (OneDrive), acessível (WCAG 2.2 AA).",
   "scripts": {
     "build": "node build.mjs",
     "test": "node tests/run-all.mjs",
     "test:rapido": "node tests/run-all.mjs --rapido",
-    "test:unidade": "node --test tests/unit/core.test.mjs tests/unit/export.test.mjs tests/unit/more.test.mjs",
+    "test:unidade": "node build.mjs && node --test tests/unit/core.test.mjs tests/unit/export.test.mjs tests/unit/more.test.mjs tests/unit/vault.test.mjs tests/unit/mdimport.test.mjs tests/unit/tabelas.test.mjs",
     "test:funcional": "node build.mjs && npx playwright test tests/e2e",
     "test:acessibilidade": "node build.mjs && npx playwright test tests/a11y",
     "test:seguranca": "node build.mjs && npx playwright test tests/security",

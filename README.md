@@ -1,6 +1,6 @@
 # Notas Workflow Web
 
-Notas e tarefas em status (Backlog, Em andamento, Bloqueado, Concluído), cadernos e pastas, num único arquivo `.json` no computador. Com a pasta da ferramenta dentro do OneDrive, as notas ficam iguais em vários computadores. Acessível (WCAG 2.2 A e AA), feito para teclado e leitores de tela, com as funcionalidades do complemento [NotasWorkflowNVDA](https://github.com/weliveiracruz/NotasWorkflowNVDA) 1.13.0.
+Notas e tarefas em status (Backlog, Em andamento, Bloqueado, Concluído), cadernos e pastas, com cada nota num arquivo `.md` na pasta `notas` (pastas e cadernos são pastas do computador). As notas podem ser abertas e editadas em qualquer editor de texto, e a ferramenta percebe as mudanças. Com a pasta da ferramenta dentro do OneDrive, as notas ficam iguais em vários computadores. Na primeira abertura, o `notas-workflow-web.json` da versão anterior vira arquivos `.md`. Acessível (WCAG 2.2 A e AA), feito para teclado e leitores de tela, com as funcionalidades do complemento [NotasWorkflowNVDA](https://github.com/weliveiracruz/NotasWorkflowNVDA) 1.13.0.
 
 ## Usar
 
@@ -22,9 +22,9 @@ npm run release                        # roda tudo de novo e só então gera o .
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `src/core` | Núcleo sem DOM: modelo, marcação, busca, mesclagem, store, exportação, zip |
+| `src/core` | Núcleo sem DOM: modelo, marcação (com tabelas), busca, mesclagem, store, exportação, zip, notas em .md (`vault.js`) e importação de .md (`mdimport.js`) |
 | `src/app` | Salvamento automático e sincronização com o arquivo |
-| `src/storage` | Gravação do `.json`: pasta do navegador, servidor local ou só o navegador |
+| `src/storage` | Gravação das notas: arquivos `.md` na pasta do navegador ou pelo servidor local (`vault-storage.js`), ou só o navegador |
 | `src/ui` | Interface: telas, árvores, janelas, atalhos, anúncios |
 | `src/workers` | Busca e sincronização fora da tela principal |
 | `src/css` | Tokens (cores Itaú) e componentes |

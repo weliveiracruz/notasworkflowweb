@@ -40,6 +40,38 @@ function inline(text) {
   return out + emphasis(text.slice(pos));
 }
 
+// ---- tabelas (como no Markdown: | a | b |, depois | --- | --- |) ------------------------
+
+const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
+const TABLE_SEP_RE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?$/;
+const CELL_BR_RE = /<br\s*\/?>/i;
+
+/** "| a | b \\| c |" -> ['a', 'b | c'] */
+export function splitRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+  const cells = [];
+  let cur = '';
+  for (let i = 0; i < s.length; i += 1) {
+    if (s[i] === '\\' && s[i + 1] === '|') { cur += '|'; i += 1; continue; }
+    if (s[i] === '|') { cells.push(cur.trim()); cur = ''; continue; }
+    cur += s[i];
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+const cellHtml = (text) => text.split(new RegExp(CELL_BR_RE, 'gi')).map((part) => inline(part)).join('<br>');
+
+/** Linhas de uma tabela em marcação (a primeira é o cabeçalho). */
+export function tableLines(rows) {
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  const esc = (c) => String(c).replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+  const line = (r) => `| ${Array.from({ length: cols }, (_, i) => esc(r[i] || '')).join(' | ')} |`;
+  return [line(rows[0]), `| ${Array(cols).fill('---').join(' | ')} |`, ...rows.slice(1).map(line)];
+}
+
 /** Marcação leve (o que o editor mostra) -> HTML (o que é gravado). */
 export function textToHtml(text) {
   if (!text) return '';
@@ -54,6 +86,16 @@ export function textToHtml(text) {
       while (i < lines.length && lines[i].trim() !== FENCE) code.push(lines[i++]);
       i += 1;
       out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if (TABLE_ROW_RE.test(line) && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1])) {
+      const head = splitRow(line);
+      const body = [];
+      i += 2;
+      while (i < lines.length && TABLE_ROW_RE.test(lines[i])) body.push(splitRow(lines[i++]));
+      const cols = Math.max(head.length, ...body.map((r) => r.length));
+      const cells = (r, tag) => Array.from({ length: cols }, (_, k) => `<${tag}>${cellHtml(r[k] || '')}</${tag}>`).join('');
+      out.push(`<table><thead><tr>${cells(head, 'th')}</tr></thead>${body.length ? `<tbody>${body.map((r) => `<tr>${cells(r, 'td')}</tr>`).join('')}</tbody>` : ''}</table>`);
       continue;
     }
     if (RULE_RE.test(line.trim())) { out.push('<hr>'); i += 1; continue; }
@@ -170,7 +212,6 @@ function convert(content, plain) {
   let quote = 0;
   let pre = false;
   let skip = 0;
-  let cells = null;
   const q = () => (plain ? '' : '> '.repeat(quote));
   const emit = () => { lines.push(q() + prefix + buf.join('')); buf = []; prefix = ''; };
   const flush = () => { if (buf.length) emit(); };
@@ -178,9 +219,25 @@ function convert(content, plain) {
   const emitRaw = (t) => lines.push(q() + t);
   const isHeading = (n) => /^h[1-6]$/.test(n);
 
-  for (const tok of tokenize(content)) {
+  const toks = tokenize(content);
+  for (let ti = 0; ti < toks.length; ti += 1) {
+    const tok = toks[ti];
     if (tok.type === 'raw') {
       if (!skip && !SKIP.has(tok.name)) buf.push(decodeEntities(tok.text));
+      continue;
+    }
+    if (tok.type === 'start' && tok.name === 'table' && !skip) {
+      flush();
+      const { rows, end } = readTable(toks, ti, plain);
+      ti = end;
+      if (!rows.length) continue;
+      if (plain) { for (const r of rows) emitRaw(r.join(' ')); continue; }
+      if (rows.length === 1 && rows[0].length === 1) {
+        // Tabela de uma célula só (uma célula copiada do Excel): só o texto.
+        for (const part of rows[0][0].split('\n')) emitRaw(part);
+        continue;
+      }
+      for (const l of tableLines(rows)) emitRaw(l);
       continue;
     }
     if (tok.type === 'text') {
@@ -195,7 +252,6 @@ function convert(content, plain) {
     }
     const tag = tok.name;
     if (tok.type === 'start') {
-      if (BLOCKS.has(tag) && cells !== null) { if (buf.length && buf[buf.length - 1] !== ' | ') buf.push(' '); continue; }
       if (SKIP.has(tag)) { if (!tok.selfClosing) skip += 1; continue; }
       if (skip) continue;
       if (BLOCKS.has(tag)) flush();
@@ -217,8 +273,6 @@ function convert(content, plain) {
       else if (tag === 'pre') { flush(); if (!plain) emitRaw(FENCE); pre = true; }
       else if (tag === 'hr') { flush(); if (!plain) emitRaw('---'); }
       else if (tag === 'br') emit();
-      else if (tag === 'tr') { flush(); cells = 0; }
-      else if (tag === 'td' || tag === 'th') { if (cells) buf.push(' | '); cells = (cells || 0) + 1; }
       else if (MARKS[tag]) mark(MARKS[tag]);
       else if (tag === 'code' && !pre) mark('`');
       continue;
@@ -226,8 +280,7 @@ function convert(content, plain) {
     // end
     if (SKIP.has(tag)) { skip = Math.max(0, skip - 1); continue; }
     if (skip) continue;
-    if (BLOCKS.has(tag) || isHeading(tag)) { if (cells === null) emit(); }
-    else if (tag === 'tr') { flush(); cells = null; }
+    if (BLOCKS.has(tag) || isHeading(tag)) emit();
     else if (tag === 'li') { if (buf.length || prefix) emit(); }
     else if (tag === 'ul' || tag === 'ol') { flush(); lists.pop(); }
     else if (tag === 'blockquote') { flush(); quote = Math.max(0, quote - 1); }
@@ -237,6 +290,56 @@ function convert(content, plain) {
   }
   flush();
   return lines.join('\n');
+}
+
+/** Tokens de volta para HTML (só o necessário para converter o conteúdo de uma célula). */
+function tokensToHtml(toks) {
+  return toks.map((t) => {
+    if (t.type === 'text') return escapeHtml(t.text);
+    if (t.type === 'raw') return '';
+    if (t.type === 'end') return `</${t.name}>`;
+    const start = t.name === 'ol' && t.attrs.start ? ` start="${escapeAttr(t.attrs.start)}"` : '';
+    return `<${t.name}${start}>`;
+  }).join('');
+}
+
+/** Lê a tabela que começa em toks[at]: {rows: [[texto]], end: índice do </table>}. Células
+ * mescladas (colspan) viram células vazias ao lado; quebras de linha viram "\n". */
+function readTable(toks, at, plain) {
+  const rows = [];
+  let row = null;
+  let cell = null;
+  let depth = 0;
+  let i = at + 1;
+  const close = () => {
+    if (!cell) return;
+    const lines = convert(tokensToHtml(cell.toks), plain).split('\n').map((l) => l.trim()).filter(Boolean);
+    row.push(lines.join(plain ? ' ' : '\n'));
+    for (let k = 1; k < cell.span; k += 1) row.push('');
+    cell = null;
+  };
+  for (; i < toks.length; i += 1) {
+    const t = toks[i];
+    if (t.type !== 'text' && t.type !== 'raw' && t.name === 'table') {
+      if (t.type === 'start' && !t.selfClosing) depth += 1;
+      else if (t.type === 'end') { if (depth === 0) break; depth -= 1; }
+    }
+    if (depth === 0 && t.type === 'start' && t.name === 'tr') { close(); row = []; rows.push(row); continue; }
+    if (depth === 0 && t.type === 'end' && t.name === 'tr') { close(); continue; }
+    if (depth === 0 && (t.name === 'td' || t.name === 'th') && t.type !== 'text') {
+      close();
+      if (t.type === 'start') {
+        if (!row) { row = []; rows.push(row); }
+        const span = Math.min(50, Math.max(1, parseInt(t.attrs.colspan, 10) || 1));
+        cell = { toks: [], span };
+      }
+      continue;
+    }
+    if (cell) cell.toks.push(t);
+  }
+  close();
+  const kept = rows.filter((r) => r.length && r.some((c) => c.trim()));
+  return { rows: kept, end: i };
 }
 
 /** HTML gravado -> marcação leve (mostrada no editor). */
@@ -343,4 +446,47 @@ export function activeFormats(text, pos) {
   const sb = single.slice(0, scol).split('*').length - 1;
   if (sb % 2 === 1 && single.slice(scol).includes('*')) out.add('italic');
   return out;
+}
+
+// ---- colar (Word, Excel, páginas, e-mails) ----------------------------------------------
+
+const RICH_RE = /<(table|ul|ol|h[1-6]|strong|b|em|i|blockquote|pre)[\s>]|class=["']?MsoListParagraph/i;
+
+/** O HTML colado tem algo que a marcação guarda (tabela, lista, título, negrito…)? */
+export function isRichHtml(html) {
+  return Boolean(html) && RICH_RE.test(html);
+}
+
+/** HTML da área de transferência -> marcação leve. As listas do Word (parágrafos com
+ * "mso-list") viram listas de verdade. */
+export function pasteHtmlToText(html) {
+  let h = String(html || '');
+  h = h.replace(/<p[^>]*class=["']?MsoListParagraph[^>]*>([\s\S]*?)<\/p>/gi, (whole, inner) => {
+    const ign = /<span[^>]*mso-list:\s*Ignore[^>]*>([\s\S]*?)<\/span>/i.exec(inner);
+    const marker = ign ? decodeEntities(ign[1].replace(/<[^>]*>/g, '')).trim() : '';
+    const body = ign ? inner.replace(ign[0], '') : inner;
+    const tag = /^\(?[0-9a-zA-Z]{1,3}[.)]/.test(marker) ? 'ol' : 'ul';
+    return `<${tag}><li>${body}</li></${tag}>`;
+  });
+  // Parágrafo vazio de verdade (linha em branco no Word) ganha uma marca; as linhas só com
+  // espaço vêm das quebras de linha entre as marcas do HTML e são descartadas.
+  const BLANK = '\u2063';
+  h = h.replace(/<p\b[^>]*>(?:\s|&nbsp;|&#160;|\u00a0|<\/?o:p>|<\/?span[^>]*>|<br\s*\/?>)*<\/p>/gi, `<p>${BLANK}</p>`);
+  const lines = htmlToText(h).split('\n').map((l) => l.replace(/[\s\u00a0]+$/, '').replace(/\u00a0/g, ' '));
+  const out = [];
+  for (const l of lines) {
+    if (!l.trim()) continue;
+    if (l.trim() === BLANK) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
+    out.push(l.replace(new RegExp(BLANK, 'g'), ''));
+  }
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out.join('\n').replace(/\*\*\*\*/g, '');
+}
+
+/** Texto separado por tabulação (Excel, Planilhas Google, Numbers) -> tabela, ou null. */
+export function tsvToTable(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+  if (!lines.length || !lines.every((l) => l.includes('\t'))) return null;
+  const rows = lines.map((l) => l.split('\t').map((c) => c.trim()));
+  return tableLines(rows).join('\n');
 }

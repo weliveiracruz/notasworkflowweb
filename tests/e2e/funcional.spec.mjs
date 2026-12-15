@@ -2,17 +2,18 @@
 import { test, expect } from '@playwright/test';
 import {
   resetData, seed, readData, openApp, NEW_NOTE, createNote, announcements, lastAnnouncement, waitAnnouncement,
-  activeInfo, flushSave, DATA_FILE, expectFocusText, closeNote,
+  activeInfo, flushSave, DATA_FILE, expectFocusText, closeNote, hasData, VAULT_DIR,
 } from '../helpers.mjs';
 import { statSync, existsSync } from 'node:fs';
 
 test.beforeEach(() => resetData());
 
-test('FUN-01 primeiro uso cria o arquivo e mostra a Home vazia', async ({ page }) => {
+test('FUN-01 primeiro uso cria a pasta notas e mostra a Home vazia', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('h1')).toHaveText('Home');
   await expect(page).toHaveTitle('Home — Notas Workflow');
-  await expect.poll(() => existsSync(DATA_FILE)).toBe(true);
+  await expect.poll(() => hasData()).toBe(true);
+  expect(existsSync(DATA_FILE)).toBe(false);
   await expect(page.locator('#coluna-todo')).toContainText('0 notas');
   await expect(page.locator('#resumo-status')).toHaveText('Backlog 0, Em andamento 0, Bloqueado 0, Concluído nos últimos 15 dias 0');
 });
@@ -115,7 +116,7 @@ test('FUN-AS-01 digitar sem parar por 30 s: grava a cada 5 s sem mexer no foco n
   const t0 = Date.now();
   let i = 0;
   const watch = setInterval(() => {
-    try { saves.add(statSync(DATA_FILE).mtimeMs); } catch { /* gravando */ }
+    try { saves.add(statSync(`${VAULT_DIR}/Digitação contínua.md`).mtimeMs); } catch { /* gravando */ }
   }, 100);
   while (Date.now() - t0 < 30000) {
     await page.keyboard.type(`palavra${i} `, { delay: 15 });
@@ -156,8 +157,8 @@ test('FUN-AS-03 falha de gravação: avisa uma vez, tenta de novo e não perde n
   await createNote(page, 'Falha');
   await flushSave(page);
   let fail = true;
-  await page.route('**/api/dados', (route) => {
-    if (route.request().method() === 'PUT' && fail) return route.fulfill({ status: 500, body: 'erro' });
+  await page.route('**/api/vault/gravar', (route) => {
+    if (fail) return route.fulfill({ status: 500, body: 'erro' });
     return route.continue();
   });
   await page.keyboard.type('durante a falha');
@@ -536,7 +537,7 @@ test('FUN-SY-01/02/03 dois computadores na mesma pasta: mescla, cópia de confli
   expect(d.notes.find((n) => n.id === 'a').content).toBe('<p>do Mac</p>');
   expect(d.notes.find((n) => n.id === 'b').content).toBe('<p>do Windows</p>');
   expect(await A.evaluate(() => window.__nww.store.getNote('b').content)).toBe('<p>do Windows</p>');
-  await waitAnnouncement(A, /Notas atualizadas de outro computador/);
+  await waitAnnouncement(A, /Notas atualizadas/);
   // A mesma nota nos dois
   await A.evaluate(() => window.__nww.store.updateNote('a', { content: '<p>versão Mac</p>' }));
   await B.evaluate(() => window.__nww.persistence.checkExternal());
@@ -562,16 +563,20 @@ test('FUN-SY-01/02/03 dois computadores na mesma pasta: mescla, cópia de confli
   await ctxB.close();
 });
 
-test('FUN-CORRUPT arquivo danificado é guardado e a cópia de segurança é usada', async ({ page }) => {
+test('FUN-CORRUPT arquivo de controle danificado: as notas abrem assim mesmo e ele é refeito', async ({ page }) => {
   const fs = await import('node:fs');
   seed({ notes: [{ title: 'Boa' }] });
-  fs.copyFileSync(DATA_FILE, `${DATA_FILE}.bak`);
-  fs.writeFileSync(DATA_FILE, '{ quebrado');
   await openApp(page);
-  await expect(page.locator('#avisos-topo')).toContainText('estava danificado');
-  await expect(page.locator('a.cartao-titulo')).toHaveText(['Boa']);
-  const files = fs.readdirSync('tests/.dados');
-  expect(files.some((f) => /^notas-workflow-web\.corrupt-\d{8}-\d{6}\.json$/.test(f))).toBe(true);
+  await flushSave(page);
+  await page.close();
+  fs.writeFileSync(`${VAULT_DIR}/_controle.json`, '{ quebrado');
+  const page2 = await page.context().newPage();
+  await openApp(page2);
+  await expect(page2.locator('a.cartao-titulo')).toHaveText(['Boa']);
+  await page2.evaluate(() => { window.__nww.persistence.dirty = true; return window.__nww.persistence.save({ force: true }); });
+  await page2.evaluate(() => window.__nww.store.createNote({ title: 'Nova' }));
+  await flushSave(page2);
+  expect(JSON.parse(fs.readFileSync(`${VAULT_DIR}/_controle.json`, 'utf8')).ordem.notas).toHaveLength(2);
 });
 
 test('FUN-27 desfazer com Ctrl+Z e aviso Desfazer que não rouba o foco', async ({ page }) => {
@@ -642,7 +647,7 @@ test('FUN-MODO-C sem File System Access e sem servidor: usa o navegador e avisa'
   await expect(page.locator('a.cartao-titulo')).toHaveText(['No navegador']);
 });
 
-test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava o .json nela', async ({ page }) => {
+test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .md nela', async ({ page }) => {
   const fs = await import('node:fs');
   const html = fs.readFileSync('dist/index.html', 'utf8');
   await page.route('http://localhost:4998/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
@@ -661,11 +666,23 @@ test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava o .js
   await closeNote(page);
   await flushSave(page);
   const text = await page.evaluate(async () => {
-    const dir = await navigator.storage.getDirectory();
-    const f = await (await dir.getFileHandle('notas-workflow-web.json')).getFile();
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('notas');
+    const f = await (await dir.getFileHandle('Na pasta.md')).getFile();
     return f.text();
   });
-  expect(JSON.parse(text).notes[0].title).toBe('Na pasta');
+  expect(text).toContain('titulo: "Na pasta"');
+  expect(text).toMatch(/---\n\nconteúdo\n$/);
+  // Editado por fora (outro programa): a ferramenta percebe na próxima conferência.
+  await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('notas');
+    const h = await dir.getFileHandle('Na pasta.md');
+    const t = await (await h.getFile()).text();
+    const w = await h.createWritable();
+    await w.write(t.replace('conteúdo', 'conteúdo mudado por fora'));
+    await w.close();
+    await window.__nww.persistence.checkExternal();
+  });
+  expect(await page.evaluate(() => window.__nww.store.notes[0].content)).toContain('mudado por fora');
   await page.reload();
   await page.waitForSelector('body.pronto');
   await expect(page.locator('a.cartao-titulo')).toHaveText(['Na pasta']);
@@ -939,4 +956,74 @@ test('FUN-IM-01 Configurações: baixar o modelo e importar notas de uma planilh
   await (await chooser).setFiles('tests/.dados/errado.xlsx');
   await expect(page.locator('#anuncio-alerta')).toContainText('não é uma planilha do Excel');
   expect(readData().notes).toHaveLength(9);
+});
+
+test('FUN-MD-IMP importar arquivos .md: vários arquivos, uma pasta inteira e sem duplicar', async ({ page }) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  seed({ folders: [{ id: 'f1', name: 'Trabalho' }], notebooks: [{ id: 'nb1', name: 'Projeto X', folderId: 'f1' }], notes: [{ title: 'Já existe' }] });
+  await openApp(page, '/#/configuracoes');
+  await page.locator('#arquivo-importar-md').setInputFiles([
+    { name: 'Ata.md', mimeType: 'text/markdown', buffer: Buffer.from('# Ata da reunião\n\n- item um\n') },
+    { name: 'Rascunho.md', mimeType: 'text/markdown', buffer: Buffer.from('só texto') },
+  ]);
+  await waitAnnouncement(page, /^Importado de 2 arquivos: 2 notas novas\.$/);
+  await expect(page.locator('#resultado-importacao-md')).toHaveText('Importado de 2 arquivos: 2 notas novas.');
+  // Pasta escolhida: a subpasta Trabalho/Projeto X já existe e é reaproveitada.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nww-md-'));
+  const root = path.join(dir, 'Minhas notas');
+  fs.mkdirSync(path.join(root, 'Trabalho', 'Projeto X'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'Viagem'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Trabalho', 'Projeto X', 'Cronograma.md'), 'fases do projeto');
+  fs.writeFileSync(path.join(root, 'Viagem', 'Roteiro.md'), '# Roteiro de Lisboa\n\ndia 1');
+  fs.writeFileSync(path.join(root, 'Solta.md'), 'nota solta');
+  await page.locator('#pasta-importar-md').setInputFiles(root);
+  await waitAnnouncement(page, /^Importado de 3 arquivos: 3 notas novas, 1 caderno criado\.$/);
+  await flushSave(page);
+  const d = readData();
+  const by = (t) => d.notes.find((n) => n.title === t);
+  expect(by('Cronograma').notebookId).toBe('nb1');
+  expect(d.notebooks.find((nb) => nb.id === by('Roteiro de Lisboa').notebookId).name).toBe('Viagem');
+  expect(by('Solta').notebookId).toBe(null);
+  expect(d.notebooks.some((nb) => nb.name === 'Minhas notas')).toBe(false);
+  // De novo: nada duplica.
+  await page.locator('#pasta-importar-md').setInputFiles(root);
+  await waitAnnouncement(page, /3 notas repetidas ignoradas/);
+  expect(readData().notes).toHaveLength(6);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('FUN-COLAR-TABELA colar do Excel e do Word vira tabela; Ctrl+Shift+V cola só o texto; Visualizar mostra a tabela', async ({ page }) => {
+  await openApp(page);
+  await createNote(page, 'Metas');
+  const area = page.locator('textarea.campo-conteudo');
+  await area.type('Resultado:');
+  const paste = (html, text) => page.evaluate(([h, t]) => {
+    const dt = new DataTransfer();
+    if (h) dt.setData('text/html', h);
+    dt.setData('text/plain', t);
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, [html, text]);
+  await paste('<table><tr><td>Mês</td><td>Valor</td></tr><tr><td>Jan</td><td>1.200</td></tr></table>', 'Mês\tValor\nJan\t1.200');
+  await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |');
+  await waitAnnouncement(page, /Tabela colada: 2 linhas e 2 colunas/);
+  // Excel sem HTML (Numbers, Planilhas): tabulação vira tabela.
+  await area.press('End');
+  await area.press('Enter');
+  await paste('', 'A\tB\n1\t2');
+  await expect(area).toHaveValue(/\| Jan \| 1\.200 \|\n\| A \| B \|\n\| --- \| --- \|\n\| 1 \| 2 \|$/);
+  // Ctrl+Shift+V: o editor não mexe na colagem.
+  const before = await area.inputValue();
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'V', ctrlKey: true, shiftKey: true, bubbles: true })));
+  await paste('<b>negrito</b>', 'negrito');
+  await expect(area).toHaveValue(before);
+  // Ctrl+Z desfaz a última colagem com formatação.
+  await area.press('Control+z');
+  await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |\n');
+  await page.getByRole('button', { name: 'Visualizar' }).click();
+  const table = page.locator('#nota-visualizacao table');
+  await expect(table).toHaveCount(1);
+  await expect(table.getByRole('columnheader')).toHaveText(['Mês', 'Valor']);
+  await expect(table.getByRole('cell')).toHaveText(['Jan', '1.200']);
 });

@@ -1,0 +1,378 @@
+// Notas Workflow Web - notas como arquivos .md na pasta "notas" (dentro da pasta da ferramenta).
+// Mesma interface dos outros armazenamentos (stat, load, backup, loadBackup, markCorrupt),
+// com saveSnapshot(snap) no lugar de save(texto): só os arquivos que mudaram são gravados.
+//  - FsVaultBackend: pasta escolhida no Chrome e no Edge (File System Access API).
+//  - ServerVaultBackend: servidor local (servidor.mjs), qualquer navegador.
+
+import {
+  VAULT_DIR, CONTROL_FILE, BACKUP_FILE, readVault, buildLayout, removableIds, hash, nfc,
+  FOLDER_MARKER, NOTEBOOK_MARKER,
+} from '../core/vault.js';
+
+export const LEGACY_FILE = 'notas-workflow-web.json';
+const TOO_BIG = Symbol('grande');
+const MAX_LEGACY = 200 * 1024 * 1024;
+const MAX_FILE = 16 * 1024 * 1024;
+
+/** Arquivos que fazem parte das notas (o resto da pasta é ignorado). */
+export function isVaultFile(path) {
+  const parts = path.split('/');
+  if (parts.some((p) => !p || p.startsWith('.') || p.startsWith('~$'))) return false;
+  const name = parts[parts.length - 1];
+  if (parts.length === 1 && (name === CONTROL_FILE)) return true;
+  if (name === BACKUP_FILE) return false;
+  return /\.md$/i.test(name);
+}
+
+function signature(files) {
+  const lines = files.map((f) => `${f.path}\t${f.mtime}\t${f.size}`).sort();
+  return { exists: true, mtime: hash(lines.join('\n')), size: files.length };
+}
+
+const splitPath = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
+
+export class VaultStorage {
+  constructor(backend, { kind, label }) {
+    this.backend = backend;
+    this.kind = kind;
+    this.label = label;
+    this.vault = true;
+    this.records = new Map(); // caminho -> {mtime, size, h}: o que está no disco
+    this.texts = new Map(); // caminho -> {mtime, size, text}: arquivos já lidos
+    this.pathById = new Map();
+    this.prev = null; // ids que estavam no disco (para saber o que foi apagado por fora)
+    this.knownDirs = new Set();
+    this.lastData = null;
+  }
+
+  async listVault() {
+    const list = await this.backend.list();
+    const files = list.files.map((f) => ({ ...f, path: nfc(f.path) })).filter((f) => isVaultFile(f.path));
+    const dirs = list.dirs.map(nfc).filter((d) => !d.split('/').some((p) => p.startsWith('.')));
+    return { files, dirs };
+  }
+
+  async stat() {
+    const { files } = await this.listVault();
+    return signature(files);
+  }
+
+  async load() {
+    const { files, dirs } = await this.listVault();
+    if (!files.length && !dirs.length) {
+      // Primeiro uso desta versão: as notas do .json antigo viram arquivos .md.
+      const legacy = await this.backend.readLegacy();
+      if (legacy === null) return null;
+      if (legacy === TOO_BIG) {
+        this.legacyTooBig = true;
+        throw Object.assign(new Error('grande'), { code: 'too-big' });
+      }
+      let raw = null;
+      try { raw = JSON.parse(legacy); } catch { raw = null; }
+      if (!raw || typeof raw !== 'object') {
+        // .json antigo danificado: tenta a cópia; sem ela, para (nada é gravado por cima).
+        const bak = await this.backend.readLegacy(true);
+        try { raw = bak && bak !== TOO_BIG ? JSON.parse(bak) : null; } catch { raw = null; }
+        if (!raw || typeof raw !== 'object') throw Object.assign(new Error('legado'), { code: 'legacy-corrupt' });
+      }
+      this.records = new Map();
+      this.prev = null;
+      this.lastData = raw;
+      return { data: raw, stamp: signature([]), migrated: true };
+    }
+    const need = files.filter((f) => {
+      const c = this.texts.get(f.path);
+      return f.size <= MAX_FILE && (!c || c.mtime !== f.mtime || c.size !== f.size);
+    }).map((f) => f.path);
+    const read = need.length ? await this.backend.readMany(need) : new Map();
+    for (const f of files) {
+      if (read.has(f.path)) this.texts.set(f.path, { mtime: f.mtime, size: f.size, text: read.get(f.path) });
+    }
+    const present = new Set(files.map((f) => f.path));
+    for (const p of [...this.texts.keys()]) if (!present.has(p)) this.texts.delete(p);
+    let control = null;
+    const mdFiles = [];
+    for (const f of files) {
+      const c = this.texts.get(f.path);
+      if (!c) continue;
+      if (f.path === CONTROL_FILE) {
+        try { control = JSON.parse(c.text); } catch { control = null; }
+      } else mdFiles.push({ path: f.path, mtime: f.mtime, text: c.text });
+    }
+    const prev = this.prev ? { ...this.prev, pathById: this.pathById } : { pathById: this.pathById };
+    const r = readVault({ files: mdFiles, dirs, control, prev, now: Date.now() });
+    this.records = new Map();
+    for (const f of files) {
+      const c = this.texts.get(f.path);
+      if (c) this.records.set(f.path, { mtime: f.mtime, size: f.size, h: hash(c.text) });
+    }
+    this.pathById = r.pathById;
+    this.knownDirs = new Set(dirs);
+    this.remember(r.data);
+    this.lastData = r.data;
+    return { data: r.data, stamp: signature(files), vanished: r.vanished };
+  }
+
+  remember(data) {
+    this.prev = {
+      noteIds: new Set(data.notes.map((x) => x.id)),
+      notebookIds: new Set(data.notebooks.map((x) => x.id)),
+      folderIds: new Set(data.folders.map((x) => x.id)),
+    };
+  }
+
+  /** Grava só o que mudou: notas novas ou alteradas, renomeadas, movidas e excluídas. */
+  async saveSnapshot(snap) {
+    const layout = buildLayout(snap, this.pathById);
+    const idByPath = new Map();
+    for (const [id, p] of this.pathById) idByPath.set(p, id);
+    const allowed = removableIds(snap);
+    const write = [];
+    for (const [p, text] of layout.files) {
+      const rec = this.records.get(p);
+      if (!rec || rec.h !== layout.hashes.get(p)) write.push({ path: p, text });
+    }
+    const remove = [];
+    for (const p of this.records.keys()) {
+      if (layout.files.has(p)) continue;
+      const [, name] = splitPath(p);
+      const id = idByPath.get(p);
+      // Um arquivo de nota só é apagado se a nota foi excluída ou mudou de lugar aqui.
+      if (name === FOLDER_MARKER || name === NOTEBOOK_MARKER || p === CONTROL_FILE || (id && allowed.has(id))) remove.push(p);
+    }
+    const removed = new Set(remove);
+    const keepDirs = new Set(layout.dirs);
+    for (const p of [...layout.files.keys(), ...[...this.records.keys()].filter((x) => !removed.has(x))]) {
+      const parts = p.split('/');
+      for (let i = 1; i < parts.length; i += 1) keepDirs.add(parts.slice(0, i).join('/'));
+    }
+    const removeDirs = [...this.knownDirs].filter((d) => !keepDirs.has(d)).sort((a, b) => b.split('/').length - a.split('/').length);
+    const stats = (write.length || remove.length || removeDirs.length)
+      ? await this.backend.apply({ write, remove, removeDirs })
+      : new Map();
+    for (const p of remove) { this.records.delete(p); this.texts.delete(p); }
+    for (const w of write) {
+      const s = stats.get(w.path);
+      if (!s) continue;
+      this.records.set(w.path, { mtime: s.mtime, size: s.size, h: layout.hashes.get(w.path) });
+      this.texts.set(w.path, { mtime: s.mtime, size: s.size, text: w.text });
+    }
+    const pathById = new Map(layout.pathById);
+    for (const [id, p] of this.pathById) if (!pathById.has(id) && this.records.has(p)) pathById.set(id, p);
+    this.pathById = pathById;
+    this.knownDirs = new Set([...keepDirs, ...removeDirs.filter((d) => stats.keptDirs && stats.keptDirs.has(d))]);
+    this.remember(snap);
+    this.lastData = snap;
+    this.lastWrite = { written: write.length, removed: remove.length };
+    return signature([...this.records].map(([path, r]) => ({ path, mtime: r.mtime, size: r.size })));
+  }
+
+  async backup() {
+    if (this.lastData) await this.backend.writeBackup(JSON.stringify(this.lastData));
+  }
+
+  async loadBackup() {
+    return this.backend.readBackup();
+  }
+
+  async markCorrupt() {
+    // O .json antigo grande demais fica como está, com o mesmo nome.
+    return this.legacyTooBig ? LEGACY_FILE : '';
+  }
+}
+
+// ---- pasta escolhida no navegador ---------------------------------------------------------
+
+export class FsVaultBackend {
+  constructor(toolDir) {
+    this.toolDir = toolDir;
+    this.root = null;
+    this.handles = new Map();
+  }
+
+  async vaultDir(create = true) {
+    if (!this.root) {
+      try { this.root = await this.toolDir.getDirectoryHandle(VAULT_DIR, { create }); } catch { return null; }
+    }
+    return this.root;
+  }
+
+  async list() {
+    const root = await this.vaultDir(false);
+    const files = [];
+    const dirs = [];
+    this.handles = new Map();
+    if (!root) return { files, dirs };
+    const pending = [];
+    const walk = async (dir, prefix, depth) => {
+      for await (const [name, handle] of dir.entries()) {
+        if (name.startsWith('.') || name.startsWith('~$')) continue;
+        const p = prefix ? `${prefix}/${name}` : name;
+        if (handle.kind === 'directory') {
+          if (depth < 6) { dirs.push(p); await walk(handle, p, depth + 1); }
+        } else if (isVaultFile(nfc(p))) {
+          this.handles.set(nfc(p), handle);
+          pending.push(handle.getFile().then((f) => files.push({ path: p, mtime: f.lastModified, size: f.size })));
+          if (pending.length >= 64) { await Promise.all(pending); pending.length = 0; }
+        }
+      }
+    };
+    await walk(root, '', 1);
+    await Promise.all(pending);
+    return { files, dirs };
+  }
+
+  async dirOf(path, create) {
+    let dir = await this.vaultDir(create);
+    const parts = path.split('/');
+    for (let i = 0; i < parts.length - 1; i += 1) dir = await dir.getDirectoryHandle(parts[i], { create });
+    return [dir, parts[parts.length - 1]];
+  }
+
+  async dirHandle(path) {
+    let dir = await this.vaultDir(false);
+    for (const part of path.split('/')) dir = await dir.getDirectoryHandle(part);
+    return dir;
+  }
+
+  async readMany(paths) {
+    const out = new Map();
+    const one = async (p) => {
+      try {
+        let h = this.handles.get(p);
+        if (!h) { const [dir, name] = await this.dirOf(p, false); h = await dir.getFileHandle(name); }
+        out.set(p, await (await h.getFile()).text());
+      } catch { /* sumiu no meio da leitura */ }
+    };
+    for (let i = 0; i < paths.length; i += 32) await Promise.all(paths.slice(i, i + 32).map(one));
+    return out;
+  }
+
+  async apply({ write, remove, removeDirs }) {
+    const stats = new Map();
+    for (const p of remove) {
+      try { const [dir, name] = await this.dirOf(p, false); await dir.removeEntry(name); } catch { /* já não existe */ }
+    }
+    const one = async ({ path, text }) => {
+      const [dir, name] = await this.dirOf(path, true);
+      const h = await dir.getFileHandle(name, { create: true });
+      const w = await h.createWritable();
+      await w.write(text);
+      await w.close();
+      const f = await h.getFile();
+      stats.set(path, { mtime: f.lastModified, size: f.size });
+    };
+    for (let i = 0; i < write.length; i += 16) await Promise.all(write.slice(i, i + 16).map(one));
+    stats.keptDirs = new Set();
+    for (const d of removeDirs) {
+      try {
+        const [parentPath, name] = splitPath(d);
+        const parent = parentPath ? await this.dirHandle(parentPath) : await this.vaultDir(false);
+        const handle = await parent.getDirectoryHandle(name);
+        let onlyHidden = true;
+        for await (const [n] of handle.entries()) if (!n.startsWith('.')) { onlyHidden = false; break; }
+        if (onlyHidden) await parent.removeEntry(name, { recursive: true }); else stats.keptDirs.add(d);
+      } catch { /* já não existe */ }
+    }
+    return stats;
+  }
+
+  async readLegacy(backup = false) {
+    try {
+      const h = await this.toolDir.getFileHandle(backup ? `${LEGACY_FILE}.bak` : LEGACY_FILE);
+      const f = await h.getFile();
+      return f.size > MAX_LEGACY ? TOO_BIG : await f.text();
+    } catch {
+      return null;
+    }
+  }
+
+  async writeBackup(text) {
+    const dir = await this.vaultDir(true);
+    const h = await dir.getFileHandle(BACKUP_FILE, { create: true });
+    const w = await h.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+
+  async readBackup() {
+    try {
+      const dir = await this.vaultDir(false);
+      return await (await (await dir.getFileHandle(BACKUP_FILE)).getFile()).text();
+    } catch {
+      return null;
+    }
+  }
+}
+
+// ---- servidor local -----------------------------------------------------------------------
+
+export class ServerVaultBackend {
+  constructor(token, origin = '') {
+    this.token = token;
+    this.origin = origin;
+  }
+
+  async req(path, opts = {}) {
+    const r = await fetch(this.origin + path, { ...opts, headers: { 'X-NWW-Token': this.token, ...(opts.headers || {}) }, cache: 'no-store' });
+    return r;
+  }
+
+  async json(path, body) {
+    const r = await this.req(path, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+    if (!r.ok) throw new Error(`${path} ${r.status}`);
+    return r.json();
+  }
+
+  async list() {
+    return this.json('/api/vault/lista');
+  }
+
+  async readMany(paths) {
+    const out = new Map();
+    for (let i = 0; i < paths.length; i += 500) {
+      const r = await this.json('/api/vault/ler', { caminhos: paths.slice(i, i + 500) });
+      for (const [p, t] of Object.entries(r.textos)) out.set(p, t);
+    }
+    return out;
+  }
+
+  async apply({ write, remove, removeDirs }) {
+    const stats = new Map();
+    stats.keptDirs = new Set();
+    // Em lotes, para não montar um pedido gigante na primeira gravação.
+    let batch = [];
+    let size = 0;
+    const flush = async (last) => {
+      const r = await this.json('/api/vault/gravar', { gravar: batch, apagar: last ? remove : [], apagarPastas: last ? removeDirs : [] });
+      for (const [p, s] of Object.entries(r.arquivos)) stats.set(p, s);
+      for (const d of r.pastasMantidas || []) stats.keptDirs.add(d);
+      batch = [];
+      size = 0;
+    };
+    // Apagar antes de gravar (no macOS "Ideia.md" e "ideia.md" são o mesmo arquivo).
+    if (remove.length) { await this.json('/api/vault/gravar', { gravar: [], apagar: remove, apagarPastas: [] }); remove = []; }
+    for (const w of write) {
+      batch.push({ caminho: w.path, texto: w.text });
+      size += w.text.length;
+      if (size > 8 * 1024 * 1024) await flush(false);
+    }
+    await flush(true);
+    return stats;
+  }
+
+  async readLegacy(backup = false) {
+    const r = await this.req(backup ? '/api/backup' : '/api/dados');
+    if (r.status === 413) return TOO_BIG;
+    return r.ok ? r.text() : null;
+  }
+
+  async writeBackup(text) {
+    await this.req('/api/vault/copia', { method: 'PUT', body: text, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  async readBackup() {
+    const r = await this.req('/api/vault/copia');
+    return r.ok ? r.text() : null;
+  }
+}

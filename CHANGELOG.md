@@ -2,6 +2,12 @@
 
 ## Próxima versão (em preparação)
 
+- **Tabelas**: a marcação ganhou tabelas no formato do Markdown (`| a | b |` e `| --- | --- |`). Na Visualização e ao exportar (Word, Markdown e HTML) viram tabelas de verdade, com cabeçalho marcado. Nos arquivos .md são as tabelas que outros editores entendem.
+- **Colar com formatação**: tabelas, listas, títulos, negrito e itálico colados do Word, do Excel, das Planilhas Google, de páginas e de e-mails viram a marcação do editor (com aviso falado: "Tabela colada: 4 linhas e 3 colunas"). Ctrl+Shift+V cola só o texto; Ctrl+Z desfaz.
+
+- **Notas em arquivos .md (em teste)**: cada nota é um arquivo `.md` na pasta `notas`, dentro da pasta da ferramenta; pastas e cadernos são pastas do computador (com `_pasta.md` e `_caderno.md`), e a ordem, a Lixeira e as exclusões ficam em `notas/_controle.json`. Só os arquivos que mudaram são gravados. As notas podem ser abertas e editadas em qualquer editor: texto, status, nome do arquivo (título) e pasta (local) mudados por fora aparecem na ferramenta em até 15 segundos, arquivos novos viram notas e arquivos apagados excluem a nota. Na primeira abertura, o `notas-workflow-web.json` vira arquivos `.md` (o .json fica como está). A busca continua igual (índice na memória).
+- Configurações > **Importar arquivos .md**: escolha arquivos `.md` ou `.zip`, ou uma pasta inteira. Aceita notas da pasta `notas` (de outro computador ou de uma cópia antiga: voltam com o mesmo id, e fica a versão alterada por último), arquivos de Exportar como documento em Markdown (uma nota por arquivo, um caderno ou uma pasta num arquivo só, ou o .zip com um arquivo por nota: status e local voltam) e `.md` de qualquer programa (título do `# Título` da primeira linha ou do nome do arquivo). Subpastas viram pastas e cadernos; os que já existem com o mesmo nome são reaproveitados; notas repetidas não são duplicadas. Sem limite de tamanho total: a importação vai em lotes de 5 mil arquivos e anuncia o andamento (100 mil notas em cerca de 40 segundos); só arquivos de mais de 16 MB são ignorados.
+
 - A tela inicial passa a se chamar **Home** (antes, Pendências).
 - Botão **Criar…** no topo de todas as telas, com Nota, Caderno, Pasta e Nota a partir de documento (no lugar do botão Nova nota). No Organizar, cria no item escolhido na árvore.
 - Ao criar uma nota, nada é anunciado: a nota abre com o foco no Conteúdo.

@@ -194,7 +194,7 @@ export class Persistence {
     let fileSavedAt = 0;
     if (loaded) {
       try {
-        const raw = JSON.parse(loaded.text);
+        const raw = loaded.data || JSON.parse(loaded.text);
         data = sanitizeData(raw);
         this.lastStamp = loaded.stamp;
         // "Salvo em …" começa com a data gravada no arquivo, até a primeira gravação desta aba.
@@ -232,11 +232,13 @@ export class Persistence {
     }
     this.store.purgeTrash();
     if (!loaded && !notice) this.dirty = true; // primeiro uso: cria o arquivo
-    return { notice, recovered, created: !loaded };
+    if (loaded && loaded.migrated) this.dirty = true; // .json antigo: grava os arquivos .md
+    return { notice, recovered, created: !loaded, migrated: Boolean(loaded && loaded.migrated) };
   }
 
   /** Prepara o texto de cada nota aos poucos, para a primeira gravação não travar a tela. */
   warmUp() {
+    if (this.storage.saveSnapshot) return;
     const notes = this.store.notes;
     let i = 0;
     const step = (deadline) => {
@@ -349,7 +351,7 @@ export class Persistence {
     let remote;
     let remoteDevice = '';
     try {
-      const raw = JSON.parse(loaded.text);
+      const raw = loaded.data || JSON.parse(loaded.text);
       remote = sanitizeData(raw);
       remoteDevice = raw.app && raw.app.device ? String(raw.app.device).slice(0, 100) : '';
     } catch {
@@ -404,8 +406,13 @@ export class Persistence {
       this.dirty = false;
       const journalAtSave = new Set(this.journal);
       const versionAtSave = this.store.version;
-      const body = this.storage.kind === 'local' ? this.serializer.serialize(snap) : await this.serializer.blobAsync(snap);
-      this.lastStamp = await this.storage.save(body);
+      if (this.storage.saveSnapshot) {
+        // Notas em arquivos .md: só os arquivos que mudaram são gravados.
+        this.lastStamp = await this.storage.saveSnapshot(snap);
+      } else {
+        const body = this.storage.kind === 'local' ? this.serializer.serialize(snap) : await this.serializer.blobAsync(snap);
+        this.lastStamp = await this.storage.save(body);
+      }
       for (const id of journalAtSave) {
         const n = this.store.getNote(id);
         if (n) this.base.set(id, n.updatedAt); else this.base.delete(id);

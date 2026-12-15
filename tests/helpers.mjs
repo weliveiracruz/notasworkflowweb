@@ -2,6 +2,7 @@
 import { promises as fs, readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { readVault } from '../src/core/vault.js';
 
 export const DATA_DIR = path.resolve('tests/.dados');
 export const DATA_FILE = path.join(DATA_DIR, 'notas-workflow-web.json');
@@ -54,9 +55,32 @@ function writeFileSyncAtomic(text) {
   renameSync(tmp, DATA_FILE);
 }
 
+export const VAULT_DIR = path.join(DATA_DIR, 'notas');
+
+/** Dados como a ferramenta gravou: os arquivos .md da pasta notas (ou o .json antigo). */
 export function readData() {
+  if (existsSync(path.join(VAULT_DIR, '_controle.json'))) {
+    const files = [];
+    const dirs = [];
+    const walk = (abs, rel) => {
+      for (const e of readdirSync(abs, { withFileTypes: true })) {
+        if (e.name.startsWith('.')) continue;
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) { dirs.push(r); walk(path.join(abs, e.name), r); } else if (e.name.endsWith('.md')) files.push({ path: r, mtime: 0, text: readFileSync(path.join(abs, e.name), 'utf8') });
+      }
+    };
+    walk(VAULT_DIR, '');
+    let control = null;
+    try { control = JSON.parse(readFileSync(path.join(VAULT_DIR, '_controle.json'), 'utf8')); } catch { /* gravando */ }
+    return readVault({ files, dirs, control }).data;
+  }
   if (!existsSync(DATA_FILE)) return null;
   return JSON.parse(readFileSync(DATA_FILE, 'utf8'));
+}
+
+/** Existe algo gravado (os .md ou o .json)? */
+export function hasData() {
+  return existsSync(path.join(VAULT_DIR, '_controle.json')) || existsSync(DATA_FILE);
 }
 
 export async function openApp(page, url = '/') {
