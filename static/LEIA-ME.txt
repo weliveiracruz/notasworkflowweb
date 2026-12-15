@@ -2,8 +2,9 @@ NOTAS WORKFLOW WEB 1.0.0
 ========================
 
 Notas e tarefas em status (Backlog, Em andamento, Bloqueado, Concluído), cadernos e pastas.
-Tudo fica no arquivo notas-workflow-web.json, nesta pasta. Com esta pasta dentro do
-OneDrive, as notas ficam iguais em todos os computadores.
+Cada nota é um arquivo .md na pasta "notas", dentro desta pasta. As pastas e os cadernos
+são pastas do computador. Dá para abrir e editar as notas em qualquer editor de texto.
+Com esta pasta dentro do OneDrive, as notas ficam iguais em todos os computadores.
 
 COMO ABRIR
 1. Chrome ou Edge: abra o arquivo index.html. Na primeira vez, escolha esta pasta
@@ -23,8 +24,12 @@ ARQUIVOS DESTA PASTA
 - index.html .............. a ferramenta
 - servidor.mjs ............ servidor local opcional (só aceita conexões deste computador)
 - manual.html ............. manual de uso
-- notas-workflow-web.json . as suas notas (criado no primeiro uso)
-- notas-workflow-web.json.bak  cópia de segurança da versão anterior
+- notas/ .................. as suas notas, um arquivo .md por nota (criada no primeiro uso)
+    _controle.json ........ ordem das listas, Lixeira e exclusões (não apague)
+    _pasta.md, _caderno.md  dados de cada pasta e caderno (não apague)
+    _copia-de-seguranca.json  cópia de tudo, a cada 10 minutos
+- notas-workflow-web.json . notas da versão anterior: na primeira abertura viram
+                            arquivos .md (o .json fica como está)
 - fonte/ .................. código-fonte, testes e relatórios
 
 ONEDRIVE

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Notas Workflow Web - servidor local opcional (decisão D-01 B).
-// Serve a ferramenta e lê/grava o .json da mesma pasta. Sem dependências.
+// Serve a ferramenta e lê/grava as notas (arquivos .md na pasta "notas"). Sem dependências.
+// O .json antigo (notas-workflow-web.json) só é lido, uma vez, para virar arquivos .md.
 // Só aceita conexões de 127.0.0.1, confere Host e Origin e exige um token por sessão.
 // Uso: node servidor.mjs [--porta 4810] [--nao-abrir]
 
@@ -19,6 +20,9 @@ const argPort = args.indexOf('--porta');
 const PORT = argPort !== -1 ? Number(args[argPort + 1]) : Number(process.env.NWW_PORT || 4810);
 const DATA_DIR = process.env.NWW_DATA_DIR ? path.resolve(process.env.NWW_DATA_DIR) : ROOT;
 const TOKEN = crypto.randomBytes(24).toString('hex');
+const VAULT = path.join(DATA_DIR, 'notas');
+const VAULT_CONTROL = '_controle.json';
+const VAULT_BACKUP = '_copia-de-seguranca.json';
 
 // Arquivos estáticos que podem ser servidos (lista fixa: nenhum caminho vem da requisição).
 const STATIC = {
@@ -79,10 +83,101 @@ function stamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+
+// ---- notas em arquivos .md ----------------------------------------------------------------
+
+/** Caminho dentro da pasta notas, ou erro (nada de .., caminhos absolutos ou arquivos ocultos). */
+function vaultPath(rel, { dir = false } = {}) {
+  if (typeof rel !== 'string' || !rel || rel.length > 1000 || /[\\\0]/.test(rel)) throw Object.assign(new Error('caminho'), { status: 400 });
+  const parts = rel.split('/');
+  if (parts.some((p) => !p || p === '.' || p === '..' || p.startsWith('.') || p.length > 255)) throw Object.assign(new Error('caminho'), { status: 400 });
+  const name = parts[parts.length - 1];
+  if (!dir && !(name.toLowerCase().endsWith('.md') || (parts.length === 1 && name === VAULT_CONTROL))) throw Object.assign(new Error('tipo'), { status: 400 });
+  const full = path.join(VAULT, ...parts);
+  if (!full.startsWith(VAULT + path.sep)) throw Object.assign(new Error('caminho'), { status: 400 });
+  return full;
+}
+
+async function walkVault() {
+  const files = [];
+  const dirs = [];
+  const walk = async (abs, rel, depth) => {
+    let entries;
+    try { entries = await fs.readdir(abs, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.') || e.name.startsWith('~$')) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      const a = path.join(abs, e.name);
+      if (e.isDirectory()) {
+        if (depth < 6) { dirs.push(r); await walk(a, r, depth + 1); }
+      } else if (e.isFile() && (e.name.toLowerCase().endsWith('.md') || (!rel && e.name === VAULT_CONTROL))) {
+        try { const s = await fs.stat(a); files.push({ path: r, mtime: Math.floor(s.mtimeMs), size: s.size }); } catch { /* sumiu */ }
+      }
+    }
+  };
+  await walk(VAULT, '', 1);
+  return { files, dirs };
+}
+
+async function vaultWrite(full, text) {
+  await fs.mkdir(path.dirname(full), { recursive: true });
+  const tmp = path.join(path.dirname(full), `.${path.basename(full)}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+  await fs.writeFile(tmp, text, 'utf8');
+  await fs.rename(tmp, full);
+  const s = await fs.stat(full);
+  return { mtime: Math.floor(s.mtimeMs), size: s.size };
+}
+
+async function handleVault(req, res, route) {
+  if (route === '/api/vault/lista' && req.method === 'GET') {
+    return send(res, 200, JSON.stringify(await walkVault()), 'application/json');
+  }
+  if (route === '/api/vault/ler' && req.method === 'POST') {
+    const body = JSON.parse(await readBody(req, 1024 * 1024 * 8));
+    const textos = {};
+    for (const rel of Array.isArray(body.caminhos) ? body.caminhos.slice(0, 1000) : []) {
+      try { textos[rel] = await fs.readFile(vaultPath(rel), 'utf8'); } catch (e) { if (e.status) throw e; }
+    }
+    return send(res, 200, JSON.stringify({ textos }), 'application/json');
+  }
+  if (route === '/api/vault/gravar' && req.method === 'POST') {
+    const body = JSON.parse(await readBody(req, MAX_BYTES));
+    const arquivos = {};
+    const pastasMantidas = [];
+    for (const rel of Array.isArray(body.apagar) ? body.apagar : []) {
+      try { await fs.unlink(vaultPath(rel)); } catch (e) { if (e.status) throw e; }
+    }
+    for (const w of Array.isArray(body.gravar) ? body.gravar : []) {
+      if (!w || typeof w.texto !== 'string') continue;
+      arquivos[w.caminho] = await vaultWrite(vaultPath(w.caminho), w.texto);
+    }
+    for (const rel of Array.isArray(body.apagarPastas) ? body.apagarPastas : []) {
+      const full = vaultPath(rel, { dir: true });
+      try {
+        const entries = await fs.readdir(full);
+        if (entries.every((n) => n.startsWith('.'))) await fs.rm(full, { recursive: true, force: true });
+        else pastasMantidas.push(rel);
+      } catch { /* já não existe */ }
+    }
+    return send(res, 200, JSON.stringify({ arquivos, pastasMantidas }), 'application/json');
+  }
+  if (route === '/api/vault/copia' && req.method === 'PUT') {
+    const text = await readBody(req, MAX_BYTES);
+    JSON.parse(text);
+    await vaultWrite(path.join(VAULT, VAULT_BACKUP), text);
+    return send(res, 204);
+  }
+  if (route === '/api/vault/copia' && req.method === 'GET') {
+    try { return send(res, 200, await fs.readFile(path.join(VAULT, VAULT_BACKUP), 'utf8'), 'application/json; charset=utf-8'); } catch { return send(res, 404, ''); }
+  }
+  return send(res, 404, '');
+}
+
 async function handleApi(req, res, route) {
   if (req.headers['x-nww-token'] !== TOKEN) return send(res, 403, 'token');
   const origin = req.headers.origin;
   if (origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) return send(res, 403, 'origem');
+  if (route.startsWith('/api/vault/')) return handleVault(req, res, route);
   if (route === '/api/stat' && req.method === 'GET') {
     return send(res, 200, JSON.stringify(await stat(DATA)), 'application/json');
   }
@@ -141,7 +236,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}/`;
-  process.stdout.write(`Notas Workflow Web: ${url}\nDados: ${path.join(DATA_DIR, DATA)}\nFeche esta janela para encerrar.\n`);
+  process.stdout.write(`Notas Workflow Web: ${url}\nNotas: ${VAULT}\nFeche esta janela para encerrar.\n`);
   if (!args.includes('--nao-abrir')) {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     const cmdArgs = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];

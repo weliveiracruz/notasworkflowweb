@@ -49,6 +49,17 @@ Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data
 
 Índice invertido por palavra (sem acentos e sem maiúsculas), com busca por prefixo de palavra, frase exata entre aspas e listas prontas para prefixos de 1 e 2 letras (montadas em fatias depois do índice). Pontuação igual à do complemento (termos encontrados ÷ termos), desempate pelo título e pela data. Uma nota alterada ganha um documento novo no índice e o antigo é marcado como morto (compactação automática). Enquanto o índice é montado, a busca responde com o que já foi indexado mais uma varredura simples, marcada como parcial (“Preparando a busca…”).
 
+### 2.4 Notas em arquivos .md (em teste)
+
+`src/core/vault.js` (sem DOM) e `src/storage/vault-storage.js` trocam o `.json` único por uma pasta `notas/`: uma nota por `.md` (cabeçalho com id, título, status, datas e `verificacao`, depois o texto na marcação leve do editor), pastas e cadernos como pastas do computador (com `_pasta.md` e `_caderno.md`) e `_controle.json` com a ordem, a Lixeira e as marcas de exclusão. O armazenamento lê a pasta e entrega os dados no mesmo formato do `.json`, então o salvamento automático, a mesclagem e a busca não mudaram; ao gravar, monta todos os arquivos e grava só os que mudaram (hash por arquivo), apaga os de notas excluídas ou movidas e as pastas vazias.
+
+- **Mudanças feitas por fora**: `verificacao` é um hash de título, status, local, tags e texto. Se não bate, o arquivo foi mudado fora da ferramenta e a nota ganha `updatedAt` novo (depois do gravado e da data do arquivo), para a mesclagem ficar com ela. Título vem do nome do arquivo quando ele foi renomeado; local vem da pasta onde o arquivo está. Pasta ou caderno renomeado por fora mantém o id (está no `_pasta.md`/`_caderno.md`), então as notas dentro não mudam.
+- **Arquivos novos sem cabeçalho**: id `md-` + hash do caminho (igual nos dois computadores), Backlog, datas do arquivo. Pastas sem `_pasta.md` na raiz: pasta se tiver subpastas, caderno se não tiver.
+- **Arquivos apagados por fora** viram marca de exclusão (para não voltarem pelo outro computador), exceto quando mais da metade some de uma vez (pasta ainda sincronizando).
+- **Segurança**: o servidor só aceita caminhos relativos dentro de `notas/`, sem `..`, sem arquivos ocultos e só `.md` ou `_controle.json`. Um arquivo de nota só é apagado se a nota foi excluída, está na Lixeira ou mudou de lugar.
+- **Migração**: com a pasta `notas/` vazia, o `notas-workflow-web.json` (ou o `.bak`) é lido uma vez e gravado como `.md`; o `.json` não é alterado.
+- **Desempenho medido** (servidor local, 10 mil notas): primeira gravação 2,9 s; abrir 2,3 s; conferir a pasta 0,4 s; gravar uma nota 0,9 s. A busca não muda.
+
 ## 3. Requisitos
 
 Os requisitos funcionais RF-01 a RF-28, de acessibilidade (WCAG 2.2 A e AA), de segurança RS-01 a RS-13 e de desempenho RNF-01 a RNF-11 são os da especificação. Cada um tem um ou mais casos em [SDD-TESTES.md](SDD-TESTES.md).

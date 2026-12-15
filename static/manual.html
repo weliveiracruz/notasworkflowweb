@@ -49,7 +49,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <ul>
 <li>Primeira versão web do Notas Workflow, com as funcionalidades do NotasWorkflowNVDA 1.13.0.</li>
 <li>Tela <strong>Home</strong> com Backlog, Em andamento, Bloqueado e o que foi concluído nos últimos 15 dias.</li>
-<li>Salvamento automático a cada 5 segundos no arquivo <code>notas-workflow-web.json</code>, sem mexer no foco.</li>
+<li>Salvamento automático a cada 5 segundos, um arquivo <code>.md</code> por nota na pasta <code>notas</code>, sem mexer no foco.</li>
 <li>Verificação ortográfica nos campos de texto, nova nota de qualquer lugar, Lixeira de 30 dias e desfazer.</li>
 <li>Uso em vários computadores pelo OneDrive, com mesclagem automática.</li>
 </ul>
@@ -178,8 +178,27 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <p>Linhas vazias são ignoradas. Ao terminar, a ferramenta anuncia e mostra quantas notas, pastas e cadernos foram criados e avisa o que precisou de ajuste. Arquivos <code>.xls</code>, <code>.ods</code> e <code>.csv</code>: abra no Excel e salve como <code>.xlsx</code>. Um <code>.json</code> pode ter uma lista de objetos com as mesmas colunas, por exemplo <code>[{"Título": "Revisar", "Status": "Em andamento", "Pasta": "Projetos", "Caderno": "Site", "Conteúdo": "texto"}]</code>; um arquivo de dados do Notas Workflow ou do NotasWorkflowNVDA também é aceito e é importado como em Importar dados.</p>
 
 <h2 id="dados">Onde as notas ficam e vários computadores</h2>
-<p>As notas ficam em <code>notas-workflow-web.json</code>, na pasta da ferramenta, com a cópia <code>notas-workflow-web.json.bak</code>. Um arquivo danificado nunca é apagado: é guardado como <code>notas-workflow-web.corrupt-</code> e a data, e a cópia de segurança é usada.</p>
-<p>Com a pasta no OneDrive, a ferramenta confere o arquivo a cada 15 segundos e sempre que a janela volta ao foco. Antes de gravar, junta o que mudou nos dois computadores. Se a mesma nota mudou nos dois, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Notas excluídas num computador não voltam pelo outro.</p>
+<p>Cada nota é um arquivo <code>.md</code> na pasta <code>notas</code>, dentro da pasta da ferramenta. As pastas e os cadernos são pastas do computador:</p>
+<ul>
+<li><code>notas/Ideias.md</code>: nota solta.</li>
+<li><code>notas/Trabalho/</code>: pasta, com o arquivo <code>_pasta.md</code> (id, cor e datas).</li>
+<li><code>notas/Trabalho/Lembrete.md</code>: nota direto na pasta.</li>
+<li><code>notas/Trabalho/Projeto X/</code>: caderno da pasta, com o arquivo <code>_caderno.md</code>.</li>
+<li><code>notas/Leituras/</code>: caderno fora de pastas, também com <code>_caderno.md</code>.</li>
+<li><code>notas/_controle.json</code>: ordem das listas, Lixeira e exclusões. <code>notas/_copia-de-seguranca.json</code>: cópia de tudo, a cada 10 minutos.</li>
+</ul>
+<p>Cada nota começa com um cabeçalho (id, título, status, datas e uma verificação) e depois vem o texto, com a mesma marcação do editor (<code>**negrito**</code>, <code>- lista</code>, <code>## título</code>). O nome do arquivo é o título da nota.</p>
+<h3>Editar as notas fora da ferramenta</h3>
+<p>Dá para abrir os arquivos <code>.md</code> em qualquer editor de texto. A ferramenta confere a pasta a cada 15 segundos e mostra as mudanças:</p>
+<ul>
+<li>Mudar o texto, ou o status no cabeçalho (<code>status: Concluído</code>): a nota muda e ganha data de atualização nova.</li>
+<li>Renomear o arquivo: muda o título. Levar o arquivo para outra pasta ou caderno: muda o local.</li>
+<li>Criar um arquivo <code>.md</code> numa pasta: vira uma nota nova, no Backlog. Apagar o arquivo: a nota é excluída (e não volta pelo outro computador).</li>
+<li>Renomear a pasta de uma pasta ou de um caderno: muda o nome dela na ferramenta.</li>
+</ul>
+<p>Se a mesma nota mudar na ferramenta e no arquivo ao mesmo tempo, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Não apague os arquivos <code>_pasta.md</code>, <code>_caderno.md</code> e <code>_controle.json</code>.</p>
+<p>Na primeira abertura desta versão, as notas do arquivo <code>notas-workflow-web.json</code> da versão anterior viram arquivos <code>.md</code>; o <code>.json</code> fica na pasta, sem mudanças.</p>
+<p>Com a pasta no OneDrive, a ferramenta confere os arquivos a cada 15 segundos e sempre que a janela volta ao foco. Antes de gravar, junta o que mudou nos dois computadores. Se a mesma nota mudou nos dois, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Notas excluídas num computador não voltam pelo outro.</p>
 <p class="dica">No OneDrive, marque a pasta como “Sempre manter neste dispositivo”.</p>
 
 <h2 id="config">Configurações</h2>

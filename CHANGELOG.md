@@ -2,6 +2,8 @@
 
 ## Próxima versão (em preparação)
 
+- **Notas em arquivos .md (em teste)**: cada nota é um arquivo `.md` na pasta `notas`, dentro da pasta da ferramenta; pastas e cadernos são pastas do computador (com `_pasta.md` e `_caderno.md`), e a ordem, a Lixeira e as exclusões ficam em `notas/_controle.json`. Só os arquivos que mudaram são gravados. As notas podem ser abertas e editadas em qualquer editor: texto, status, nome do arquivo (título) e pasta (local) mudados por fora aparecem na ferramenta em até 15 segundos, arquivos novos viram notas e arquivos apagados excluem a nota. Na primeira abertura, o `notas-workflow-web.json` vira arquivos `.md` (o .json fica como está). A busca continua igual (índice na memória).
+
 - A tela inicial passa a se chamar **Home** (antes, Pendências).
 - Botão **Criar…** no topo de todas as telas, com Nota, Caderno, Pasta e Nota a partir de documento (no lugar do botão Nova nota). No Organizar, cria no item escolhido na árvore.
 - Ao criar uma nota, nada é anunciado: a nota abre com o foco no Conteúdo.
