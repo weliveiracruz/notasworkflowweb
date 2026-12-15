@@ -197,6 +197,14 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Renomear a pasta de uma pasta ou de um caderno: muda o nome dela na ferramenta.</li>
 </ul>
 <p>Se a mesma nota mudar na ferramenta e no arquivo ao mesmo tempo, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Não apague os arquivos <code>_pasta.md</code>, <code>_caderno.md</code> e <code>_controle.json</code>.</p>
+<h3>Importar arquivos .md</h3>
+<p>Em <strong>Configurações &gt; Importar arquivos .md</strong>, use <strong>Escolher arquivos .md ou .zip…</strong> ou <strong>Escolher uma pasta com arquivos .md…</strong>. A ferramenta aceita:</p>
+<ul>
+<li>Notas da pasta <code>notas</code>, de outro computador ou de uma cópia antiga: voltam com o mesmo id, status, datas e local. Se a nota já existe aqui, fica a versão alterada por último. Uma nota que foi excluída aqui volta como nota nova.</li>
+<li>Arquivos de <strong>Exportar como documento</strong> em Markdown: uma nota por arquivo, um caderno ou uma pasta inteira num arquivo só, ou o <code>.zip</code> com um arquivo por nota. Cada nota volta com o título, o status e o local.</li>
+<li>Arquivos <code>.md</code> de qualquer programa: o título é o <code>#&nbsp;Título</code> da primeira linha ou, sem ele, o nome do arquivo. As tags do cabeçalho são guardadas.</li>
+</ul>
+<p>Ao escolher uma pasta, o nome dela não vira pasta nem caderno: as subpastas viram pastas (quando têm subpastas) ou cadernos, e os arquivos soltos viram notas soltas. Pastas e cadernos com o mesmo nome dos que já existem são reaproveitados, e notas repetidas não são duplicadas. Ao terminar, a ferramenta anuncia quantas notas, cadernos e pastas foram criados.</p>
 <p>Na primeira abertura desta versão, as notas do arquivo <code>notas-workflow-web.json</code> da versão anterior viram arquivos <code>.md</code>; o <code>.json</code> fica na pasta, sem mudanças.</p>
 <p>Com a pasta no OneDrive, a ferramenta confere os arquivos a cada 15 segundos e sempre que a janela volta ao foco. Antes de gravar, junta o que mudou nos dois computadores. Se a mesma nota mudou nos dois, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Notas excluídas num computador não voltam pelo outro.</p>
 <p class="dica">No OneDrive, marque a pasta como “Sempre manter neste dispositivo”.</p>

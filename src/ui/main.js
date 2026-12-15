@@ -12,6 +12,8 @@ import {
 } from '../storage/adapters.js';
 import { VaultStorage, FsVaultBackend, ServerVaultBackend } from '../storage/vault-storage.js';
 import { VAULT_DIR } from '../core/vault.js';
+import { importMarkdown, importMarkdownSummary, MD_RE } from '../core/mdimport.js';
+import { zipEntries, zipText } from '../core/zip.js';
 
 /** Notas como arquivos .md na pasta "notas", dentro da pasta da ferramenta. */
 const fsVault = (dir) => new VaultStorage(new FsVaultBackend(dir), { kind: 'fs', label: dir.name });
@@ -564,6 +566,51 @@ ctx.importNotesFile = async (file) => {
     return msg;
   } catch (e) {
     announceError(e && e.message ? e.message : 'Não foi possível importar as notas.');
+    return null;
+  }
+};
+
+/** Importa arquivos .md (vários, de uma pasta ou dentro de .zip). fromFolder: veio de
+ * "Escolher uma pasta" (o nome da pasta escolhida não vira pasta nem caderno). */
+ctx.importMarkdownFiles = async (fileList, { fromFolder = false } = {}) => {
+  if (!ctx.started) return null;
+  const list = [...fileList];
+  try {
+    const total = list.reduce((s, f) => s + f.size, 0);
+    if (total > 200 * 1024 * 1024) throw new Error('Os arquivos somam mais de 200 MB. Importe em partes.');
+    announce('Lendo os arquivos .md…');
+    const files = [];
+    let ignored = 0;
+    for (const f of list) {
+      const rel = (fromFolder && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name) || f.name;
+      if (/\.zip$/i.test(f.name)) {
+        let entries;
+        try { entries = zipEntries(await f.arrayBuffer()); } catch { throw new Error(`${f.name} não pôde ser aberto. Confira se o .zip não está danificado.`); }
+        for (const name of entries.keys()) {
+          if (!MD_RE.test(name) || name.startsWith('__MACOSX/')) continue;
+          files.push({ path: name, text: await zipText(entries, name), mtime: f.lastModified });
+        }
+      } else if (MD_RE.test(f.name)) {
+        files.push({ path: rel, text: await f.text(), mtime: f.lastModified });
+      } else ignored += 1;
+    }
+    if (!files.length) throw new Error('Nenhum arquivo .md encontrado. Escolha arquivos .md, uma pasta com arquivos .md ou um .zip exportado pela ferramenta.');
+    const { incoming, report } = importMarkdown(files, ctx.store.data, { now: Date.now(), device: ctx.store.device });
+    if (!incoming.notes.length && !incoming.folders.length && !incoming.notebooks.length) {
+      const msg = importMarkdownSummary(report);
+      announce(msg);
+      return msg;
+    }
+    if (ctx.view && ctx.view.flush) ctx.view.flush();
+    const { data } = importInto(ctx.store.data, incoming);
+    ctx.store.load(data);
+    ctx.store.emit({ type: 'loaded', ids: [], lanes: [] });
+    await ctx.persistence.save({ force: true });
+    const msg = importMarkdownSummary(report) + (ignored ? ` ${ignored} ${ignored === 1 ? 'arquivo que não é .md foi ignorado' : 'arquivos que não são .md foram ignorados'}.` : '');
+    announce(msg);
+    return msg;
+  } catch (e) {
+    announceError(e && e.message ? e.message : 'Não foi possível importar os arquivos .md.');
     return null;
   }
 };

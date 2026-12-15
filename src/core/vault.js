@@ -81,7 +81,7 @@ function splitPath(p) {
   return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)];
 }
 
-function laneFrom(value) {
+export function laneFrom(value) {
   const v = fold(String(value || '')).trim();
   if (!v) return DEFAULT_LANE;
   for (const l of LANES) if (v === l.id || v === fold(l.name)) return l.id;
@@ -124,7 +124,14 @@ export function parseFrontMatter(text) {
     if (!m) continue;
     let v = m[2].trim();
     if (v.startsWith('"') || v.startsWith('[')) {
-      try { v = JSON.parse(v); } catch { v = v.replace(/^"|"$/g, ''); }
+      try {
+        v = JSON.parse(v);
+      } catch {
+        // Lista no jeito do YAML sem aspas: [a, b]
+        v = v.startsWith('[') && v.endsWith(']')
+          ? v.slice(1, -1).split(',').map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
+          : v.replace(/^"|"$/g, '');
+      }
     } else if (v.startsWith("'") && v.endsWith("'") && v.length > 1) {
       v = v.slice(1, -1).replace(/''/g, "'");
     }

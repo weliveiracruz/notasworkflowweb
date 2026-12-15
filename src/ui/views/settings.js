@@ -139,6 +139,21 @@ export function renderSettings(ctx, main) {
     if (msg) { notesResult.textContent = msg; notesResult.hidden = false; }
   });
 
+  // Importar arquivos .md (vários, uma pasta inteira ou um .zip exportado)
+  const mdResult = h('p', { id: 'resultado-importacao-md', class: 'resultado-importacao', hidden: true });
+  const mdFiles = h('input', { type: 'file', id: 'arquivo-importar-md', multiple: true, accept: '.md,.markdown,.zip,text/markdown,application/zip', hidden: true });
+  const mdFolder = h('input', { type: 'file', id: 'pasta-importar-md', multiple: true, hidden: true });
+  mdFolder.setAttribute('webkitdirectory', '');
+  const onMd = (input, fromFolder) => input.addEventListener('change', async () => {
+    const files = input.files ? [...input.files] : [];
+    input.value = '';
+    if (!files.length) return;
+    const msg = await ctx.importMarkdownFiles(files, { fromFolder });
+    if (msg) { mdResult.textContent = msg; mdResult.hidden = false; }
+  });
+  onMd(mdFiles, false);
+  onMd(mdFolder, true);
+
   main.replaceChildren(
     h('h1', { tabindex: '-1' }, 'Configurações'),
     section('Onde as notas ficam', storageInfo, storageButtons),
@@ -159,6 +174,14 @@ export function renderSettings(ctx, main) {
         h('button', { type: 'button', class: 'botao secundario', onclick: () => notesInput.click() }, 'Importar notas (Excel ou .json)…'),
         notesInput),
       notesResult),
+    section('Importar arquivos .md',
+      h('p', {}, 'Traz notas em Markdown para a ferramenta: notas da pasta notas (de outro computador ou de uma cópia antiga), arquivos de Exportar como documento em Markdown (uma nota por arquivo, um caderno ou uma pasta inteira num arquivo, ou o .zip com um arquivo por nota) e arquivos .md de qualquer programa.'),
+      h('p', { class: 'dica' }, 'Ao escolher uma pasta, as subpastas dela viram pastas e cadernos (subpasta com subpastas vira pasta; sem subpastas, caderno), e os arquivos soltos viram notas soltas. Pastas e cadernos com o mesmo nome dos que já existem são reaproveitados. Uma nota que já existe aqui fica com a versão alterada por último; notas repetidas não são duplicadas.'),
+      h('div', { class: 'linha-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => mdFiles.click() }, 'Escolher arquivos .md ou .zip…'),
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => mdFolder.click() }, 'Escolher uma pasta com arquivos .md…'),
+        mdFiles, mdFolder),
+      mdResult),
     section('Dados',
       h('p', {}, 'Exportar dados grava todas as notas, cadernos e pastas num arquivo .json. Importar junta as notas de um arquivo às suas e fica com a versão alterada por último. Aceita arquivos do NotasWorkflowNVDA.'),
       h('div', { class: 'linha-botoes' },

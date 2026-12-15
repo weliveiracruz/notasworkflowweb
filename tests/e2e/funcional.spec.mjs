@@ -957,3 +957,39 @@ test('FUN-IM-01 Configurações: baixar o modelo e importar notas de uma planilh
   await expect(page.locator('#anuncio-alerta')).toContainText('não é uma planilha do Excel');
   expect(readData().notes).toHaveLength(9);
 });
+
+test('FUN-MD-IMP importar arquivos .md: vários arquivos, uma pasta inteira e sem duplicar', async ({ page }) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  seed({ folders: [{ id: 'f1', name: 'Trabalho' }], notebooks: [{ id: 'nb1', name: 'Projeto X', folderId: 'f1' }], notes: [{ title: 'Já existe' }] });
+  await openApp(page, '/#/configuracoes');
+  await page.locator('#arquivo-importar-md').setInputFiles([
+    { name: 'Ata.md', mimeType: 'text/markdown', buffer: Buffer.from('# Ata da reunião\n\n- item um\n') },
+    { name: 'Rascunho.md', mimeType: 'text/markdown', buffer: Buffer.from('só texto') },
+  ]);
+  await waitAnnouncement(page, /^Importado de 2 arquivos: 2 notas novas\.$/);
+  await expect(page.locator('#resultado-importacao-md')).toHaveText('Importado de 2 arquivos: 2 notas novas.');
+  // Pasta escolhida: a subpasta Trabalho/Projeto X já existe e é reaproveitada.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nww-md-'));
+  const root = path.join(dir, 'Minhas notas');
+  fs.mkdirSync(path.join(root, 'Trabalho', 'Projeto X'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'Viagem'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'Trabalho', 'Projeto X', 'Cronograma.md'), 'fases do projeto');
+  fs.writeFileSync(path.join(root, 'Viagem', 'Roteiro.md'), '# Roteiro de Lisboa\n\ndia 1');
+  fs.writeFileSync(path.join(root, 'Solta.md'), 'nota solta');
+  await page.locator('#pasta-importar-md').setInputFiles(root);
+  await waitAnnouncement(page, /^Importado de 3 arquivos: 3 notas novas, 1 caderno criado\.$/);
+  await flushSave(page);
+  const d = readData();
+  const by = (t) => d.notes.find((n) => n.title === t);
+  expect(by('Cronograma').notebookId).toBe('nb1');
+  expect(d.notebooks.find((nb) => nb.id === by('Roteiro de Lisboa').notebookId).name).toBe('Viagem');
+  expect(by('Solta').notebookId).toBe(null);
+  expect(d.notebooks.some((nb) => nb.name === 'Minhas notas')).toBe(false);
+  // De novo: nada duplica.
+  await page.locator('#pasta-importar-md').setInputFiles(root);
+  await waitAnnouncement(page, /3 notas repetidas ignoradas/);
+  expect(readData().notes).toHaveLength(6);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
