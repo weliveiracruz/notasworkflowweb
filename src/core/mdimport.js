@@ -7,7 +7,7 @@
 // Subpastas viram pastas e cadernos com as mesmas regras da pasta "notas"; pastas e cadernos
 // que já existem com o mesmo nome são reaproveitados.
 
-import { readVault, parseFrontMatter, laneFrom, nfc, FOLDER_MARKER, NOTEBOOK_MARKER } from './vault.js';
+import { readVault, parseFrontMatter, laneFrom, nfc, hash, FOLDER_MARKER, NOTEBOOK_MARKER } from './vault.js';
 import { fold } from './search.js';
 import { textToHtml } from './markup.js';
 import {
@@ -15,7 +15,8 @@ import {
 } from './model.js';
 
 export const MD_RE = /\.(md|markdown)$/i;
-export const MAX_MD_FILES = 20000;
+export const MD_BATCH = 5000;
+export const MAX_MD_FILE = 16 * 1024 * 1024;
 
 const STATUS_LINE = /^\*Status: (.+?)\*\s*$/;
 const META_LINE = /^\*(.+?)\*\s*$/;
@@ -154,17 +155,18 @@ export function parseMarkdownDocument(text, fileTitle) {
  * files: [{path, text, mtime}] com caminhos relativos ("Trabalho/Projeto X/nota.md").
  * data: dados atuais (store.data). Devolve {incoming, report}: incoming vai para importInto.
  */
-export function importMarkdown(files, data, { now = Date.now(), device = '' } = {}) {
+export function importMarkdown(files, data, { now = Date.now(), device = '', dirs = [] } = {}) {
   const stamp = new Date(now).toISOString();
   const report = { files: 0, notes: 0, updated: 0, skipped: 0, duplicates: 0, folders: 0, notebooks: 0 };
   const md = files
     .map((f) => ({ ...f, path: nfc(f.path).split('/').filter(Boolean).join('/') }))
     .filter((f) => MD_RE.test(f.path) && !f.path.split('/').some((p) => p.startsWith('.')))
-    .slice(0, MAX_MD_FILES)
     .map((f) => ({ ...f, path: f.path.replace(/\.markdown$/i, '.md') }));
   const markers = new Set([FOLDER_MARKER, NOTEBOOK_MARKER]);
   report.files = md.filter((f) => !markers.has(f.path.split('/').pop())).length;
-  const r = readVault({ files: md.map((f) => ({ path: f.path, text: f.text, mtime: f.mtime || now })), now });
+  // dirs: todas as pastas da importação (num lote só chega parte dos arquivos, mas uma pasta
+  // com subpastas continua sendo pasta e não caderno).
+  const r = readVault({ files: md.map((f) => ({ path: f.path, text: f.text, mtime: f.mtime || now })), dirs: dirs.map(nfc), now });
 
   // ---- pastas e cadernos: os que já existem (pelo id ou pelo nome) são reaproveitados ------
   const newFolders = [];
@@ -200,13 +202,14 @@ export function importMarkdown(files, data, { now = Date.now(), device = '' } = 
   const liveNote = new Map(data.notes.map((n) => [n.id, n]));
   const gone = new Set((data.deleted || []).map((t) => t.id));
   for (const e of data.trash || []) { if (e && e.item) gone.add(e.item.id); for (const c of e.children || []) if (c) gone.add(c.id); }
-  const seen = new Set(data.notes.map((n) => `${fold(n.title)}|${n.content}|${n.notebookId || ''}|${n.folderId || ''}`));
+  const dupKey = (n) => `${fold(n.title)}|${hash(n.content || '')}|${(n.content || '').length}|${n.notebookId || ''}|${n.folderId || ''}`;
+  const seen = new Set(data.notes.map(dupKey));
   const takenIds = new Set();
   const out = [];
   const byPath = new Map(md.map((f) => [f.path, f]));
 
   const add = (note, keepId) => {
-    const key = `${fold(note.title)}|${note.content}|${note.notebookId || ''}|${note.folderId || ''}`;
+    const key = dupKey(note);
     if (keepId && isValidId(note.id) && !gone.has(note.id) && !takenIds.has(note.id)) {
       const cur = liveNote.get(note.id);
       if (cur) {
@@ -272,6 +275,23 @@ export function importMarkdown(files, data, { now = Date.now(), device = '' } = 
     incoming: { folders: newFolders, notebooks: newNotebooks, notes: out, deleted: [], trash: [], orderedAt: {} },
     report,
   };
+}
+
+/** Soma os resumos dos lotes. */
+export function addReports(a, b) {
+  const out = { ...a };
+  for (const k of Object.keys(b)) out[k] = (out[k] || 0) + b[k];
+  return out;
+}
+
+/** Todas as pastas dos caminhos (para importar em lotes). */
+export function dirsOf(paths) {
+  const out = new Set();
+  for (const p of paths) {
+    const parts = nfc(p).split('/').filter(Boolean);
+    for (let i = 1; i < parts.length; i += 1) out.add(parts.slice(0, i).join('/'));
+  }
+  return [...out];
 }
 
 /** "Importado de 12 arquivos: 15 notas novas, 2 atualizadas…". */

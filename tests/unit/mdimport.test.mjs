@@ -159,3 +159,28 @@ test('MDI-08 documento sem nada especial vira uma nota com todo o texto', () => 
   assert.equal(parts[0].title, 'Arquivo');
   assert.equal(parts[0].body, 'Primeira linha\n\n## Seção\ntexto');
 });
+
+test('MDI-09 em lotes dá o mesmo resultado que de uma vez (pasta com subpastas continua pasta)', async () => {
+  const { dirsOf, addReports } = await import('../../src/core/mdimport.js');
+  const files = [];
+  for (let i = 0; i < 30; i += 1) files.push({ path: `Trabalho/Caderno ${i % 3}/nota ${i}.md`, text: `texto ${i}` });
+  for (let i = 0; i < 10; i += 1) files.push({ path: `Trabalho/direta ${i}.md`, text: `direta ${i}` });
+  files.push({ path: 'Solta.md', text: 'solta' });
+  const once = new NotesStore();
+  const r1 = apply(once, files);
+  const batched = new NotesStore();
+  const dirs = dirsOf(files.map((f) => f.path));
+  // Os arquivos diretos da pasta chegam primeiro, num lote sem as subpastas.
+  const order = [...files.slice(30), ...files.slice(0, 30)];
+  let rep = null;
+  for (let i = 0; i < order.length; i += 7) {
+    const { incoming, report } = importMarkdown(order.slice(i, i + 7), batched.data, { dirs });
+    batched.load(importInto(batched.data, incoming).data);
+    rep = rep ? addReports(rep, report) : report;
+  }
+  assert.deepEqual(rep, r1);
+  const label = (st) => st.notes.map((n) => `${n.title}=${st.placeLabel(n)}`).sort();
+  assert.deepEqual(label(batched), label(once));
+  assert.equal(batched.folders.length, 1);
+  assert.equal(batched.notebooks.length, 3);
+});

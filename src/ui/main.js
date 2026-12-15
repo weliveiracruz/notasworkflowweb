@@ -12,7 +12,9 @@ import {
 } from '../storage/adapters.js';
 import { VaultStorage, FsVaultBackend, ServerVaultBackend } from '../storage/vault-storage.js';
 import { VAULT_DIR } from '../core/vault.js';
-import { importMarkdown, importMarkdownSummary, MD_RE } from '../core/mdimport.js';
+import {
+  importMarkdown, importMarkdownSummary, addReports, dirsOf, MD_RE, MD_BATCH, MAX_MD_FILE,
+} from '../core/mdimport.js';
 import { zipEntries, zipText } from '../core/zip.js';
 
 /** Notas como arquivos .md na pasta "notas", dentro da pasta da ferramenta. */
@@ -576,37 +578,53 @@ ctx.importMarkdownFiles = async (fileList, { fromFolder = false } = {}) => {
   if (!ctx.started) return null;
   const list = [...fileList];
   try {
-    const total = list.reduce((s, f) => s + f.size, 0);
-    if (total > 200 * 1024 * 1024) throw new Error('Os arquivos somam mais de 200 MB. Importe em partes.');
     announce('Lendo os arquivos .md…');
-    const files = [];
+    // Primeiro só a lista (sem ler o texto): a leitura e a importação vão em lotes.
+    const items = [];
     let ignored = 0;
+    let tooBig = 0;
     for (const f of list) {
       const rel = (fromFolder && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name) || f.name;
       if (/\.zip$/i.test(f.name)) {
         let entries;
-        try { entries = zipEntries(await f.arrayBuffer()); } catch { throw new Error(`${f.name} não pôde ser aberto. Confira se o .zip não está danificado.`); }
+        try { entries = zipEntries(await f.arrayBuffer()); } catch { throw new Error(`${f.name} não pôde ser aberto. Confira se o .zip não está danificado (ou se não passa de 200 MB).`); }
         for (const name of entries.keys()) {
           if (!MD_RE.test(name) || name.startsWith('__MACOSX/')) continue;
-          files.push({ path: name, text: await zipText(entries, name), mtime: f.lastModified });
+          items.push({ path: name, read: () => zipText(entries, name), mtime: f.lastModified });
         }
       } else if (MD_RE.test(f.name)) {
-        files.push({ path: rel, text: await f.text(), mtime: f.lastModified });
+        if (f.size > MAX_MD_FILE) tooBig += 1;
+        else items.push({ path: rel, read: () => f.text(), mtime: f.lastModified });
       } else ignored += 1;
     }
-    if (!files.length) throw new Error('Nenhum arquivo .md encontrado. Escolha arquivos .md, uma pasta com arquivos .md ou um .zip exportado pela ferramenta.');
-    const { incoming, report } = importMarkdown(files, ctx.store.data, { now: Date.now(), device: ctx.store.device });
-    if (!incoming.notes.length && !incoming.folders.length && !incoming.notebooks.length) {
-      const msg = importMarkdownSummary(report);
-      announce(msg);
-      return msg;
-    }
+    if (!items.length) throw new Error('Nenhum arquivo .md encontrado. Escolha arquivos .md, uma pasta com arquivos .md ou um .zip exportado pela ferramenta.');
+    const dirs = dirsOf(items.map((it) => it.path));
+    const isMarker = (p) => /(^|\/)_(pasta|caderno)\.md$/i.test(p);
+    const markers = await Promise.all(items.filter((it) => isMarker(it.path)).map(async (it) => ({ path: it.path, text: await it.read(), mtime: it.mtime })));
+    const notes = items.filter((it) => !isMarker(it.path));
     if (ctx.view && ctx.view.flush) ctx.view.flush();
-    const { data } = importInto(ctx.store.data, incoming);
-    ctx.store.load(data);
-    ctx.store.emit({ type: 'loaded', ids: [], lanes: [] });
-    await ctx.persistence.save({ force: true });
-    const msg = importMarkdownSummary(report) + (ignored ? ` ${ignored} ${ignored === 1 ? 'arquivo que não é .md foi ignorado' : 'arquivos que não são .md foram ignorados'}.` : '');
+    let report = null;
+    let changed = false;
+    const total = notes.length;
+    for (let i = 0; i < Math.max(total, 1); i += MD_BATCH) {
+      const batch = await Promise.all(notes.slice(i, i + MD_BATCH).map(async (it) => ({ path: it.path, text: await it.read(), mtime: it.mtime })));
+      const r = importMarkdown([...markers, ...batch], ctx.store.data, { now: Date.now(), device: ctx.store.device, dirs });
+      report = report ? addReports(report, r.report) : r.report;
+      if (r.incoming.notes.length || r.incoming.folders.length || r.incoming.notebooks.length) {
+        ctx.store.load(importInto(ctx.store.data, r.incoming).data);
+        changed = true;
+      }
+      if (total > MD_BATCH) announce(`Importando: ${Math.min(i + MD_BATCH, total).toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} arquivos…`);
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    let msg = importMarkdownSummary(report);
+    if (tooBig) msg += ` ${tooBig} ${tooBig === 1 ? 'arquivo com mais de 16 MB foi ignorado' : 'arquivos com mais de 16 MB foram ignorados'}.`;
+    if (ignored) msg += ` ${ignored} ${ignored === 1 ? 'arquivo que não é .md foi ignorado' : 'arquivos que não são .md foram ignorados'}.`;
+    if (changed) {
+      ctx.store.emit({ type: 'loaded', ids: [], lanes: [] });
+      if (total > MD_BATCH) announce('Gravando as notas importadas…');
+      await ctx.persistence.save({ force: true });
+    }
     announce(msg);
     return msg;
   } catch (e) {
