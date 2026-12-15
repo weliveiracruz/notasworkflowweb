@@ -201,7 +201,7 @@ test('UNI-48 HTML de páginas comuns: div, títulos, código e entidades', () =>
   assert.equal(htmlToText('<div>um</div><div>dois</div>'), 'um\ndois');
   assert.equal(htmlToText('<pre>linha 1\nlinha 2</pre>'), '```\nlinha 1\nlinha 2\n```');
   assert.equal(htmlToText('<p>&#x41;&#66;&nbsp;&copy;&naoexiste;</p>'), 'AB ©&naoexiste;');
-  assert.equal(htmlToText('<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>'), 'a b | c');
+  assert.equal(htmlToText('<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>'), '| a<br>b | c |\n| --- | --- |');
 });
 
 test('UNI-49 atalhos: Ctrl+Shift+F e Ctrl+Shift+B por padrão, migração dos antigos e combinações do navegador recusadas', async () => {

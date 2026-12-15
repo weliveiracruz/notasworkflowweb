@@ -23,6 +23,7 @@ export function safeFragment(html, { headingShift = 0 } = {}) {
     if (tok.type === 'start') {
       const el = document.createElement(name);
       if (name === 'ol' && tok.attrs.start && /^\d{1,9}$/.test(tok.attrs.start)) el.setAttribute('start', tok.attrs.start);
+      if (name === 'th') el.setAttribute('scope', 'col');
       top().append(el);
       if (!VOID.has(name) && !tok.selfClosing) stack.push(el);
     } else {

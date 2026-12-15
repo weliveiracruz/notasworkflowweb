@@ -993,3 +993,37 @@ test('FUN-MD-IMP importar arquivos .md: vários arquivos, uma pasta inteira e se
   expect(readData().notes).toHaveLength(6);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('FUN-COLAR-TABELA colar do Excel e do Word vira tabela; Ctrl+Shift+V cola só o texto; Visualizar mostra a tabela', async ({ page }) => {
+  await openApp(page);
+  await createNote(page, 'Metas');
+  const area = page.locator('textarea.campo-conteudo');
+  await area.type('Resultado:');
+  const paste = (html, text) => page.evaluate(([h, t]) => {
+    const dt = new DataTransfer();
+    if (h) dt.setData('text/html', h);
+    dt.setData('text/plain', t);
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, [html, text]);
+  await paste('<table><tr><td>Mês</td><td>Valor</td></tr><tr><td>Jan</td><td>1.200</td></tr></table>', 'Mês\tValor\nJan\t1.200');
+  await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |');
+  await waitAnnouncement(page, /Tabela colada: 2 linhas e 2 colunas/);
+  // Excel sem HTML (Numbers, Planilhas): tabulação vira tabela.
+  await area.press('End');
+  await area.press('Enter');
+  await paste('', 'A\tB\n1\t2');
+  await expect(area).toHaveValue(/\| Jan \| 1\.200 \|\n\| A \| B \|\n\| --- \| --- \|\n\| 1 \| 2 \|$/);
+  // Ctrl+Shift+V: o editor não mexe na colagem.
+  const before = await area.inputValue();
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'V', ctrlKey: true, shiftKey: true, bubbles: true })));
+  await paste('<b>negrito</b>', 'negrito');
+  await expect(area).toHaveValue(before);
+  // Ctrl+Z desfaz a última colagem com formatação.
+  await area.press('Control+z');
+  await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |\n');
+  await page.getByRole('button', { name: 'Visualizar' }).click();
+  const table = page.locator('#nota-visualizacao table');
+  await expect(table).toHaveCount(1);
+  await expect(table.getByRole('columnheader')).toHaveText(['Mês', 'Valor']);
+  await expect(table.getByRole('cell')).toHaveText(['Jan', '1.200']);
+});

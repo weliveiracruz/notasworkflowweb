@@ -19,7 +19,7 @@ function richSeed() {
     folders: [{ id: 'f1', name: 'Projetos' }],
     notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }, { id: 'nb2', name: 'Casa' }],
     notes: [
-      { title: 'Relatório mensal', notebookId: 'nb1', content: '<h2>Pauta</h2><ul><li><p>revisar o <strong>orçamento</strong></p></li></ul><blockquote><p>citação</p></blockquote>' },
+      { title: 'Relatório mensal', notebookId: 'nb1', content: '<h2>Pauta</h2><ul><li><p>revisar o <strong>orçamento</strong></p></li></ul><blockquote><p>citação</p></blockquote><table><thead><tr><th>Equipe</th><th>Meta</th></tr></thead><tbody><tr><td>Squad A</td><td>95%</td></tr></tbody></table>' },
       { title: 'Em andamento agora', laneId: 'inprogress', folderId: 'f1' },
       { title: 'Esperando aprovação', laneId: 'blocked' },
       { title: 'Entregue ontem', laneId: 'done', daysAgo: 1 },

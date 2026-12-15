@@ -114,7 +114,7 @@ test('UNI-07 HTML hostil: script e style descartados, texto escapado', () => {
 test('UNI-08 HTML do web: <b>, <i>, <br>, listas aninhadas, ol start, tabela', () => {
   assert.equal(htmlToText('<p><b>a</b><br>c</p>'), '**a**\nc');
   assert.equal(htmlToText('<ol start="3"><li><p>x</p></li><li><p>y</p></li></ol>'), '3. x\n4. y');
-  assert.equal(htmlToText('<table><tr><td>a</td><td>b</td></tr></table>'), 'a | b');
+  assert.equal(htmlToText('<table><tr><td>a</td><td>b</td></tr></table>'), '| a | b |\n| --- | --- |');
   assert.equal(htmlToText('<ul><li>a<ul><li>b</li></ul></li></ul>'), '- a\n  - b');
   assert.equal(htmlToText('texto puro &amp; simples'), 'texto puro & simples');
 });

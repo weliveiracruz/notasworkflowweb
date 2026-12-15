@@ -5,7 +5,9 @@
 
 import { h, nextId, icon } from '../dom.js';
 import { LANES, MAX_TITLE, laneName } from '../../core/model.js';
-import { textToHtml, htmlToText, applyFormat, activeFormats, FORMATS, FORMAT_NAMES } from '../../core/markup.js';
+import {
+  textToHtml, htmlToText, applyFormat, activeFormats, FORMATS, FORMAT_NAMES, isRichHtml, pasteHtmlToText, tsvToTable,
+} from '../../core/markup.js';
 import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dates.js';
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
@@ -189,6 +191,47 @@ export function renderEditor(ctx, main, params, noteId) {
     if (mod && !e.altKey && !e.shiftKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); format('italic', {}); }
   });
 
+  // Colar com formatação: tabelas, listas, títulos e negrito do Word, Excel, páginas e e-mails
+  // viram a marcação do editor. Ctrl+Shift+V (Cmd+Shift+V) cola só o texto, como no Word.
+  let plainPaste = false;
+  textarea.addEventListener('keydown', (e) => {
+    plainPaste = Boolean((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'v' || e.key === 'V'));
+  });
+  textarea.addEventListener('paste', (e) => {
+    const plain = plainPaste;
+    plainPaste = false;
+    if (plain || !e.clipboardData) return;
+    const html = e.clipboardData.getData('text/html');
+    const text = e.clipboardData.getData('text/plain');
+    let out = isRichHtml(html) ? pasteHtmlToText(html) : tsvToTable(text);
+    if (!out || !out.trim()) return;
+    e.preventDefault();
+    const before = textarea.value.slice(0, textarea.selectionStart);
+    const after = textarea.value.slice(textarea.selectionEnd);
+    const block = /^(\||#{1,6} |[-*] |\d{1,9}\. |> |```|---)/.test(out);
+    // Tabela, lista e título precisam começar e (a tabela) terminar numa linha própria.
+    if (block && before && !before.endsWith('\n')) out = `\n${out}`;
+    if (/\|\s*$/.test(out) && after && !after.startsWith('\n')) out = `${out}\n`;
+    textarea.focus();
+    // insertText mantém o Desfazer (Ctrl+Z) do navegador.
+    let done = false;
+    try { done = document.execCommand && document.execCommand('insertText', false, out); } catch { done = false; }
+    if (!done) {
+      textarea.setRangeText(out, textarea.selectionStart, textarea.selectionEnd, 'end');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const tables = out.split('\n').reduce((acc, l, i, all) => {
+      if (/^\| ?---/.test(l) && i > 0) acc.push({ cols: (l.match(/---/g) || []).length, rows: 1 + all.slice(i + 1).findIndex((x) => !/^\|/.test(x)) });
+      return acc;
+    }, []);
+    if (tables.length === 1) {
+      const t = tables[0];
+      const rows = t.rows > 0 ? t.rows : out.split('\n').filter((l) => /^\|/.test(l)).length - 1;
+      announce(`Tabela colada: ${rows} ${rows === 1 ? 'linha' : 'linhas'} e ${t.cols} ${t.cols === 1 ? 'coluna' : 'colunas'}, contando o cabeçalho.`);
+    } else if (tables.length > 1) announce(`Colado com formatação: ${tables.length} tabelas.`);
+    else announce('Colado com formatação.');
+  });
+
   previewBtn.addEventListener('click', () => {
     const on = preview.hidden;
     commit();
@@ -256,7 +299,7 @@ export function renderEditor(ctx, main, params, noteId) {
     h('div', { class: 'campo' },
       h('label', { for: contentId }, 'Conteúdo'),
       textarea,
-      h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*. Ctrl+S salva agora.')),
+      h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
     h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, actions),
     preview,
     status,
