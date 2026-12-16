@@ -84,7 +84,9 @@ export function hasData() {
 }
 
 export async function openApp(page, url = '/') {
-  await page.goto(url);
+  // Só o conteúdo da página: o evento "load" às vezes demora mais de 90 s no Firefox do GitHub
+  // Actions, e a ferramenta não precisa dele (body.pronto diz quando ela está pronta).
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('body.pronto');
   await expect(page.locator('h1')).not.toHaveText('Carregando as notas…');
 }

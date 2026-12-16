@@ -57,8 +57,9 @@ Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data
 - **Arquivos novos sem cabeçalho**: id `md-` + hash do caminho (igual nos dois computadores), Backlog, datas do arquivo. Pastas sem `_pasta.md` na raiz: pasta se tiver subpastas, caderno se não tiver.
 - **Arquivos apagados por fora** viram marca de exclusão (para não voltarem pelo outro computador), exceto quando mais da metade some de uma vez (pasta ainda sincronizando).
 - **Segurança**: o servidor só aceita caminhos relativos dentro de `notas/`, sem `..`, sem arquivos ocultos e só `.md` ou `_controle.json`. Um arquivo de nota só é apagado se a nota foi excluída, está na Lixeira ou mudou de lugar.
+- **Num Web Worker** (`src/workers/vault.worker.js` e `src/storage/vault-client.js`): listar a pasta, conferir o que mudou por fora, ler, montar os .md, comparar e gravar rodam fora da tela. A cada gravação a página manda só as notas que mudaram (pela chave data, status, local, título, tamanho do texto e tags; a store troca o objeto da nota quando ela muda) e a ordem dos ids; o Worker guarda as notas e remonta a lista. Se o Worker não começar, o mesmo armazenamento roda na página.
 - **Migração**: com a pasta `notas/` vazia, o `notas-workflow-web.json` (ou o `.bak`) é lido uma vez e gravado como `.md`; o `.json` não é alterado.
-- **Desempenho medido** (servidor local, 10 mil notas): primeira gravação 2,9 s; abrir 2,3 s; conferir a pasta 0,4 s; gravar uma nota 0,9 s. A busca não muda.
+- **Desempenho medido** (Chromium, 10 mil / 50 mil notas, com o Worker): abrir 2,5 s / 12 s; gravar 0,46 s / 2,3 s; maior travada digitando 0 / 90 ms (antes do Worker: 211 ms / 1,06 s); tela bloqueada na gravação 0 / 0 (antes: 64 / 335 ms). A busca não muda.
 
 ## 3. Requisitos
 

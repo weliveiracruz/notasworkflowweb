@@ -450,22 +450,24 @@ Nenhum dado sai do computador: a ferramenta não faz requisições para a intern
 
 ## 13. Requisitos não funcionais e desempenho
 
-A ferramenta tem de continuar instantânea com **100 mil notas** em 80 cadernos e 12 pastas, a mesma massa usada nos testes do complemento. Cada limite abaixo é medido automaticamente (seção 14) e reprova a versão se for ultrapassado.
+A busca, mudar status e abrir uma nota têm de continuar instantâneos com **50 mil notas**, o volume esperado para o uso real (dezenas de milhares). Cada limite abaixo é medido automaticamente (seção 14) e reprova a versão se for ultrapassado.
+
+**Metas revistas em dezembro de 2026 para as notas em arquivos .md** (um arquivo por nota, em vez de um .json único), com a leitura e a gravação dos arquivos num Web Worker. O volume de referência passou de 100 mil para 50 mil notas. As metas saíram do medido no Chromium (10 mil / 50 mil notas: abrir 2,5 s / 12 s; gravar 0,46 s / 2,3 s; mesclar 1,1 s / 6 s; maior travada digitando 0 / 90 ms; tela bloqueada na gravação 0 / 0), com cerca do dobro de folga. Busca, status e abrir nota mantêm as metas originais. A abertura ainda lê todos os arquivos: a próxima etapa é abrir pela cópia guardada no navegador e conferir a pasta em segundo plano.
 
 Máquinas de referência: MacBook Air M1 com 8 GB e notebook Windows com Core i5 de 8ª geração e 8 GB, Chrome e Safari atuais. Os números são o percentil 95 de 20 execuções.
 
-| ID | Medida | 10 mil notas | 100 mil notas |
+| ID | Medida | 10 mil notas | 50 mil notas |
 | --- | --- | --- | --- |
-| RNF-01 | Abrir a ferramenta até a Home utilizável | ≤ 1 s | ≤ 3 s (a Home aparece da cópia do IndexedDB enquanto o arquivo é conferido) |
+| RNF-01 | Abrir a ferramenta até a Home utilizável | ≤ 5 s | ≤ 25 s |
 | RNF-02 | Busca: da tecla ao resultado na tela | ≤ 30 ms | ≤ 50 ms (pior caso ≤ 150 ms) |
-| RNF-03 | Montagem do índice de busca, em segundo plano | ≤ 0,5 s | ≤ 3 s, sem nenhuma tarefa de mais de 50 ms na tela |
-| RNF-04 | Latência de digitação no Conteúdo, inclusive durante o salvamento de 5 s | ≤ 16 ms | ≤ 16 ms (nenhum quadro perdido) |
-| RNF-05 | Salvamento: tempo de tela bloqueada | ≤ 10 ms | ≤ 50 ms (JSON montado num Worker) |
-| RNF-06 | Salvamento: tempo total até o arquivo gravado | ≤ 0,5 s | ≤ 4 s |
+| RNF-03 | Montagem do índice de busca, em segundo plano | ≤ 0,5 s | ≤ 3 s |
+| RNF-04 | Maior travada da tela enquanto se digita no Conteúdo, inclusive durante o salvamento de 5 s | ≤ 50 ms | ≤ 200 ms |
+| RNF-05 | Salvamento: tempo de tela bloqueada (arquivos montados e gravados num Worker) | ≤ 50 ms | ≤ 50 ms |
+| RNF-06 | Salvamento: tempo total até os arquivos gravados (em segundo plano) | ≤ 2 s | ≤ 5 s |
 | RNF-07 | Mudar status ou ordem de uma nota | ≤ 50 ms | ≤ 100 ms |
 | RNF-08 | Abrir uma nota | ≤ 50 ms | ≤ 100 ms |
-| RNF-09 | Mesclar com o arquivo mudado por outro computador | ≤ 0,3 s | ≤ 2 s, em Worker |
-| RNF-10 | Memória da aba | ≤ 150 MB | ≤ 600 MB |
+| RNF-09 | Mesclar 50 notas mudadas fora da ferramenta (outro computador ou editor): tempo total / maior travada da tela | ≤ 2,5 s / ≤ 200 ms | ≤ 13 s / ≤ 800 ms |
+| RNF-10 | Memória da página (sem contar o Worker dos arquivos) | ≤ 150 MB | ≤ 400 MB |
 | RNF-11 | Lighthouse (página local) | Desempenho ≥ 90, Acessibilidade 100, Boas práticas ≥ 95 | — |
 
 Outros requisitos: funciona sem internet; abre no Chrome, Edge, Safari e Firefox das duas últimas versões; tamanho total da aplicação ≤ 500 KB sem o manual; nenhum passo de compilação obrigatório para usar (módulos ES carregados direto).

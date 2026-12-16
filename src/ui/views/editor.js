@@ -215,7 +215,10 @@ export function renderEditor(ctx, main, params, noteId) {
     textarea.focus();
     // insertText mantém o Desfazer (Ctrl+Z) do navegador.
     let done = false;
+    const beforeValue = textarea.value;
     try { done = document.execCommand && document.execCommand('insertText', false, out); } catch { done = false; }
+    // Alguns navegadores dizem que inseriram e não inserem: confere pelo valor do campo.
+    if (done && textarea.value === beforeValue) done = false;
     if (!done) {
       textarea.setRangeText(out, textarea.selectionStart, textarea.selectionEnd, 'end');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));

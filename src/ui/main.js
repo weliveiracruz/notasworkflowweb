@@ -10,7 +10,7 @@ import { Persistence } from '../app/persistence.js';
 import {
   FsAccessStorage, ServerStorage, LocalStorageOnly, downloadText, downloadBlob, idbGet,
 } from '../storage/adapters.js';
-import { VaultStorage, FsVaultBackend, ServerVaultBackend } from '../storage/vault-storage.js';
+import { VaultWorkerClient } from '../storage/vault-client.js';
 import { VAULT_DIR } from '../core/vault.js';
 import {
   importMarkdown, importMarkdownSummary, addReports, dirsOf, MD_RE, MD_BATCH, MAX_MD_FILE,
@@ -18,8 +18,9 @@ import {
 import { zipEntries, zipText } from '../core/zip.js';
 
 /** Notas como arquivos .md na pasta "notas", dentro da pasta da ferramenta. */
-const fsVault = (dir) => new VaultStorage(new FsVaultBackend(dir), { kind: 'fs', label: dir.name });
-const serverVault = (token) => new VaultStorage(new ServerVaultBackend(token), { kind: 'server', label: 'servidor local' });
+// O trabalho com os arquivos (listar, conferir, montar e gravar) roda num Web Worker.
+const fsVault = (dir) => new VaultWorkerClient({ kind: 'fs', label: dir.name, dir, code: VAULT_CODE });
+const serverVault = (token) => new VaultWorkerClient({ kind: 'server', label: 'servidor local', token, code: VAULT_CODE });
 import { h, icon, focusEl } from './dom.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
@@ -37,9 +38,10 @@ import { renderOrganize } from './views/organize.js';
 import { renderTrash } from './views/trash.js';
 import { renderSettings } from './views/settings.js';
 
-/* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__ */
+/* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__, __VAULT_WORKER_CODE__ */
 const WORKER_CODE = typeof __SEARCH_WORKER_CODE__ !== 'undefined' ? __SEARCH_WORKER_CODE__ : null;
 const SYNC_CODE = typeof __SYNC_WORKER_CODE__ !== 'undefined' ? __SYNC_WORKER_CODE__ : null;
+const VAULT_CODE = typeof __VAULT_WORKER_CODE__ !== 'undefined' ? __VAULT_WORKER_CODE__ : null;
 
 /** Worker que lê o arquivo mudado por outro computador e devolve só as diferenças. */
 function syncWorker(storage) {
@@ -165,6 +167,26 @@ ctx.pickFolder = async () => {
     announceError('Não foi possível usar essa pasta. Escolha outra pasta.');
   }
 };
+
+// "Pular para o conteúdo": o Firefox e o Safari não levam o foco ao alvo do link sozinhos, e o
+// endereço (#conteudo) atrapalharia as rotas (#/notas…). Leva o foco ao <main> direto.
+document.addEventListener('click', (e) => {
+  const link = e.target && e.target.closest && e.target.closest('a.pular');
+  if (!link) return;
+  e.preventDefault();
+  const main = $('conteudo');
+  if (main) { main.focus(); main.scrollIntoView({ block: 'start' }); }
+});
+
+// Foco não encoberto (2.4.11): se o elemento focado ficou fora da janela, traz para dentro.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!el || !el.getBoundingClientRect || el === document.body) return;
+  requestAnimationFrame(() => {
+    const r = el.getBoundingClientRect();
+    if (r.height && (r.top < 0 || r.bottom > window.innerHeight)) el.scrollIntoView({ block: 'nearest' });
+  });
+});
 
 function startScreen(remembered) {
   const main = $('conteudo');

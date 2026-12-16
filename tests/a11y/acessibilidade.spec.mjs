@@ -266,11 +266,12 @@ test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async
   await page.locator('a.cartao-titulo').first().focus();
   for (let i = 0; i < 25; i += 1) {
     await page.keyboard.press('Tab');
-    const visible = await page.evaluate(() => {
-      const r = document.activeElement.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= window.innerHeight;
-    });
-    expect(visible).toBe(true);
+    // O foco traz o elemento para dentro da janela (pode levar um quadro).
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement;
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight ? true : `${el.tagName}.${el.className} "${(el.textContent || '').trim().slice(0, 20)}" top=${Math.round(r.top)} bottom=${Math.round(r.bottom)} janela=${window.innerHeight}`;
+    }), { timeout: 2000 }).toBe(true);
   }
 });
 
@@ -366,18 +367,23 @@ test('ACE-18 campo Conteúdo da nota: ao receber o foco, o leitor de tela fala s
   await expect(content.locator('xpath=following-sibling::p[contains(@class, "dica")]')).toContainText('Marcação');
 });
 
-test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o nome do campo; os resultados continuam anunciados', async ({ page }) => {
+test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o nome do campo; os resultados continuam anunciados', async ({ page, browserName }) => {
   seed({ notes: [{ title: 'Relatório mensal' }] });
   await openApp(page);
-  // O que o Chrome entrega ao leitor de tela (árvore de acessibilidade do navegador)
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Accessibility.enable');
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  const box = nodes.find((n) => n.role && n.role.value === 'searchbox');
-  expect(box.name.value).toBe('Buscar notas');
-  expect(box.description ? box.description.value : '').toBe('');
-  const region = nodes.find((n) => n.role && n.role.value === 'search');
-  expect(region.name ? region.name.value : '').toBe('');
+  if (browserName === 'chromium') {
+    // O que o Chrome entrega ao leitor de tela (árvore de acessibilidade do navegador, só no Chromium)
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Accessibility.enable');
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const box = nodes.find((n) => n.role && n.role.value === 'searchbox');
+    expect(box.name.value).toBe('Buscar notas');
+    expect(box.description ? box.description.value : '').toBe('');
+    const region = nodes.find((n) => n.role && n.role.value === 'search');
+    expect(region.name ? region.name.value : '').toBe('');
+  } else {
+    // Nos outros navegadores: o nome acessível do campo, pelo Playwright
+    await expect(page.getByRole('searchbox', { name: 'Buscar notas', exact: true })).toHaveCount(1);
+  }
   const input = page.locator('#campo-busca');
   for (const attr of ['aria-describedby', 'aria-description', 'title']) expect(await input.getAttribute(attr), attr).toBeNull();
   // A busca continua anunciando os resultados como antes

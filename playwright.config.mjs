@@ -11,6 +11,8 @@ export default defineConfig({
   testDir: 'tests',
   testMatch: /(e2e|a11y|security|perf)\/.*\.spec\.mjs$/,
   workers: 1,
+  // Só no GitHub Actions: uma nova tentativa para instabilidades da máquina (o executor registra quais).
+  retries: process.env.CI ? 1 : 0,
   fullyParallel: false,
   timeout: 90000,
   expect: { timeout: 7000 },
