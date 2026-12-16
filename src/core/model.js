@@ -137,8 +137,11 @@ export function makeNotebook({ name, folderId = null, color, now }) {
   return { id: newId(), name: cleanText(name, MAX_NAME), color: color || NOTEBOOK_COLORS[0], folderId: folderId || null, createdAt: stamp, updatedAt: stamp };
 }
 
+/** Funções de Pessoas (people.js) registradas aqui, para o modelo não depender delas. */
+export const PEOPLE_HOOKS = {};
+
 export function emptyData() {
-  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], deleted: [], trash: [], orderedAt: {} };
+  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], deleted: [], trash: [], orderedAt: {} };
 }
 
 function sanitizeFolder(raw, now) {
@@ -198,7 +201,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
 
 function sanitizeTombstone(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
-  const kind = ['note', 'notebook', 'folder'].includes(raw.kind) ? raw.kind : 'note';
+  const kind = ['note', 'notebook', 'folder', 'person', 'annotation'].includes(raw.kind) ? raw.kind : 'note';
   return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
 }
 
@@ -208,7 +211,7 @@ export function sanitizeData(raw, now = nowIso()) {
   let src = raw;
   if (Array.isArray(raw)) src = { notes: raw };
   if (!src || typeof src !== 'object') throw new Error('invalid');
-  const hasAny = Array.isArray(src.notes) || Array.isArray(src.notebooks) || Array.isArray(src.folders);
+  const hasAny = Array.isArray(src.notes) || Array.isArray(src.notebooks) || Array.isArray(src.folders) || Array.isArray(src.people);
   if (!hasAny) throw new Error('invalid');
   const out = emptyData();
   const seen = new Set();
@@ -226,6 +229,15 @@ export function sanitizeData(raw, now = nowIso()) {
     const v = sanitizeNote(n, now, notebookIds, folderIds);
     if (v && !seen.has(v.id)) { seen.add(v.id); out.notes.push(v); }
   }
+  // Pessoas e anotações (área Pessoas).
+  for (const raw of Array.isArray(src.people) ? src.people : []) {
+    const v = PEOPLE_HOOKS.sanitizePerson ? PEOPLE_HOOKS.sanitizePerson(raw, now) : null;
+    if (v && !seen.has(v.id)) { seen.add(v.id); out.people.push(v); }
+  }
+  for (const raw of Array.isArray(src.annotations) ? src.annotations : []) {
+    const v = PEOPLE_HOOKS.sanitizeAnnotation ? PEOPLE_HOOKS.sanitizeAnnotation(raw, now) : null;
+    if (v && !seen.has(v.id)) { seen.add(v.id); out.annotations.push(v); }
+  }
   for (const t of Array.isArray(src.deleted) ? src.deleted : []) {
     const v = sanitizeTombstone(t, now);
     if (v) out.deleted.push(v);
@@ -238,7 +250,7 @@ export function sanitizeData(raw, now = nowIso()) {
   }
   for (const entry of Array.isArray(src.trash) ? src.trash : []) {
     if (!entry || typeof entry !== 'object' || !entry.item || !isValidId(entry.item.id)) continue;
-    const kind = ['note', 'notebook', 'folder'].includes(entry.kind) ? entry.kind : 'note';
+    const kind = ['note', 'notebook', 'folder', 'annotation'].includes(entry.kind) ? entry.kind : 'note';
     out.trash.push({
       kind,
       item: entry.item,

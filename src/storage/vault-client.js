@@ -2,7 +2,7 @@
 // VaultStorage (stat, load, saveSnapshot, backup, loadBackup, markCorrupt), com o trabalho
 // feito num Web Worker. Sem Worker (ou se ele falhar ao começar), faz tudo na própria página.
 
-import { VaultStorage, FsVaultBackend, ServerVaultBackend } from './vault-storage.js';
+import { VaultSet } from './vault-storage.js';
 
 /** O que identifica a versão de uma nota: se nada disto mudou, o Worker já tem a nota. */
 export function noteKey(n) {
@@ -48,8 +48,7 @@ export class VaultWorkerClient {
     if (this.worker) { try { this.worker.terminate(); } catch { /* já parado */ } }
     this.worker = null;
     this.inWorker = false;
-    const backend = this.kind === 'fs' ? new FsVaultBackend(this.opts.dir) : new ServerVaultBackend(this.opts.token, this.opts.origin || '');
-    this.local = new VaultStorage(backend, { kind: this.kind, label: this.label });
+    this.local = this.kind === 'fs' ? VaultSet.fs(this.opts.dir, this.label) : VaultSet.server(this.opts.token, this.opts.origin || '', this.label);
   }
 
   fail(err) {

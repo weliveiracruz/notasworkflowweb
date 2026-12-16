@@ -518,7 +518,13 @@ ctx.noteFromDocument = ({ place } = {}) => {
 
 ctx.exportData = () => {
   if (ctx.view && ctx.view.flush) ctx.view.flush();
-  const text = ctx.persistence.serializer.serialize(ctx.store.snapshot());
+  // Pessoas e anotações ficam fora da exportação de notas (falam de pessoas do time).
+  const snap = { ...ctx.store.snapshot() };
+  delete snap.people;
+  delete snap.annotations;
+  snap.deleted = snap.deleted.filter((t) => t.kind !== 'person' && t.kind !== 'annotation');
+  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation');
+  const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   downloadText(`notas-workflow-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`, text);
