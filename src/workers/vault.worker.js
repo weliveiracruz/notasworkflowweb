@@ -1,7 +1,7 @@
 // Notas Workflow Web - os arquivos .md num processo separado (Web Worker): listar a pasta,
 // conferir o que mudou por fora, montar os .md, comparar e gravar acontecem aqui, longe da
 // tela. A página manda, a cada gravação, só as notas que mudaram e a ordem das listas.
-import { VaultStorage, FsVaultBackend, ServerVaultBackend } from '../storage/vault-storage.js';
+import { VaultSet } from '../storage/vault-storage.js';
 import { noteKey } from '../storage/vault-client.js';
 
 let storage = null;
@@ -20,8 +20,7 @@ function keysOf(list) {
 
 const ops = {
   init(m) {
-    const backend = m.kind === 'fs' ? new FsVaultBackend(m.dir) : new ServerVaultBackend(m.token, m.origin);
-    storage = new VaultStorage(backend, { kind: m.kind, label: m.label });
+    storage = m.kind === 'fs' ? VaultSet.fs(m.dir, m.label) : VaultSet.server(m.token, m.origin, m.label);
     return true;
   },
   stat: () => storage.stat(),

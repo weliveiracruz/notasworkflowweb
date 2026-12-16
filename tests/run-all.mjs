@@ -23,6 +23,7 @@ function run(name, cmd, cmdArgs, parse) {
   suites.push({ suite: name, ok, seconds: Math.round((Date.now() - t) / 100) / 10, ...info });
   process.stdout.write(`${ok ? 'OK' : 'FALHOU'} ${JSON.stringify(info)}\n`);
   if (!ok) process.stdout.write(out.split('\n').filter((l) => /✘|Error|not ok|fail|FALH/i.test(l)).slice(0, 40).join('\n') + '\n');
+  if (!ok && info.details) process.stdout.write(`${info.details}\n`);
   return ok;
 }
 
@@ -41,14 +42,28 @@ const pw = (file) => () => {
   // como o Firefox demorar mais de 90 s para abrir a página) conta como aprovado e fica registrado.
   // Aqui no computador não há nova tentativa: qualquer falha reprova.
   const flaky = j.stats.flaky || 0;
+  // Detalhe de cada falha (o GitHub mostra só o resumo no log): navegador, teste, mensagem e linha.
+  const details = [];
+  const strip = (t) => String(t || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const walk = (suite) => {
+    for (const spec of suite.specs || []) for (const t of spec.tests || []) for (const r of t.results || []) {
+      if (r.status === 'passed' || r.status === 'skipped' || !r.error) continue;
+      details.push(`--- [${t.projectName}] ${spec.title} (tentativa ${r.retry + 1})\n${strip(r.error.message).split('\n').slice(0, 14).join('\n')}\n${strip(r.error.snippet).split('\n').filter((l) => l.startsWith('>')).join('\n')}`);
+    }
+    for (const s of suite.suites || []) walk(s);
+  };
+  for (const s of j.suites || []) walk(s);
+  Object.defineProperty(j, 'details', { value: details.slice(0, 12).join('\n'), enumerable: false });
   if (process.env.CI && flaky) return { passed: j.stats.expected + flaky, failed: j.stats.unexpected, skipped: j.stats.skipped, note: `${flaky} ${flaky === 1 ? 'teste passou' : 'testes passaram'} só na segunda tentativa` };
-  return { passed: j.stats.expected, failed: j.stats.unexpected + flaky, skipped: j.stats.skipped };
+  const out = { passed: j.stats.expected, failed: j.stats.unexpected + flaky, skipped: j.stats.skipped };
+  if (out.failed) Object.defineProperty(out, 'details', { value: j.details, enumerable: false });
+  return out;
 };
 
 mkdirSync('reports', { recursive: true });
 let all = true;
 all = run('Build', process.execPath, ['build.mjs']) && all;
-all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', 'tests/unit/core.test.mjs', 'tests/unit/export.test.mjs', 'tests/unit/more.test.mjs', 'tests/unit/vault.test.mjs', 'tests/unit/mdimport.test.mjs', 'tests/unit/tabelas.test.mjs'], nodeTest) && all;
+all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', 'tests/unit/core.test.mjs', 'tests/unit/export.test.mjs', 'tests/unit/more.test.mjs', 'tests/unit/vault.test.mjs', 'tests/unit/mdimport.test.mjs', 'tests/unit/tabelas.test.mjs', 'tests/unit/pessoas.test.mjs'], nodeTest) && all;
 const unit = suites[suites.length - 1];
 if (unit.coverage !== null && unit.coverage < 90) { unit.ok = false; unit.failed = (unit.failed || 0) + 1; unit.note = `cobertura ${unit.coverage}% < 90%`; all = false; }
 for (const [name, dir] of [['Funcional (FUN)', 'tests/e2e'], ['Acessibilidade (ACE)', 'tests/a11y'], ['Segurança (SEG)', 'tests/security'], ...(quick ? [] : [['Desempenho (PERF)', 'tests/perf']])]) {

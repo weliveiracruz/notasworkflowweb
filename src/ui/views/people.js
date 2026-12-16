@@ -1,0 +1,536 @@
+// Notas Workflow Web - Pessoas: a lista do time (#/pessoas) e a tela de cada pessoa
+// (#/pessoas/<id>) com Cadastro, Cadernos vinculados e Anotações. Sempre permissivo: só o nome
+// e o texto da anotação são obrigatórios; nome repetido salva e avisa.
+
+import { h, nextId, icon, focusEl } from '../dom.js';
+import { announce, announceError } from '../announce.js';
+import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
+import { showUndo } from '../actions.js';
+import { safeFragment } from '../safeHtml.js';
+import { attachRichPaste, attachFormatKeys } from '../richText.js';
+import { textToHtml, htmlToText } from '../../core/markup.js';
+import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
+import { formatDateTime } from '../../core/dates.js';
+import {
+  listPeople, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
+} from '../../core/people.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const SHOW_LABEL = { active: 'Pessoas ativas', archived: 'Pessoas arquivadas', all: 'Todas as pessoas' };
+
+// ---- janela do cadastro (Nova pessoa e Alterar) ------------------------------------------------
+
+/** Resolve com a pessoa salva, ou undefined se cancelou. */
+export function personDialog(ctx, person = null) {
+  const { store } = ctx;
+  return modal({
+    title: person ? `Alterar ${person.name}` : 'Nova pessoa',
+    className: 'janela-pessoa',
+    build(close) {
+      const inputs = {};
+      const errId = nextId('erro');
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const fields = ['name', ...PERSON_FIELDS].map((key) => {
+        const id = nextId('campo');
+        const listId = key === 'name' ? null : nextId('sugestoes');
+        const input = h('input', {
+          id, type: 'text', maxlength: MAX_NAME, autocomplete: 'off', spellcheck: key === 'nivel' ? 'false' : 'true', lang: 'pt-BR',
+          value: person ? person[key] || '' : '', list: listId || undefined,
+          'aria-describedby': key === 'name' ? errId : undefined, required: key === 'name' ? true : undefined,
+        });
+        inputs[key] = input;
+        const label = h('label', { for: id }, PERSON_FIELD_NAMES[key], key === 'name' ? ' (obrigatório)' : '');
+        const parts = [label, input];
+        if (key === 'name') parts.push(err);
+        // Sugere os valores já usados no time, para manter o mesmo nome em todas as pessoas.
+        if (listId) parts.push(h('datalist', { id: listId }, ...fieldValues(store.people, key).map((v) => h('option', { value: v }))));
+        if (key === 'nivel') parts.push(h('p', { class: 'dica' }, 'Número ou nome, por exemplo 3 ou Sênior.'));
+        return h('div', { class: 'campo' }, ...parts);
+      });
+      const form = h('form', {
+        onsubmit: (e) => {
+          e.preventDefault();
+          const values = {};
+          for (const [k, el] of Object.entries(inputs)) values[k] = el.value;
+          if (!values.name.trim()) {
+            err.hidden = false;
+            err.replaceChildren(icon('warn'), ' Digite o nome da pessoa');
+            inputs.name.setAttribute('aria-invalid', 'true');
+            inputs.name.focus();
+            announceError('Digite o nome da pessoa');
+            return;
+          }
+          const r = person ? store.updatePerson(person.id, values) : store.createPerson(values);
+          if (r.duplicate) announceError('Já existe outra pessoa com este nome');
+          close(r.person);
+        },
+      },
+      ...fields,
+      h('div', { class: 'janela-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+        h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
+      return { body: form, initialFocus: () => { inputs.name.select(); return inputs.name; } };
+    },
+  });
+}
+
+// ---- janela "Vincular cadernos" -----------------------------------------------------------
+
+function linkDialog(ctx, person) {
+  const { store } = ctx;
+  return modal({
+    title: `Vincular cadernos a ${person.name}`,
+    className: 'janela-vincular',
+    build(close) {
+      const checked = new Set(store.getPerson(person.id).notebookIds);
+      const area = h('div', { class: 'grupos-cadernos' });
+      let focusId = null;
+      function paint() {
+        const groups = [
+          ...store.folders.map((f) => [`Pasta ${f.name}`, store.notebooksIn(f.id)]),
+          ['Cadernos sem pasta', store.notebooksIn(null)],
+        ].filter(([, list]) => list.length);
+        if (!groups.length) { area.replaceChildren(h('p', { class: 'vazio' }, 'Ainda não há cadernos. Use Novo caderno.')); return; }
+        area.replaceChildren(...groups.map(([legend, list]) => h('fieldset', { class: 'grupo-cadernos' },
+          h('legend', {}, legend),
+          ...list.map((nb) => {
+            const id = nextId('caderno');
+            const box = h('input', { type: 'checkbox', id, checked: checked.has(nb.id), dataset: { notebookId: nb.id } });
+            box.addEventListener('change', () => { if (box.checked) checked.add(nb.id); else checked.delete(nb.id); });
+            return h('div', { class: 'caixa' }, box, h('label', { for: id }, nb.name));
+          }))));
+        if (focusId) { const el = area.querySelector(`input[data-notebook-id="${CSS.escape(focusId)}"]`); focusId = null; if (el) el.focus(); }
+      }
+      paint();
+      const first = () => area.querySelector('input') || newBtn;
+      const newBtn = h('button', {
+        type: 'button', class: 'botao secundario',
+        onclick: async () => {
+          const nb = await newNotebookDialog(ctx);
+          if (!nb) return;
+          checked.add(nb.id); // o caderno criado já vem marcado
+          focusId = nb.id;
+          paint();
+        },
+      }, 'Novo caderno…');
+      const form = h('form', {
+        onsubmit: (e) => {
+          e.preventDefault();
+          const r = store.setLinkedNotebooks(person.id, [...checked]);
+          const parts = [];
+          if (r.added) parts.push(`${plural(r.added, 'caderno vinculado', 'cadernos vinculados')}`);
+          if (r.removed) parts.push(`${plural(r.removed, 'caderno desvinculado', 'cadernos desvinculados')}`);
+          announce(parts.length ? parts.join(', ') : 'Nenhuma mudança nos cadernos');
+          close(r);
+        },
+      },
+      h('p', { class: 'dica' }, 'Marque um ou mais cadernos. O vínculo é só uma referência: o caderno e as notas continuam onde estão.'),
+      area,
+      h('div', { class: 'linha-botoes' }, newBtn),
+      h('div', { class: 'janela-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+        h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
+      return { body: form, initialFocus: first };
+    },
+  });
+}
+
+// ---- editor de anotação -------------------------------------------------------------------
+
+/** Abre a anotação (ou uma nova, criada só quando houver texto). Esc salva e fecha. */
+function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
+  const { store } = ctx;
+  let current = annotation;
+  let cancelHook = null;
+  return modal({
+    title: annotation ? `Anotação de ${person.name}` : `Nova anotação: ${person.name}`,
+    className: 'janela-anotacao',
+    build(close) {
+      const dateId = nextId('campo');
+      const textId = nextId('campo');
+      const hintId = nextId('dica');
+      const errId = nextId('erro');
+      const dateInput = h('input', { id: dateId, type: 'date', value: current ? current.date : todayLocal(), required: true });
+      const textarea = h('textarea', {
+        id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang,
+        'aria-describedby': `${hintId} ${errId}`,
+      });
+      textarea.value = current ? htmlToText(current.content) : '';
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const status = h('p', { class: 'situacao' });
+      let timer = null;
+      const paintStatus = (text) => status.replaceChildren(icon('check'), ` ${text}`);
+      function commit() {
+        clearTimeout(timer);
+        timer = null;
+        const text = textarea.value;
+        const date = isDay(dateInput.value) ? dateInput.value : null;
+        if (!current) {
+          if (!text.trim()) return; // sem texto, a anotação não é criada
+          current = store.createAnnotation(person.id, { date: date || todayLocal(), content: textToHtml(text) });
+          if (onChange) onChange(current);
+        } else {
+          const before = current;
+          current = store.updateAnnotation(current.id, { content: textToHtml(text), ...(date ? { date } : {}) });
+          if (onChange && current !== before) onChange(current);
+        }
+        paintStatus('Salva automaticamente');
+      }
+      const schedule = () => { clearTimeout(timer); timer = setTimeout(commit, 300); paintStatus('Alterações não salvas…'); };
+      textarea.addEventListener('input', () => { err.hidden = true; textarea.removeAttribute('aria-invalid'); schedule(); });
+      attachRichPaste(textarea);
+      attachFormatKeys(textarea, schedule);
+      dateInput.addEventListener('change', () => {
+        if (!isDay(dateInput.value)) return;
+        // Trocar a data reposiciona a anotação na lista, sem tirar o foco daqui.
+        commit();
+        if (current) announce(`Data: ${dayLong(dateInput.value)}`);
+      });
+      const done = () => {
+        commit();
+        close(current);
+      };
+      // Esc (cancel) também salva e fecha.
+      const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } },
+        h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
+        h('div', { class: 'campo' },
+          h('label', { for: textId }, 'Texto'),
+          h('p', { id: hintId, class: 'dica' }, 'Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. Salva sozinho; Esc salva e fecha.'),
+          textarea, err),
+        status,
+        h('div', { class: 'janela-botoes' }, h('button', { type: 'submit', class: 'botao primario' }, 'Fechar')));
+      cancelHook = done;
+      return { body: form, initialFocus: textarea };
+    },
+    onCancel: () => { if (cancelHook) cancelHook(); },
+  });
+}
+
+// ---- tela -------------------------------------------------------------------------------------
+
+/**
+ * Foco depois de fechar uma janela. O Safari devolve o foco ao elemento de antes da janela um
+ * pouco depois; se ele foi redesenhado enquanto a janela estava aberta, o foco cairia no corpo
+ * da página. Põe o foco agora e o devolve se ele cair no corpo logo em seguida.
+ */
+function focusAfterDialog(find) {
+  const put = () => { const el = find(); if (el) focusEl(el); return el; };
+  if (!put()) return;
+  const fix = () => { const a = document.activeElement; if (!a || a === document.body || !a.isConnected) put(); };
+  setTimeout(fix, 0);
+  setTimeout(fix, 60);
+  requestAnimationFrame(() => requestAnimationFrame(fix));
+}
+
+/** Antes de redesenhar: como achar de novo o controle que estava com o foco. */
+function focusKey(root) {
+  const a = document.activeElement;
+  if (!a || a === document.body || !root.contains(a)) return null;
+  const row = a.closest('[data-person-id], [data-annotation-id]');
+  return {
+    id: a.id || null,
+    label: a.getAttribute('aria-label') || null,
+    text: a.textContent,
+    tag: a.tagName,
+    row: row ? row.dataset.personId || row.dataset.annotationId : null,
+  };
+}
+
+/** Depois de redesenhar: devolve o foco ao mesmo controle (ou à mesma linha), sem rolar a tela. */
+function refocus(root, key) {
+  if (!key || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== document.body)) return;
+  const all = [...root.querySelectorAll('a, button, input, select, textarea, [tabindex]')];
+  const el = (key.id && root.querySelector(`#${CSS.escape(key.id)}`))
+    || (key.label && all.find((x) => x.getAttribute('aria-label') === key.label))
+    || all.find((x) => x.tagName === key.tag && x.textContent === key.text && !x.getAttribute('aria-label'))
+    || (key.row && root.querySelector(`[data-person-id="${CSS.escape(key.row)}"] a, [data-annotation-id="${CSS.escape(key.row)}"] button`));
+  if (el) focusEl(el, { preventScroll: true });
+}
+
+export function renderPeople(ctx, main, params, arg) {
+  if (arg) return renderPerson(ctx, main, arg);
+  const { store } = ctx;
+  const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '' };
+  const headingId = 'pessoas-titulo';
+  const showId = nextId('campo');
+  const squadId = nextId('campo');
+  const showSel = h('select', { id: showId },
+    h('option', { value: 'active' }, 'Ativas'), h('option', { value: 'archived' }, 'Arquivadas'), h('option', { value: 'all' }, 'Todas'));
+  showSel.value = ['active', 'archived', 'all'].includes(state.show) ? state.show : 'active';
+  const squadSel = h('select', { id: squadId });
+  const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-pessoa' }, icon('plus'), ' Nova pessoa');
+  const area = h('div', { class: 'area-pessoas' });
+
+  function fillSquads() {
+    const cur = squadSel.value || state.squad;
+    squadSel.replaceChildren(h('option', { value: '' }, 'Todas'),
+      ...fieldValues(store.people, 'squad').map((s) => h('option', { value: s }, s)),
+      h('option', { value: NO_SQUAD }, 'Sem squad'));
+    squadSel.value = cur;
+    if (squadSel.value !== cur) squadSel.value = '';
+  }
+
+  function paint(focus = null) {
+    fillSquads();
+    const list = listPeople(store.people, { show: showSel.value, squad: squadSel.value });
+    if (!list.length) {
+      area.replaceChildren(h('p', { class: 'vazio' }, store.people.length ? 'Nenhuma pessoa com estes filtros.' : 'Nenhuma pessoa cadastrada. Use Nova pessoa.'));
+    } else {
+      const rows = list.map((p) => {
+        const count = store.linkedNotebooks(p.id).length;
+        const link = h('a', { href: `#/pessoas/${encodeURIComponent(p.id)}`, class: 'pessoa-nome', dataset: { personId: p.id } }, p.name);
+        const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar ${p.name}`, onclick: () => edit_(p) }, 'Alterar');
+        const toggle = p.archivedAt
+          ? h('button', { type: 'button', class: 'botao texto', 'aria-label': `Reativar ${p.name}`, onclick: () => reactivate(p) }, 'Reativar')
+          : h('button', { type: 'button', class: 'botao texto', 'aria-label': `Arquivar ${p.name}`, onclick: () => archive(p) }, 'Arquivar');
+        const tr = h('tr', { dataset: { personId: p.id } },
+          h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta' }, ' arquivada') : ''),
+          h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad),
+          h('td', {}, String(count)),
+          h('td', { class: 'col-acoes' }, edit, ' ', toggle));
+        tr.addEventListener('keydown', (e) => {
+          if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); edit_(p); }
+        });
+        return tr;
+      });
+      const caption = `${SHOW_LABEL[showSel.value]}, ${list.length}`;
+      area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
+        h('caption', {}, caption),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, ...rows))));
+    }
+    if (focus) {
+      const el = typeof focus === 'string' ? area.querySelector(`a[data-person-id="${CSS.escape(focus)}"]`) : null;
+      focusEl(el || (focus === 'new' ? newBtn : el) || newBtn);
+    }
+  }
+
+  const linkOf = (id) => area.querySelector(`a[data-person-id="${CSS.escape(id)}"]`);
+
+  async function edit_(p) {
+    const saved = await personDialog(ctx, store.getPerson(p.id));
+    if (!saved) return;
+    announce(`${saved.name} salva`);
+    paint();
+    focusAfterDialog(() => linkOf(saved.id));
+  }
+  function archive(p) {
+    // Sem pergunta: arquivar não apaga nada e pode ser desfeito.
+    const visible = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    const i = visible.indexOf(p.id);
+    store.archivePerson(p.id);
+    announce(`${p.name} arquivada`);
+    showUndo(ctx, `${p.name} arquivada.`);
+    const after = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    const next = after.includes(p.id) ? p.id : after[Math.min(i, after.length - 1)];
+    paint(next || 'new');
+  }
+  function reactivate(p) {
+    store.reactivatePerson(p.id);
+    announce(`${p.name} reativada`);
+    const after = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    paint(after.includes(p.id) ? p.id : after[0] || 'new');
+  }
+
+  newBtn.addEventListener('click', async () => {
+    const saved = await personDialog(ctx);
+    if (!saved) return;
+    announce(`${saved.name} cadastrada`);
+    // Para a pessoa nova aparecer, volta para as ativas se outro filtro a escondesse.
+    if (!listPeople(store.people, { show: showSel.value, squad: squadSel.value }).some((x) => x.id === saved.id)) { showSel.value = 'active'; squadSel.value = ''; }
+    paint();
+    focusAfterDialog(() => linkOf(saved.id));
+  });
+  showSel.addEventListener('change', () => paint());
+  squadSel.addEventListener('change', () => paint());
+
+  main.replaceChildren(
+    h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
+    h('div', { class: 'linha-botoes' }, newBtn),
+    h('div', { class: 'filtros-busca' },
+      h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
+      h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
+    area);
+  paint();
+  return {
+    title: 'Pessoas',
+    update(change) {
+      const key = focusKey(main);
+      paint();
+      refocus(main, key);
+    },
+  };
+}
+
+function renderPerson(ctx, main, id) {
+  const { store } = ctx;
+  const h1 = h('h1', { tabindex: '-1', id: 'pessoa-titulo' });
+  const archivedNote = h('p', { class: 'aviso-arquivada' });
+  const cadastro = h('section', { 'aria-labelledby': 'pessoa-cadastro' });
+  const cadernos = h('section', { 'aria-labelledby': 'pessoa-cadernos' });
+  const anotacoes = h('section', { 'aria-labelledby': 'pessoa-anotacoes' });
+  let newestFirst = Boolean(ctx.prefs.annotationsNewestFirst);
+
+  const person = () => store.getPerson(id);
+
+  function paintHeader() {
+    const p = person();
+    h1.textContent = p ? p.name : 'Pessoa não encontrada';
+    archivedNote.hidden = !(p && p.archivedAt);
+    archivedNote.textContent = p && p.archivedAt ? 'Pessoa arquivada' : '';
+  }
+
+  function paintCadastro() {
+    const p = person();
+    if (!p) { cadastro.replaceChildren(); return; }
+    const editBtn = h('button', { type: 'button', class: 'botao secundario', onclick: async () => {
+      const saved = await personDialog(ctx, person());
+      if (!saved) return;
+      announce(`${saved.name} salva`);
+      paintAll();
+      focusAfterDialog(() => cadastro.querySelector('button'));
+    } }, 'Alterar');
+    const toggle = p.archivedAt
+      ? h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.reactivatePerson(id); announce(`${p.name} reativada`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Reativar')
+      : h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.archivePerson(id); announce(`${p.name} arquivada`); showUndo(ctx, `${p.name} arquivada.`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Arquivar');
+    const dl = h('dl', { class: 'cadastro' },
+      ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]));
+    cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, h('div', { class: 'linha-botoes' }, editBtn, toggle));
+  }
+
+  function paintCadernos(focusAfter = null) {
+    const p = person();
+    if (!p) { cadernos.replaceChildren(); return; }
+    const linkBtn = h('button', { type: 'button', class: 'botao secundario', id: 'vincular-cadernos', onclick: async () => {
+      const r = await linkDialog(ctx, person());
+      if (!r) return;
+      paintCadernos();
+      focusAfterDialog(() => cadernos.querySelector('#vincular-cadernos'));
+    } }, 'Vincular cadernos…');
+    const list = store.linkedNotebooks(id);
+    let content;
+    if (!list.length) content = h('p', { class: 'vazio' }, 'Nenhum caderno vinculado.');
+    else {
+      content = h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela' },
+        h('caption', {}, `Cadernos vinculados, ${list.length}`),
+        h('thead', {}, h('tr', {}, ...['Caderno', 'Pasta', 'Notas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, ...list.map((nb, i) => {
+          const folder = nb.folderId ? store.getFolder(nb.folderId) : null;
+          const notes = store.notes.filter((n) => n.notebookId === nb.id).length;
+          const open = h('a', { href: '#/notas', class: 'caderno-nome', dataset: { notebookId: nb.id }, onclick: (e) => {
+            // Abre a tela Notas já filtrada por este caderno.
+            e.preventDefault();
+            ctx.savePrefs({ filter: { kind: 'notebook', id: nb.id } });
+            ctx.navigate('#/notas');
+          } }, nb.name);
+          const unlink = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Desvincular ${nb.name}`, onclick: () => {
+            store.unlinkNotebook(id, nb.id);
+            announce(`${nb.name} desvinculado`);
+            showUndo(ctx, `${nb.name} desvinculado.`);
+            const rest = store.linkedNotebooks(id);
+            paintCadernos(rest[Math.min(i, rest.length - 1)] ? rest[Math.min(i, rest.length - 1)].id : 'link');
+          } }, 'Desvincular');
+          return h('tr', {}, h('th', { scope: 'row' }, open), h('td', {}, folder ? folder.name : '—'), h('td', {}, String(notes)), h('td', { class: 'col-acoes' }, unlink));
+        }))));
+    }
+    cadernos.replaceChildren(h('h2', { id: 'pessoa-cadernos' }, 'Cadernos vinculados'), h('div', { class: 'linha-botoes' }, linkBtn), content);
+    if (focusAfter === 'link') focusEl(linkBtn);
+    else if (focusAfter) focusEl(cadernos.querySelector(`a[data-notebook-id="${CSS.escape(focusAfter)}"]`) || linkBtn);
+  }
+
+  async function openAnnotation(a) {
+    const p = person();
+    if (!p) return;
+    const saved = await annotationDialog(ctx, p, a, { onChange: () => paintAnotacoes() });
+    paintAnotacoes();
+    focusAfterDialog(() => annotationTarget(saved ? saved.id : 'new'));
+  }
+
+  async function removeAnnotation(a) {
+    const ok = await confirmDialog({ title: 'Excluir anotação', danger: true, confirmLabel: 'Excluir', message: `Excluir a anotação de ${dayLong(a.date)}? Ela fica 30 dias na Lixeira.` });
+    if (!ok) return;
+    const list = store.annotationsOf(id, newestFirst).map((x) => x.id);
+    const i = list.indexOf(a.id);
+    store.deleteAnnotation(a.id);
+    announce(`Anotação de ${dayLong(a.date)} excluída`);
+    showUndo(ctx, 'Anotação excluída.');
+    const rest = store.annotationsOf(id, newestFirst);
+    const next = rest[Math.min(i, rest.length - 1)];
+    paintAnotacoes();
+    focusAfterDialog(() => annotationTarget(next ? next.id : 'new'));
+  }
+
+  /** O botão Alterar da anotação, ou Nova anotação ('new'). */
+  function annotationTarget(annId) {
+    if (annId === 'new') return anotacoes.querySelector('#nova-anotacao');
+    const art = anotacoes.querySelector(`article[data-annotation-id="${CSS.escape(annId)}"]`);
+    return art ? art.querySelector('button') || art : anotacoes.querySelector('#nova-anotacao');
+  }
+
+  function paintAnotacoes(focusId = null) {
+    const p = person();
+    if (!p) { anotacoes.replaceChildren(); return; }
+    const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-anotacao', onclick: () => openAnnotation(null) }, icon('plus'), ' Nova anotação');
+    const orderBtn = h('button', {
+      type: 'button', class: 'botao secundario', 'aria-pressed': String(newestFirst),
+      onclick: () => {
+        newestFirst = !newestFirst;
+        ctx.savePrefs({ annotationsNewestFirst: newestFirst });
+        announce(newestFirst ? 'Mais recentes primeiro' : 'Mais antigas primeiro');
+        paintAnotacoes();
+        focusEl(anotacoes.querySelector('[aria-pressed]'));
+      },
+    }, 'Mais recentes primeiro');
+    const list = store.annotationsOf(id, newestFirst);
+    const items = list.map((a) => {
+      const hid = `anotacao-${a.id}`;
+      const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar anotação de ${dayLong(a.date)}`, onclick: () => openAnnotation(a) }, 'Alterar');
+      const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir anotação de ${dayLong(a.date)}`, onclick: () => removeAnnotation(a) }, 'Excluir');
+      const art = h('article', { class: 'anotacao', 'aria-labelledby': hid, tabindex: '-1', dataset: { annotationId: a.id } },
+        h('h3', { id: hid }, dayLong(a.date)),
+        h('div', { class: 'anotacao-texto' }, safeFragment(a.content, { headingShift: 3 })),
+        h('p', { class: 'cartao-data' }, `Criada ${formatDateTime(a.createdAt).replace(/^(\d)/, 'em $1')}`),
+        h('div', { class: 'linha-botoes' }, edit, del));
+      art.addEventListener('keydown', (e) => {
+        if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); removeAnnotation(a); }
+      });
+      return art;
+    });
+    anotacoes.replaceChildren(
+      h('h2', { id: 'pessoa-anotacoes' }, `Anotações (${list.length})`),
+      h('div', { class: 'linha-botoes' }, newBtn, orderBtn),
+      ...(items.length ? items : [h('p', { class: 'vazio' }, 'Nenhuma anotação ainda.')]));
+    if (focusId) focusEl(annotationTarget(focusId));
+  }
+
+  function paintAll() {
+    paintHeader();
+    paintCadastro();
+    paintCadernos();
+    paintAnotacoes();
+  }
+
+  main.replaceChildren(
+    h('p', { class: 'voltar' }, h('a', { href: '#/pessoas' }, 'Pessoas')),
+    h1, archivedNote, cadastro, cadernos, anotacoes);
+  paintAll();
+  const p = person();
+  return {
+    title: p ? p.name : 'Pessoa',
+    initialFocus: h1,
+    onKey(e) {
+      if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        const btn = cadastro.querySelector('button');
+        if (btn) btn.click();
+      }
+    },
+    update(change) {
+      // Com o editor de anotação aberto, ele mesmo redesenha a lista (onChange).
+      if (document.querySelector('dialog[open]') && change && change.type === 'annotations-changed') return;
+      const key = focusKey(main);
+      paintAll();
+      refocus(main, key);
+    },
+  };
+}

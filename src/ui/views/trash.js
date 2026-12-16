@@ -1,12 +1,19 @@
 // Notas Workflow Web - Lixeira: itens excluídos restauráveis por 30 dias (RF-26).
 
+import { dayLong } from '../../core/people.js';
 import { h } from '../dom.js';
 import { formatDateTime } from '../../core/dates.js';
 import { TRASH_DAYS, parseIso } from '../../core/model.js';
 import { announce } from '../announce.js';
 import { confirmDialog } from '../dialogs.js';
 
-const KIND = { note: 'Nota', notebook: 'Caderno', folder: 'Pasta' };
+const KIND = { note: 'Nota', notebook: 'Caderno', folder: 'Pasta', annotation: 'Anotação' };
+
+// Anotação na Lixeira: "Ana Souza, 15 de dezembro de 2026".
+function annotationName(store, a) {
+  const p = store.getPerson(a.personId);
+  return `${p ? p.name : 'Pessoa excluída'}, ${dayLong(a.date)}`;
+}
 
 export function renderTrash(ctx, main) {
   const { store } = ctx;
@@ -21,7 +28,7 @@ export function renderTrash(ctx, main) {
       : 'A Lixeira está vazia.';
     emptyBtn.disabled = !entries.length;
     list.replaceChildren(...entries.map((e, i) => {
-      const name = e.item.title || e.item.name || 'Sem título';
+      const name = e.kind === 'annotation' ? annotationName(store, e.item) : e.item.title || e.item.name || 'Sem título';
       const days = Math.max(0, TRASH_DAYS - Math.floor((Date.now() - (parseIso(e.deletedAt) || 0)) / 86400000));
       const extra = e.children.length ? `, com ${e.children.length} ${e.children.length === 1 ? 'item' : 'itens'} dentro` : '';
       return h('li', { class: 'item-lixeira' },
@@ -34,7 +41,7 @@ export function renderTrash(ctx, main) {
           'aria-label': `Restaurar ${KIND[e.kind].toLowerCase()} ${name}`,
           onclick: () => {
             const r = store.restoreFromTrash(e.item.id);
-            announce(`${KIND[e.kind]} restaurado: ${name}${r.count > 1 ? `, ${r.count} itens` : ''}`);
+            announce(`${KIND[e.kind]} ${e.kind === 'notebook' ? 'restaurado' : 'restaurada'}: ${name}${r.count > 1 ? `, ${r.count} itens` : ''}`);
             render(i);
           },
         }, 'Restaurar'));

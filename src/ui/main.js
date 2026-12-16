@@ -36,6 +36,7 @@ import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
 import { renderOrganize } from './views/organize.js';
 import { renderTrash } from './views/trash.js';
+import { renderPeople } from './views/people.js';
 import { renderSettings } from './views/settings.js';
 
 /* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__, __VAULT_WORKER_CODE__ */
@@ -69,6 +70,7 @@ const ROUTES = [
   ['', 'Home'],
   ['notas', 'Notas'],
   ['organizar', 'Organizar'],
+  ['pessoas', 'Pessoas'],
   ['lixeira', 'Lixeira'],
   ['configuracoes', 'Configurações'],
 ];
@@ -316,6 +318,7 @@ function renderBase(route, main) {
     case 'notas': return renderNotes(ctx, main, route.params);
     case 'busca': return renderSearch(ctx, main, route.params);
     case 'organizar': return renderOrganize(ctx, main, route.params);
+    case 'pessoas': return renderPeople(ctx, main, route.params, route.arg);
     case 'lixeira': return renderTrash(ctx, main, route.params);
     case 'configuracoes': return renderSettings(ctx, main, route.params);
     default: return renderHome(ctx, main, route.params);
@@ -518,7 +521,13 @@ ctx.noteFromDocument = ({ place } = {}) => {
 
 ctx.exportData = () => {
   if (ctx.view && ctx.view.flush) ctx.view.flush();
-  const text = ctx.persistence.serializer.serialize(ctx.store.snapshot());
+  // Pessoas e anotações ficam fora da exportação de notas (falam de pessoas do time).
+  const snap = { ...ctx.store.snapshot() };
+  delete snap.people;
+  delete snap.annotations;
+  snap.deleted = snap.deleted.filter((t) => t.kind !== 'person' && t.kind !== 'annotation');
+  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation');
+  const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   downloadText(`notas-workflow-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`, text);
@@ -760,6 +769,7 @@ async function runAction(action) {
   } else if (action === 'home') ctx.navigate('#/');
   else if (action === 'notes') ctx.navigate('#/notas');
   else if (action === 'organize') ctx.navigate('#/organizar');
+  else if (action === 'people') ctx.navigate('#/pessoas');
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
 }

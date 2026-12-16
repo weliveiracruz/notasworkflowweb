@@ -1,0 +1,240 @@
+// Notas Workflow Web - Pessoas como arquivos .md na pasta "pessoas" (ao lado de "notas", sem DOM).
+//
+//   pessoas/
+//     _controle.json              exclusões e Lixeira das anotações
+//     Ana Souza/                  uma pasta por pessoa
+//       _pessoa.md                cadastro (id, nome, cargo, nível, papel, squad, cadernos…)
+//       2026-12-15 a1b2c3.md      uma anotação (data do dia escolhido + começo do id)
+//
+// Mesmas regras das notas: o campo "verificacao" mostra que o arquivo mudou fora da ferramenta
+// (a data de atualização avança e a mesclagem fica com a versão de fora); renomear a pasta muda
+// o nome da pessoa; arquivo apagado por fora vira marca de exclusão.
+
+import { textToHtml, htmlToText } from './markup.js';
+import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
+import { isValidId, parseIso, MAX_CONTENT } from './model.js';
+import { isDay, sanitizePerson, sanitizeAnnotation } from './people.js';
+
+export const PEOPLE_DIR = 'pessoas';
+export const PEOPLE_CONTROL = '_controle.json';
+export const PEOPLE_BACKUP = '_copia-de-seguranca.json';
+export const PERSON_MARKER = '_pessoa.md';
+const NO_DATE = '2000-01-01T00:00:00.000Z';
+
+const q = (s) => JSON.stringify(String(s || ''));
+const split = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
+const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.trim() : v); return t === null ? fallback : new Date(t).toISOString(); };
+const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
+
+function personCheck(p) {
+  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || ''].join('\u0001'));
+}
+
+function annotationCheck(a, body) {
+  return hash(['anotacao', a.personId, a.date, body].join('\u0001'));
+}
+
+const fileCache = new WeakMap();
+
+export function personFile(p) {
+  let f = fileCache.get(p);
+  if (f !== undefined) return f;
+  f = [
+    '---',
+    'tipo: pessoa',
+    `id: ${p.id}`,
+    `nome: ${q(p.name)}`,
+    `cargo: ${q(p.cargo)}`,
+    `nivel: ${q(p.nivel)}`,
+    `papel: ${q(p.papel)}`,
+    `squad: ${q(p.squad)}`,
+    `cadernos: ${JSON.stringify(p.notebookIds)}`,
+    `arquivada: ${p.archivedAt || '""'}`,
+    `criada: ${p.createdAt}`,
+    `atualizada: ${p.updatedAt}`,
+    `verificacao: ${personCheck(p)}`,
+    '---',
+    '',
+    `Cadastro de “${p.name}” no Notas Workflow. Não apague este arquivo: as anotações ficam nesta pasta, uma por arquivo.`,
+    '',
+  ].join('\n');
+  fileCache.set(p, f);
+  return f;
+}
+
+const bodyCache = new WeakMap();
+const annBody = (a) => { let b = bodyCache.get(a); if (b === undefined) { b = htmlToText(a.content || '').replace(/\r\n?/g, '\n'); bodyCache.set(a, b); } return b; };
+
+export function annotationFile(a) {
+  let f = fileCache.get(a);
+  if (f !== undefined) return f;
+  const body = annBody(a);
+  const lines = [
+    '---',
+    'tipo: anotacao',
+    `id: ${a.id}`,
+    `pessoa: ${a.personId}`,
+    `data: ${a.date}`,
+    `criada: ${a.createdAt}`,
+    `atualizada: ${a.updatedAt}`,
+  ];
+  if (a.updatedBy) lines.push(`alterada_por: ${q(a.updatedBy)}`);
+  lines.push(`verificacao: ${annotationCheck(a, body)}`, '---', '');
+  f = `${lines.join('\n')}\n${body}\n`;
+  fileCache.set(a, f);
+  return f;
+}
+
+/** Nome do arquivo da anotação: "2026-12-15 a1b2c3.md" (a data primeiro, para a pasta ficar em ordem). */
+export function annotationName(a) {
+  const short = String(a.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'nota';
+  return `${a.date} ${short}.md`;
+}
+
+/** Onde cada pessoa e anotação fica. prev: Map id -> caminho (para não renomear à toa). */
+export function buildPeopleLayout(snap, prev = new Map()) {
+  const files = new Map();
+  const dirs = new Set();
+  const pathById = new Map();
+  const taken = new Set([nameKey(PEOPLE_CONTROL), nameKey(PEOPLE_BACKUP)]);
+  const fits = (base, name) => {
+    const want = safeName(name, 'Sem nome');
+    if (nfc(base) === want) return true;
+    const m = /^(.*) \((\d+)\)$/.exec(nfc(base));
+    return Boolean(m && m[1] === want);
+  };
+  const later = [];
+  for (const p of snap.people || []) {
+    const old = prev.get(p.id);
+    if (old && !old.includes('/') && fits(old, p.name) && !taken.has(nameKey(old))) {
+      taken.add(nameKey(old));
+      pathById.set(p.id, nfc(old));
+    } else later.push(p);
+  }
+  for (const p of later) {
+    const want = safeName(p.name, 'Sem nome');
+    let base = want;
+    for (let n = 2; taken.has(nameKey(base)); n += 1) base = `${want} (${n})`;
+    taken.add(nameKey(base));
+    pathById.set(p.id, base);
+  }
+  const hashes = new Map();
+  for (const p of snap.people || []) {
+    const dir = pathById.get(p.id);
+    dirs.add(dir);
+    const f = `${dir}/${PERSON_MARKER}`;
+    files.set(f, personFile(p));
+    hashes.set(f, hash(files.get(f)));
+  }
+  for (const a of snap.annotations || []) {
+    const dir = pathById.get(a.personId);
+    if (!dir) continue; // pessoa que não existe mais: a anotação fica só nos dados
+    const old = prev.get(a.id);
+    let path = `${dir}/${annotationName(a)}`;
+    if (old && split(old)[0] === dir && split(old)[1].startsWith(a.date)) path = old;
+    while (files.has(path)) path = path.replace(/\.md$/, '-.md');
+    pathById.set(a.id, path);
+    files.set(path, annotationFile(a));
+    hashes.set(path, hash(files.get(path)));
+  }
+  const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
+  files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
+  hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
+  return { files, hashes, dirs, pathById };
+}
+
+/**
+ * Lê as pessoas e anotações. files: [{path, mtime, text}] relativos à pasta pessoas.
+ * prev: {personIds, annotationIds, pathById} da última leitura (para saber o que sumiu).
+ */
+export function readPeople({ files, dirs = [], control = null, prev = null, now = Date.now() }) {
+  const byPath = new Map(files.map((f) => [nfc(f.path), f]));
+  const nowIso = new Date(now).toISOString();
+  const people = [];
+  const annotations = [];
+  const pathById = new Map();
+  const used = new Set();
+  const personDirs = new Set(dirs.map(nfc).filter((d) => !d.includes('/')));
+  for (const p of byPath.keys()) if (p.includes('/')) personDirs.add(p.split('/')[0]);
+  const dirPerson = new Map();
+  const takeId = (want, path, prefix) => {
+    if (isValidId(want) && !used.has(want)) { used.add(want); return want; }
+    let id = `${prefix}-${hash(nameKey(path))}`;
+    while (used.has(id)) id = `${prefix}-${hash(id)}`;
+    used.add(id);
+    return id;
+  };
+  for (const dir of [...personDirs].sort()) {
+    const marker = byPath.get(`${dir}/${PERSON_MARKER}`);
+    const { meta } = marker ? parseFrontMatter(marker.text) : { meta: {} };
+    const id = takeId(meta.id, dir, 'pe');
+    const storedName = typeof meta.nome === 'string' ? meta.nome : '';
+    const fits = storedName && (safeName(storedName, 'Sem nome') === dir || new RegExp(`^${safeName(storedName, 'Sem nome').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(\\d+\\)$`).test(dir));
+    const raw = {
+      id,
+      name: fits ? storedName : dir,
+      cargo: meta.cargo || '',
+      nivel: meta.nivel || '',
+      papel: meta.papel || '',
+      squad: meta.squad || '',
+      notebookIds: Array.isArray(meta.cadernos) ? meta.cadernos : [],
+      archivedAt: meta.arquivada ? meta.arquivada : null,
+      createdAt: isoOr(meta.criada, NO_DATE),
+      updatedAt: isoOr(meta.atualizada, isoOr(meta.criada, NO_DATE)),
+    };
+    const person = sanitizePerson(raw, nowIso);
+    if (!person) continue;
+    if (marker && meta.verificacao !== personCheck(person)) person.updatedAt = isoAfter(person.updatedAt, marker.mtime);
+    people.push(person);
+    dirPerson.set(dir, person.id);
+    pathById.set(person.id, dir);
+  }
+  const notePaths = [...byPath.keys()].filter((p) => p.includes('/') && /\.md$/i.test(p) && split(p)[1] !== PERSON_MARKER).sort();
+  for (const path of notePaths) {
+    const f = byPath.get(path);
+    const personId = dirPerson.get(path.split('/')[0]);
+    if (!personId) continue;
+    const { meta, body, hasMeta } = parseFrontMatter(f.text);
+    const id = takeId(meta.id, path, 'an');
+    const fileDay = /^(\d{4}-\d{2}-\d{2})/.exec(split(path)[1]);
+    const mtimeIso = new Date(Number(f.mtime) || now).toISOString();
+    const date = isDay(meta.data) ? meta.data : fileDay && isDay(fileDay[1]) ? fileDay[1] : mtimeIso.slice(0, 10);
+    const a = sanitizeAnnotation({
+      id,
+      personId,
+      date,
+      content: body ? textToHtml(body).slice(0, MAX_CONTENT) : '',
+      createdAt: isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso),
+      updatedAt: isoOr(meta.atualizada, hasMeta ? isoOr(meta.criada, NO_DATE) : mtimeIso),
+      updatedBy: typeof meta.alterada_por === 'string' ? meta.alterada_por : '',
+    }, nowIso);
+    if (!a) continue;
+    const written = htmlToText(a.content);
+    if (hasMeta && meta.verificacao !== annotationCheck(a, body) && meta.verificacao !== annotationCheck(a, written)) a.updatedAt = isoAfter(a.updatedAt, f.mtime);
+    annotations.push(a);
+    pathById.set(a.id, path);
+  }
+  const ctl = control && typeof control === 'object' ? control : {};
+  const deleted = Array.isArray(ctl.excluidas) ? [...ctl.excluidas] : [];
+  const trash = Array.isArray(ctl.lixeira) ? ctl.lixeira : [];
+  const vanished = [];
+  if (prev) {
+    const dead = new Set(deleted.map((t) => t && t.id));
+    for (const [kind, set, list] of [['annotation', prev.annotationIds, annotations], ['person', prev.personIds, people]]) {
+      if (!set || !set.size) continue;
+      const present = new Set(list.map((x) => x.id));
+      const gone = [...set].filter((id) => !present.has(id) && !dead.has(id));
+      if (gone.length > 20 && gone.length > set.size * 0.5) continue;
+      for (const id of gone) { vanished.push({ id, kind }); deleted.push({ id, kind, deletedAt: nowIso }); }
+    }
+  }
+  return { data: { people, annotations, deleted, trash }, pathById, vanished };
+}
+
+/** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */
+export function removablePeopleIds(snap) {
+  const ids = new Set((snap.deleted || []).map((t) => t.id));
+  for (const e of snap.trash || []) if (e && e.item) ids.add(e.item.id);
+  for (const x of [...(snap.people || []), ...(snap.annotations || [])]) ids.add(x.id);
+  return ids;
+}

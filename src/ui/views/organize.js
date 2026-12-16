@@ -63,11 +63,21 @@ export function renderOrganize(ctx, main) {
   // ---- tabela das notas do item escolhido na árvore ----
   const notesHeading = h('h2', { id: notesHeadingId, tabindex: '-1' });
   const notesArea = h('div', { class: 'notas-do-local' });
+  // CV-06: o caderno escolhido mostra as pessoas vinculadas a ele, com link para cada uma.
+  const peopleArea = h('div', { class: 'pessoas-do-caderno' });
+  function renderPeopleOf(node) {
+    const people = node && node.kind === 'notebook' ? store.peopleOfNotebook(node.ref) : [];
+    if (!people.length) { peopleArea.replaceChildren(); return; }
+    peopleArea.replaceChildren(h('h3', {}, 'Pessoas vinculadas'),
+      h('ul', { class: 'lista-simples' }, ...people.map((p) => h('li', {},
+        h('a', { href: `#/pessoas/${encodeURIComponent(p.id)}` }, p.name), p.archivedAt ? ' (arquivada)' : ''))));
+  }
 
   function renderNotes() {
     const node = tree.active;
     const key = node ? node.id : null;
     if (key !== shownKey) { shown = PAGE; shownKey = key; }
+    renderPeopleOf(node);
     if (!node || !node.notes) { notesHeading.textContent = 'Notas'; notesArea.replaceChildren(); return; }
     const all = node.notes();
     notesHeading.textContent = `${node.title}: ${count(all.length)}`;
@@ -212,6 +222,7 @@ export function renderOrganize(ctx, main) {
     h('h2', { id: labelId }, 'Pastas e cadernos'),
     tree.el,
     notesHeading,
+    peopleArea,
     notesArea,
   );
   rebuild();

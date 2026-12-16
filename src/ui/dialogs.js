@@ -31,7 +31,7 @@ function rememberFocus() {
 }
 
 /** Abre uma janela. build(close) devolve {body, initialFocus}. Resolve com o valor de close(v). */
-export function modal({ title, build, className = '', isConfirm = false }) {
+export function modal({ title, build, className = '', isConfirm = false, onCancel = null }) {
   return new Promise((resolve) => {
     const restore = rememberFocus();
     const titleId = nextId('dlg-titulo');
@@ -47,7 +47,8 @@ export function modal({ title, build, className = '', isConfirm = false }) {
       restore();
       resolve(value);
     };
-    dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(undefined); });
+    // onCancel (Esc) pode fazer outra coisa que fechar sem valor; a anotação salva e fecha.
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (onCancel) onCancel(); else close(undefined); });
     // Mantém o Tab dentro da janela (sem fugir para a barra do navegador).
     dlg.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;

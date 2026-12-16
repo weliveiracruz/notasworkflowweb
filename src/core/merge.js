@@ -6,7 +6,7 @@
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE } from './model.js';
 
 
-const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note']];
+const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation']];
 
 function stamp(x) {
   return parseIso(x && x.updatedAt) || 0;
@@ -45,8 +45,8 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
   let changedFromRemote = false;
 
   for (const [key] of KINDS) {
-    const lmap = new Map(local[key].map((x) => [x.id, x]));
-    const rmap = new Map(remote[key].map((x) => [x.id, x]));
+    const lmap = new Map((local[key] || []).map((x) => [x.id, x]));
+    const rmap = new Map((remote[key] || []).map((x) => [x.id, x]));
     const pick = new Map();
     const ids = new Set([...lmap.keys(), ...rmap.keys()]);
     for (const id of ids) {
@@ -58,18 +58,24 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
         const rs = stamp(r);
         chosen = rs > ls ? r : l;
         if (rs > ls) changedFromRemote = true;
-        if (key === 'notes' && base && ls !== rs) {
+        if ((key === 'notes' || key === 'annotations') && base && ls !== rs) {
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
-          const differs = l.title !== r.title || l.content !== r.content;
+          const differs = key === 'notes' ? l.title !== r.title || l.content !== r.content : l.content !== r.content || l.date !== r.date;
           if (bothChanged && differs) {
             const loser = chosen === l ? r : l;
             const who = chosen === l ? (remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
-            const copy = {
+            const copy = key === 'notes' ? {
               ...loser,
               id: newId(),
               title: cleanText(`${loser.title} (versão de ${who})`, MAX_TITLE),
+              updatedAt: nowIso(now),
+            } : {
+              // Anotação: a outra versão fica como mais uma anotação do mesmo dia, avisando de onde veio.
+              ...loser,
+              id: newId(),
+              content: `${loser.content}<p><em>(versão de ${who})</em></p>`,
               updatedAt: nowIso(now),
             };
             conflicts.push({ id, copyId: copy.id, winner: chosen === l ? 'local' : 'remote' });
@@ -93,8 +99,10 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
     // Ordem: do lado que a mudou por último; itens que faltam vão para o fim, na ordem do outro lado.
     const lOrder = (local.orderedAt && local.orderedAt[key]) || '';
     const rOrder = (remote.orderedAt && remote.orderedAt[key]) || '';
-    const first = (parseIso(rOrder) || 0) > (parseIso(lOrder) || 0) ? remote[key] : local[key];
-    const second = first === remote[key] ? local[key] : remote[key];
+    const rList = remote[key] || [];
+    const lList = local[key] || [];
+    const first = (parseIso(rOrder) || 0) > (parseIso(lOrder) || 0) ? rList : lList;
+    const second = first === rList ? lList : rList;
     const ordered = [];
     const placed = new Set();
     for (const x of [...first, ...second]) {
@@ -113,13 +121,14 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
     if (n.folderId && !folderIds.has(n.folderId)) return { ...n, folderId: null };
     return n;
   });
-  const liveIds = new Set([...out.notes, ...out.notebooks, ...out.folders].map((x) => x.id));
+  const liveIds = new Set([...out.notes, ...out.notebooks, ...out.folders, ...out.people, ...out.annotations].map((x) => x.id));
   out.trash = mergeTrash(local.trash, remote.trash, now, liveIds);
   const orderedAt = {};
   for (const [key] of KINDS) {
     const a = (local.orderedAt && local.orderedAt[key]) || '';
     const b = (remote.orderedAt && remote.orderedAt[key]) || '';
-    orderedAt[key] = (parseIso(b) || 0) > (parseIso(a) || 0) ? b : a;
+    const v = (parseIso(b) || 0) > (parseIso(a) || 0) ? b : a;
+    if (v || key === 'folders' || key === 'notebooks' || key === 'notes') orderedAt[key] = v;
   }
   out.orderedAt = orderedAt;
   return { data: out, conflicts, changedFromRemote };
@@ -128,9 +137,9 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
 /** Importação: junta por ID e fica com a versão alterada por último (sem cópias de conflito). */
 export function importInto(local, incoming, now = Date.now()) {
   const before = new Set([...local.notes, ...local.notebooks, ...local.folders].map((x) => x.id));
-  const { data } = merge(local, { ...incoming, deleted: [], trash: [] }, { now });
+  const { data } = merge(local, { people: [], annotations: [], ...incoming, deleted: [], trash: [] }, { now });
   const counts = { notes: 0, notebooks: 0, folders: 0 };
-  for (const [key] of KINDS) {
+  for (const [key] of KINDS.slice(0, 3)) {
     const inc = new Set(incoming[key].map((x) => x.id));
     counts[key] = data[key].filter((x) => inc.has(x.id) && !before.has(x.id)).length;
   }

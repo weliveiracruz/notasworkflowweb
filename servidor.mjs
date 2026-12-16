@@ -21,6 +21,13 @@ const PORT = argPort !== -1 ? Number(args[argPort + 1]) : Number(process.env.NWW
 const DATA_DIR = process.env.NWW_DATA_DIR ? path.resolve(process.env.NWW_DATA_DIR) : ROOT;
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const VAULT = path.join(DATA_DIR, 'notas');
+// Áreas com arquivos .md: as notas e as pessoas (cadastro e anotações), ao lado de notas/.
+const AREAS = { notas: VAULT, pessoas: path.join(DATA_DIR, 'pessoas') };
+const areaOf = (name) => {
+  if (name === undefined || name === null || name === '') return 'notas';
+  if (!Object.hasOwn(AREAS, name)) throw Object.assign(new Error('área'), { status: 400 });
+  return name;
+};
 const VAULT_CONTROL = '_controle.json';
 const VAULT_BACKUP = '_copia-de-seguranca.json';
 
@@ -87,18 +94,21 @@ function stamp() {
 // ---- notas em arquivos .md ----------------------------------------------------------------
 
 /** Caminho dentro da pasta notas, ou erro (nada de .., caminhos absolutos ou arquivos ocultos). */
-function vaultPath(rel, { dir = false } = {}) {
+function vaultPath(rel, { dir = false, area = 'notas' } = {}) {
+  const ROOT_DIR = AREAS[area];
   if (typeof rel !== 'string' || !rel || rel.length > 1000 || /[\\\0]/.test(rel)) throw Object.assign(new Error('caminho'), { status: 400 });
   const parts = rel.split('/');
   if (parts.some((p) => !p || p === '.' || p === '..' || p.startsWith('.') || p.length > 255)) throw Object.assign(new Error('caminho'), { status: 400 });
   const name = parts[parts.length - 1];
   if (!dir && !(name.toLowerCase().endsWith('.md') || (parts.length === 1 && name === VAULT_CONTROL))) throw Object.assign(new Error('tipo'), { status: 400 });
-  const full = path.join(VAULT, ...parts);
-  if (!full.startsWith(VAULT + path.sep)) throw Object.assign(new Error('caminho'), { status: 400 });
+  // Em pessoas/: só um nível de pastas (uma por pessoa).
+  if (area === 'pessoas' && (dir ? parts.length > 1 : parts.length > 2 || (parts.length === 1 && name !== VAULT_CONTROL))) throw Object.assign(new Error('caminho'), { status: 400 });
+  const full = path.join(ROOT_DIR, ...parts);
+  if (!full.startsWith(ROOT_DIR + path.sep)) throw Object.assign(new Error('caminho'), { status: 400 });
   return full;
 }
 
-async function walkVault() {
+async function walkVault(area = 'notas') {
   const files = [];
   const dirs = [];
   const walk = async (abs, rel, depth) => {
@@ -115,7 +125,7 @@ async function walkVault() {
       }
     }
   };
-  await walk(VAULT, '', 1);
+  await walk(AREAS[area], '', 1);
   return { files, dirs };
 }
 
@@ -128,31 +138,33 @@ async function vaultWrite(full, text) {
   return { mtime: Math.floor(s.mtimeMs), size: s.size };
 }
 
-async function handleVault(req, res, route) {
+async function handleVault(req, res, route, query) {
   if (route === '/api/vault/lista' && req.method === 'GET') {
-    return send(res, 200, JSON.stringify(await walkVault()), 'application/json');
+    return send(res, 200, JSON.stringify(await walkVault(areaOf(query.get('area')))), 'application/json');
   }
   if (route === '/api/vault/ler' && req.method === 'POST') {
     const body = JSON.parse(await readBody(req, 1024 * 1024 * 8));
+    const area = areaOf(body.area);
     const textos = {};
     for (const rel of Array.isArray(body.caminhos) ? body.caminhos.slice(0, 1000) : []) {
-      try { textos[rel] = await fs.readFile(vaultPath(rel), 'utf8'); } catch (e) { if (e.status) throw e; }
+      try { textos[rel] = await fs.readFile(vaultPath(rel, { area }), 'utf8'); } catch (e) { if (e.status) throw e; }
     }
     return send(res, 200, JSON.stringify({ textos }), 'application/json');
   }
   if (route === '/api/vault/gravar' && req.method === 'POST') {
     const body = JSON.parse(await readBody(req, MAX_BYTES));
+    const area = areaOf(body.area);
     const arquivos = {};
     const pastasMantidas = [];
     for (const rel of Array.isArray(body.apagar) ? body.apagar : []) {
-      try { await fs.unlink(vaultPath(rel)); } catch (e) { if (e.status) throw e; }
+      try { await fs.unlink(vaultPath(rel, { area })); } catch (e) { if (e.status) throw e; }
     }
     for (const w of Array.isArray(body.gravar) ? body.gravar : []) {
       if (!w || typeof w.texto !== 'string') continue;
-      arquivos[w.caminho] = await vaultWrite(vaultPath(w.caminho), w.texto);
+      arquivos[w.caminho] = await vaultWrite(vaultPath(w.caminho, { area }), w.texto);
     }
     for (const rel of Array.isArray(body.apagarPastas) ? body.apagarPastas : []) {
-      const full = vaultPath(rel, { dir: true });
+      const full = vaultPath(rel, { dir: true, area });
       try {
         const entries = await fs.readdir(full);
         if (entries.every((n) => n.startsWith('.'))) await fs.rm(full, { recursive: true, force: true });
@@ -164,20 +176,20 @@ async function handleVault(req, res, route) {
   if (route === '/api/vault/copia' && req.method === 'PUT') {
     const text = await readBody(req, MAX_BYTES);
     JSON.parse(text);
-    await vaultWrite(path.join(VAULT, VAULT_BACKUP), text);
+    await vaultWrite(path.join(AREAS[areaOf(query.get('area'))], VAULT_BACKUP), text);
     return send(res, 204);
   }
   if (route === '/api/vault/copia' && req.method === 'GET') {
-    try { return send(res, 200, await fs.readFile(path.join(VAULT, VAULT_BACKUP), 'utf8'), 'application/json; charset=utf-8'); } catch { return send(res, 404, ''); }
+    try { return send(res, 200, await fs.readFile(path.join(AREAS[areaOf(query.get('area'))], VAULT_BACKUP), 'utf8'), 'application/json; charset=utf-8'); } catch (e) { if (e.status) throw e; return send(res, 404, ''); }
   }
   return send(res, 404, '');
 }
 
-async function handleApi(req, res, route) {
+async function handleApi(req, res, route, query) {
   if (req.headers['x-nww-token'] !== TOKEN) return send(res, 403, 'token');
   const origin = req.headers.origin;
   if (origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) return send(res, 403, 'origem');
-  if (route.startsWith('/api/vault/')) return handleVault(req, res, route);
+  if (route.startsWith('/api/vault/')) return handleVault(req, res, route, query);
   if (route === '/api/stat' && req.method === 'GET') {
     return send(res, 200, JSON.stringify(await stat(DATA)), 'application/json');
   }
@@ -220,8 +232,9 @@ const server = http.createServer(async (req, res) => {
     if (!allowedHost(req.headers.host)) return send(res, 403, 'host');
     const remote = req.socket.remoteAddress;
     if (remote !== '127.0.0.1' && remote !== '::ffff:127.0.0.1' && remote !== '::1') return send(res, 403, 'remoto');
-    const route = new URL(req.url, `http://127.0.0.1:${PORT}`).pathname;
-    if (route.startsWith('/api/')) return await handleApi(req, res, route);
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    const route = url.pathname;
+    if (route.startsWith('/api/')) return await handleApi(req, res, route, url.searchParams);
     const entry = STATIC[route];
     if (!entry || req.method !== 'GET') return send(res, 404, 'não encontrado');
     let body = await fs.readFile(path.join(ROOT, entry[0]), 'utf8');

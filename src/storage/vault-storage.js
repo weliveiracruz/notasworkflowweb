@@ -8,6 +8,9 @@ import {
   VAULT_DIR, CONTROL_FILE, BACKUP_FILE, readVault, buildLayout, removableIds, hash, nfc,
   FOLDER_MARKER, NOTEBOOK_MARKER,
 } from '../core/vault.js';
+import {
+  PEOPLE_DIR, PEOPLE_CONTROL, PEOPLE_BACKUP, PERSON_MARKER, readPeople, buildPeopleLayout, removablePeopleIds,
+} from '../core/people-vault.js';
 
 export const LEGACY_FILE = 'notas-workflow-web.json';
 const TOO_BIG = Symbol('grande');
@@ -24,6 +27,48 @@ export function isVaultFile(path) {
   return /\.md$/i.test(name);
 }
 
+/** Arquivos da área Pessoas: só .md dentro da pasta de cada pessoa e o _controle.json. */
+export function isPeopleFile(path) {
+  const parts = path.split('/');
+  if (parts.some((p) => !p || p.startsWith('.') || p.startsWith('~$'))) return false;
+  if (parts.length === 1) return parts[0] === PEOPLE_CONTROL;
+  return parts.length === 2 && /\.md$/i.test(parts[1]);
+}
+
+/** O que muda entre a pasta notas e a pasta pessoas. */
+export const NOTES_FORMAT = {
+  dir: VAULT_DIR,
+  control: CONTROL_FILE,
+  backup: BACKUP_FILE,
+  legacy: true,
+  isFile: isVaultFile,
+  read: readVault,
+  build: buildLayout,
+  removable: removableIds,
+  always: (name, p) => name === FOLDER_MARKER || name === NOTEBOOK_MARKER || p === CONTROL_FILE,
+  prevOf: (data) => ({
+    noteIds: new Set(data.notes.map((x) => x.id)),
+    notebookIds: new Set(data.notebooks.map((x) => x.id)),
+    folderIds: new Set(data.folders.map((x) => x.id)),
+  }),
+};
+
+export const PEOPLE_FORMAT = {
+  dir: PEOPLE_DIR,
+  control: PEOPLE_CONTROL,
+  backup: PEOPLE_BACKUP,
+  legacy: false,
+  isFile: isPeopleFile,
+  read: readPeople,
+  build: buildPeopleLayout,
+  removable: removablePeopleIds,
+  always: (name, p) => name === PERSON_MARKER || p === PEOPLE_CONTROL,
+  prevOf: (data) => ({
+    personIds: new Set((data.people || []).map((x) => x.id)),
+    annotationIds: new Set((data.annotations || []).map((x) => x.id)),
+  }),
+};
+
 function signature(files) {
   const lines = files.map((f) => `${f.path}\t${f.mtime}\t${f.size}`).sort();
   return { exists: true, mtime: hash(lines.join('\n')), size: files.length };
@@ -32,8 +77,9 @@ function signature(files) {
 const splitPath = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
 
 export class VaultStorage {
-  constructor(backend, { kind, label }) {
+  constructor(backend, { kind, label, format = NOTES_FORMAT }) {
     this.backend = backend;
+    this.format = format;
     this.kind = kind;
     this.label = label;
     this.vault = true;
@@ -47,7 +93,7 @@ export class VaultStorage {
 
   async listVault() {
     const list = await this.backend.list();
-    const files = list.files.map((f) => ({ ...f, path: nfc(f.path) })).filter((f) => isVaultFile(f.path));
+    const files = list.files.map((f) => ({ ...f, path: nfc(f.path) })).filter((f) => this.format.isFile(f.path));
     const dirs = list.dirs.map(nfc).filter((d) => !d.split('/').some((p) => p.startsWith('.')));
     return { files, dirs };
   }
@@ -60,6 +106,7 @@ export class VaultStorage {
   async load() {
     const { files, dirs } = await this.listVault();
     if (!files.length && !dirs.length) {
+      if (!this.format.legacy) { this.records = new Map(); this.prev = null; return null; }
       // Primeiro uso desta versão: as notas do .json antigo viram arquivos .md.
       const legacy = await this.backend.readLegacy();
       if (legacy === null) return null;
@@ -95,12 +142,12 @@ export class VaultStorage {
     for (const f of files) {
       const c = this.texts.get(f.path);
       if (!c) continue;
-      if (f.path === CONTROL_FILE) {
+      if (f.path === this.format.control) {
         try { control = JSON.parse(c.text); } catch { control = null; }
       } else mdFiles.push({ path: f.path, mtime: f.mtime, text: c.text });
     }
     const prev = this.prev ? { ...this.prev, pathById: this.pathById } : { pathById: this.pathById };
-    const r = readVault({ files: mdFiles, dirs, control, prev, now: Date.now() });
+    const r = this.format.read({ files: mdFiles, dirs, control, prev, now: Date.now() });
     this.records = new Map();
     for (const f of files) {
       const c = this.texts.get(f.path);
@@ -114,19 +161,15 @@ export class VaultStorage {
   }
 
   remember(data) {
-    this.prev = {
-      noteIds: new Set(data.notes.map((x) => x.id)),
-      notebookIds: new Set(data.notebooks.map((x) => x.id)),
-      folderIds: new Set(data.folders.map((x) => x.id)),
-    };
+    this.prev = this.format.prevOf(data);
   }
 
   /** Grava só o que mudou: notas novas ou alteradas, renomeadas, movidas e excluídas. */
   async saveSnapshot(snap) {
-    const layout = buildLayout(snap, this.pathById);
+    const layout = this.format.build(snap, this.pathById);
     const idByPath = new Map();
     for (const [id, p] of this.pathById) idByPath.set(p, id);
-    const allowed = removableIds(snap);
+    const allowed = this.format.removable(snap);
     const write = [];
     for (const [p, text] of layout.files) {
       const rec = this.records.get(p);
@@ -138,7 +181,7 @@ export class VaultStorage {
       const [, name] = splitPath(p);
       const id = idByPath.get(p);
       // Um arquivo de nota só é apagado se a nota foi excluída ou mudou de lugar aqui.
-      if (name === FOLDER_MARKER || name === NOTEBOOK_MARKER || p === CONTROL_FILE || (id && allowed.has(id))) remove.push(p);
+      if (this.format.always(name, p) || (id && allowed.has(id))) remove.push(p);
     }
     const removed = new Set(remove);
     const keepDirs = new Set(layout.dirs);
@@ -184,15 +227,16 @@ export class VaultStorage {
 // ---- pasta escolhida no navegador ---------------------------------------------------------
 
 export class FsVaultBackend {
-  constructor(toolDir) {
+  constructor(toolDir, format = NOTES_FORMAT) {
     this.toolDir = toolDir;
+    this.format = format;
     this.root = null;
     this.handles = new Map();
   }
 
   async vaultDir(create = true) {
     if (!this.root) {
-      try { this.root = await this.toolDir.getDirectoryHandle(VAULT_DIR, { create }); } catch { return null; }
+      try { this.root = await this.toolDir.getDirectoryHandle(this.format.dir, { create }); } catch { return null; }
     }
     return this.root;
   }
@@ -210,7 +254,7 @@ export class FsVaultBackend {
         const p = prefix ? `${prefix}/${name}` : name;
         if (handle.kind === 'directory') {
           if (depth < 6) { dirs.push(p); await walk(handle, p, depth + 1); }
-        } else if (isVaultFile(nfc(p))) {
+        } else if (this.format.isFile(nfc(p))) {
           this.handles.set(nfc(p), handle);
           pending.push(handle.getFile().then((f) => files.push({ path: p, mtime: f.lastModified, size: f.size })));
           if (pending.length >= 64) { await Promise.all(pending); pending.length = 0; }
@@ -289,7 +333,7 @@ export class FsVaultBackend {
 
   async writeBackup(text) {
     const dir = await this.vaultDir(true);
-    const h = await dir.getFileHandle(BACKUP_FILE, { create: true });
+    const h = await dir.getFileHandle(this.format.backup, { create: true });
     const w = await h.createWritable();
     await w.write(text);
     await w.close();
@@ -298,7 +342,7 @@ export class FsVaultBackend {
   async readBackup() {
     try {
       const dir = await this.vaultDir(false);
-      return await (await (await dir.getFileHandle(BACKUP_FILE)).getFile()).text();
+      return await (await (await dir.getFileHandle(this.format.backup)).getFile()).text();
     } catch {
       return null;
     }
@@ -308,9 +352,10 @@ export class FsVaultBackend {
 // ---- servidor local -----------------------------------------------------------------------
 
 export class ServerVaultBackend {
-  constructor(token, origin = '') {
+  constructor(token, origin = '', format = NOTES_FORMAT) {
     this.token = token;
     this.origin = origin;
+    this.area = format.dir;
   }
 
   async req(path, opts = {}) {
@@ -325,13 +370,13 @@ export class ServerVaultBackend {
   }
 
   async list() {
-    return this.json('/api/vault/lista');
+    return this.json(`/api/vault/lista?area=${this.area}`);
   }
 
   async readMany(paths) {
     const out = new Map();
     for (let i = 0; i < paths.length; i += 500) {
-      const r = await this.json('/api/vault/ler', { caminhos: paths.slice(i, i + 500) });
+      const r = await this.json('/api/vault/ler', { area: this.area, caminhos: paths.slice(i, i + 500) });
       for (const [p, t] of Object.entries(r.textos)) out.set(p, t);
     }
     return out;
@@ -344,14 +389,14 @@ export class ServerVaultBackend {
     let batch = [];
     let size = 0;
     const flush = async (last) => {
-      const r = await this.json('/api/vault/gravar', { gravar: batch, apagar: last ? remove : [], apagarPastas: last ? removeDirs : [] });
+      const r = await this.json('/api/vault/gravar', { area: this.area, gravar: batch, apagar: last ? remove : [], apagarPastas: last ? removeDirs : [] });
       for (const [p, s] of Object.entries(r.arquivos)) stats.set(p, s);
       for (const d of r.pastasMantidas || []) stats.keptDirs.add(d);
       batch = [];
       size = 0;
     };
     // Apagar antes de gravar (no macOS "Ideia.md" e "ideia.md" são o mesmo arquivo).
-    if (remove.length) { await this.json('/api/vault/gravar', { gravar: [], apagar: remove, apagarPastas: [] }); remove = []; }
+    if (remove.length) { await this.json('/api/vault/gravar', { area: this.area, gravar: [], apagar: remove, apagarPastas: [] }); remove = []; }
     for (const w of write) {
       batch.push({ caminho: w.path, texto: w.text });
       size += w.text.length;
@@ -368,11 +413,106 @@ export class ServerVaultBackend {
   }
 
   async writeBackup(text) {
-    await this.req('/api/vault/copia', { method: 'PUT', body: text, headers: { 'Content-Type': 'application/json' } });
+    await this.req(`/api/vault/copia?area=${this.area}`, { method: 'PUT', body: text, headers: { 'Content-Type': 'application/json' } });
   }
 
   async readBackup() {
-    const r = await this.req('/api/vault/copia');
+    const r = await this.req(`/api/vault/copia?area=${this.area}`);
     return r.ok ? r.text() : null;
+  }
+}
+
+// ---- as duas pastas juntas: notas/ e pessoas/ ---------------------------------------------
+
+const PEOPLE_KINDS = new Set(['person', 'annotation']);
+const join = (a, b) => ({ exists: true, mtime: hash(`${a.mtime}|${b.mtime}`), size: a.size + b.size });
+
+/**
+ * Notas (notas/) e Pessoas (pessoas/) com a mesma interface de um armazenamento só. Pessoas e
+ * anotações, as marcas de exclusão delas e as anotações na Lixeira ficam só em pessoas/.
+ */
+export class VaultSet {
+  constructor({ kind, label, notesBackend, peopleBackend }) {
+    this.kind = kind;
+    this.label = label;
+    this.vault = true;
+    this.notes = new VaultStorage(notesBackend, { kind, label, format: NOTES_FORMAT });
+    this.people = new VaultStorage(peopleBackend, { kind, label, format: PEOPLE_FORMAT });
+  }
+
+  static fs(dir, label) {
+    return new VaultSet({ kind: 'fs', label, notesBackend: new FsVaultBackend(dir, NOTES_FORMAT), peopleBackend: new FsVaultBackend(dir, PEOPLE_FORMAT) });
+  }
+
+  static server(token, origin = '', label = 'servidor local') {
+    return new VaultSet({ kind: 'server', label, notesBackend: new ServerVaultBackend(token, origin, NOTES_FORMAT), peopleBackend: new ServerVaultBackend(token, origin, PEOPLE_FORMAT) });
+  }
+
+  get lastWrite() {
+    const a = this.notes.lastWrite || { written: 0, removed: 0 };
+    const b = this.people.lastWrite || { written: 0, removed: 0 };
+    return { written: a.written + b.written, removed: a.removed + b.removed, people: b };
+  }
+
+  async stat() {
+    const [a, b] = await Promise.all([this.notes.stat(), this.people.stat()]);
+    return join(a, b);
+  }
+
+  async load() {
+    const n = await this.notes.load();
+    if (!n) return null;
+    const p = await this.people.load();
+    const pd = p ? p.data : { people: [], annotations: [], deleted: [], trash: [] };
+    const data = {
+      ...n.data,
+      people: pd.people,
+      annotations: pd.annotations,
+      deleted: [...(n.data.deleted || []), ...pd.deleted],
+      trash: [...(n.data.trash || []), ...pd.trash],
+    };
+    return {
+      data,
+      stamp: join(n.stamp, p ? p.stamp : signature([])),
+      migrated: n.migrated,
+      vanished: [...(n.vanished || []), ...((p && p.vanished) || [])],
+    };
+  }
+
+  split(snap) {
+    const deleted = snap.deleted || [];
+    const trash = snap.trash || [];
+    const notesSnap = { ...snap, deleted: deleted.filter((t) => !PEOPLE_KINDS.has(t.kind)), trash: trash.filter((e) => !PEOPLE_KINDS.has(e.kind)) };
+    delete notesSnap.people;
+    delete notesSnap.annotations;
+    const peopleSnap = {
+      people: snap.people || [],
+      annotations: snap.annotations || [],
+      deleted: deleted.filter((t) => PEOPLE_KINDS.has(t.kind)),
+      trash: trash.filter((e) => PEOPLE_KINDS.has(e.kind)),
+    };
+    return { notesSnap, peopleSnap };
+  }
+
+  async saveSnapshot(snap) {
+    const { notesSnap, peopleSnap } = this.split(snap);
+    const a = await this.notes.saveSnapshot(notesSnap);
+    // A pasta pessoas/ só nasce no primeiro cadastro.
+    const any = peopleSnap.people.length || peopleSnap.annotations.length || this.people.records.size;
+    const b = any ? await this.people.saveSnapshot(peopleSnap) : signature([]);
+    return join(a, b);
+  }
+
+  async backup() {
+    await this.notes.backup();
+    if (this.people.records.size) await this.people.backup();
+  }
+
+  loadBackup() {
+    return this.notes.loadBackup();
+  }
+
+  markCorrupt() {
+    return this.notes.markCorrupt();
   }
 }

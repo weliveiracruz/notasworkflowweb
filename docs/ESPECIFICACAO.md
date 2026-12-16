@@ -222,6 +222,8 @@ Todo requisito funcional do NotasWorkflowNVDA 1.13.0 tem um equivalente na web; 
 
 As mensagens faladas do complemento (manual, capítulo “Mensagens faladas”) viram anúncios na região `aria-live` com o mesmo texto, trocando “folha” por “nota”.
 
+> **Pessoas:** a tela de cadastro do time, cadernos vinculados e anotações por pessoa tem especificação própria em [`PESSOAS.md`](PESSOAS.md).
+
 ## 7. Editor da nota
 
 A nota abre numa tela própria (endereço `#/nota/<id>`, que o botão Voltar do navegador respeita), com o título da nota no `h1` e no título da aba.
@@ -311,6 +313,7 @@ O atalho de nova nota funciona em qualquer tela e em qualquer campo, inclusive n
 | Ir para a Home | `Alt+Shift+H` | `Option+Shift+H` |
 | Ir para Notas (lista por status) | `Alt+Shift+L` | `Option+Shift+L` |
 | Ir para Organizar (cadernos e pastas) | `Alt+Shift+O` | `Option+Shift+O` |
+| Ir para Pessoas (time e anotações) | `Alt+Shift+P` | `Option+Shift+P` |
 | Anunciar o resumo dos status | `Alt+Shift+R` | `Option+Shift+R` |
 | Lista de atalhos | `Alt+Shift+K` | `Option+Shift+K` |
 | Salvar agora | `Ctrl+S` | `Cmd+S` |

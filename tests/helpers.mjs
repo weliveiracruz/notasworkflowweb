@@ -3,6 +3,7 @@ import { promises as fs, readFileSync, writeFileSync, renameSync, existsSync, mk
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { readVault } from '../src/core/vault.js';
+import { readPeople } from '../src/core/people-vault.js';
 
 export const DATA_DIR = path.resolve('tests/.dados');
 export const DATA_FILE = path.join(DATA_DIR, 'notas-workflow-web.json');
@@ -76,6 +77,37 @@ export function readData() {
   }
   if (!existsSync(DATA_FILE)) return null;
   return JSON.parse(readFileSync(DATA_FILE, 'utf8'));
+}
+
+export const PEOPLE_DIR = path.join(DATA_DIR, 'pessoas');
+
+function walkMd(root) {
+  const files = [];
+  const dirs = [];
+  const walk = (abs, rel) => {
+    for (const e of readdirSync(abs, { withFileTypes: true })) {
+      if (e.name.startsWith('.')) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { dirs.push(r); walk(path.join(abs, e.name), r); } else if (e.name.endsWith('.md')) files.push({ path: r, mtime: 0, text: readFileSync(path.join(abs, e.name), 'utf8') });
+    }
+  };
+  walk(root, '');
+  return { files, dirs };
+}
+
+/** Pessoas e anotações como a ferramenta gravou em pessoas/ (null se a pasta não existe). */
+export function readPeopleData() {
+  if (!existsSync(PEOPLE_DIR)) return null;
+  const { files, dirs } = walkMd(PEOPLE_DIR);
+  let control = null;
+  try { control = JSON.parse(readFileSync(path.join(PEOPLE_DIR, '_controle.json'), 'utf8')); } catch { /* gravando */ }
+  return { ...readPeople({ files, dirs, control }), files: files.map((f) => f.path) };
+}
+
+/** Todos os .md de notas/ (texto), para conferir que nada de pessoas foi parar lá. */
+export function notesVaultText() {
+  if (!existsSync(VAULT_DIR)) return '';
+  return walkMd(VAULT_DIR).files.map((f) => `${f.path}\n${f.text}`).join('\n');
 }
 
 /** Existe algo gravado (os .md ou o .json)? */

@@ -10,6 +10,7 @@ export const DEFAULT_SHORTCUTS = {
   home: 'Alt+Shift+KeyH',
   notes: 'Alt+Shift+KeyL',
   organize: 'Alt+Shift+KeyO',
+  people: 'Alt+Shift+KeyP',
   summary: 'Alt+Shift+KeyR',
   shortcuts: 'Alt+Shift+KeyK',
 };

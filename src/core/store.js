@@ -5,6 +5,7 @@ import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
   MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso,
 } from './model.js';
+import { installPeople } from './people.js';
 
 export class StoreError extends Error {}
 
@@ -22,6 +23,8 @@ export class NotesStore {
     if (!this.data.orderedAt) this.data.orderedAt = {};
     if (!this.data.deleted) this.data.deleted = [];
     if (!this.data.trash) this.data.trash = [];
+    if (!this.data.people) this.data.people = [];
+    if (!this.data.annotations) this.data.annotations = [];
     this.reindex();
     this.version = (this.version || 0) + 1;
   }
@@ -30,6 +33,7 @@ export class NotesStore {
     this.noteById = new Map(this.data.notes.map((n) => [n.id, n]));
     this.notebookById = new Map(this.data.notebooks.map((n) => [n.id, n]));
     this.folderById = new Map(this.data.folders.map((f) => [f.id, f]));
+    this.reindexPeople();
   }
 
   now() {
@@ -380,7 +384,7 @@ export class NotesStore {
     const all = [entry.item, ...entry.children];
     for (const x of all) {
       const kind = x === entry.item ? entry.kind : ('laneId' in x ? 'note' : ('folderId' in x ? 'notebook' : 'folder'));
-      const key = kind === 'note' ? 'notes' : kind === 'notebook' ? 'notebooks' : 'folders';
+      const key = { note: 'notes', notebook: 'notebooks', folder: 'folders', annotation: 'annotations', person: 'people' }[kind] || 'notes';
       if (this.data[key].some((y) => y.id === x.id)) continue;
       this.data[key].push(revive(x));
       restored.push(x.id);
@@ -396,7 +400,7 @@ export class NotesStore {
     });
     this.data.notebooks = this.data.notebooks.map((nb) => (nb.folderId && !this.folderById.has(nb.folderId) ? { ...nb, folderId: null } : nb));
     this.reindex();
-    this.emit({ type: 'restored', ids: restored, lanes: LANE_IDS });
+    this.emit({ type: entry.kind === 'annotation' ? 'annotations-changed' : 'restored', ids: restored, lanes: LANE_IDS, personId: entry.kind === 'annotation' ? entry.item.personId : undefined });
     return { item: entry.item, count: restored.length };
   }
 
@@ -448,6 +452,8 @@ export class NotesStore {
       folders: this.data.folders,
       notebooks: this.data.notebooks,
       notes: this.data.notes,
+      people: this.data.people,
+      annotations: this.data.annotations,
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,
@@ -456,6 +462,10 @@ export class NotesStore {
 
   /** Mapa id -> updatedAt (base da próxima mesclagem). */
   stamps() {
-    return new Map(this.data.notes.map((n) => [n.id, n.updatedAt]));
+    const m = new Map(this.data.notes.map((n) => [n.id, n.updatedAt]));
+    for (const a of this.data.annotations) m.set(a.id, a.updatedAt);
+    return m;
   }
 }
+
+installPeople(NotesStore, StoreError);
