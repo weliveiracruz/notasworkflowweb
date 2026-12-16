@@ -46,7 +46,8 @@ test('FUN-SC-02 nova nota no meio da digitação: grava antes e Esc volta ao cur
   const before = await activeInfo(page);
   await page.keyboard.press(NEW_NOTE);
   await expect(page.locator('dialog[open]:not(.janela-nota)')).toBeVisible();
-  await expect.poll(() => (readData() ? readData().notes[0].content : '')).toContain('abc def');
+  // A primeira gravação pode chegar antes da nota: lê de novo até ela aparecer.
+  await expect.poll(() => { const d = readData(); return (d && d.notes[0] && d.notes[0].content) || ''; }).toContain('abc def');
   await page.keyboard.press('Escape');
   const after = await activeInfo(page);
   expect(after.className).toContain('campo-conteudo');
