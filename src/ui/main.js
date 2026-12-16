@@ -294,6 +294,20 @@ async function start(storage) {
   render();
   document.body.classList.add('pronto');
   window.__nwwReadyMs = performance.now();
+  // Abriu pelo cache do navegador: confere a pasta logo depois da primeira pintura, em segundo
+  // plano. Só as diferenças são aplicadas; nada é anunciado se a pasta estava igual.
+  if (info.cached) {
+    setTimeout(() => {
+      ctx.persistence.refresh().then((changed) => {
+        document.body.classList.add('conferido');
+        window.__nwwRefreshedMs = performance.now();
+        // Com conflito, o aviso de conflito (onExternal) já foi falado.
+        if (changed && !ctx.persistence.lastRefreshConflicts) announce('Notas atualizadas pelos arquivos da pasta');
+      });
+    }, 0);
+  } else {
+    document.body.classList.add('conferido');
+  }
 }
 
 // ---- rotas --------------------------------------------------------------------------------

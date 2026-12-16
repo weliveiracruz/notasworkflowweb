@@ -461,7 +461,8 @@ Máquinas de referência: MacBook Air M1 com 8 GB e notebook Windows com Core i5
 
 | ID | Medida | 10 mil notas | 50 mil notas |
 | --- | --- | --- | --- |
-| RNF-01 | Abrir a ferramenta até a Home utilizável | ≤ 5 s | ≤ 25 s |
+| RNF-01 | Abrir a ferramenta até a Home utilizável (primeira vez neste navegador) | ≤ 5 s | ≤ 25 s |
+| RNF-01b | Abrir de novo, pelo cache do navegador; a pasta é conferida em seguida, em segundo plano | ≤ 1,5 s | ≤ 5 s |
 | RNF-02 | Busca: da tecla ao resultado na tela | ≤ 30 ms | ≤ 50 ms (pior caso ≤ 150 ms) |
 | RNF-03 | Montagem do índice de busca, em segundo plano | ≤ 0,5 s | ≤ 3 s |
 | RNF-04 | Maior travada da tela enquanto se digita no Conteúdo, inclusive durante o salvamento de 5 s | ≤ 50 ms | ≤ 200 ms |

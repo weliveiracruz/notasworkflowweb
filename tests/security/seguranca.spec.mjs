@@ -93,9 +93,13 @@ test('SEG-04 servidor local: token, Host, Origin, rotas fixas e só JSON válido
   seed({ notes: [{ title: 'Segredo' }] });
   expect((await req('/api/dados')).status).toBe(403);
   expect((await req('/api/dados', { headers: { 'X-NWW-Token': 'errado' } })).status).toBe(403);
+  // Identificação da pasta (cache do navegador): também só com a chave, e sem revelar o caminho.
+  expect((await req('/api/vault/pasta')).status).toBe(403);
   await page.goto('/');
   const token = await page.locator('meta[name="nww-token"]').getAttribute('content');
   expect(token).toMatch(/^[0-9a-f]{48}$/);
+  const pasta = JSON.parse((await req('/api/vault/pasta', { headers: { 'X-NWW-Token': token } })).body);
+  expect(pasta.id).toMatch(/^[0-9a-f]{32}$/);
   const ok = await req('/api/dados', { headers: { 'X-NWW-Token': token } });
   expect(ok.status).toBe(200);
   expect(ok.headers['x-content-type-options']).toBe('nosniff');

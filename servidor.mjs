@@ -139,6 +139,11 @@ async function vaultWrite(full, text) {
 }
 
 async function handleVault(req, res, route, query) {
+  // Identificação da pasta de dados (hash do caminho, sem revelar o caminho): a página usa para
+  // saber que o cache de arquivos do navegador é desta pasta.
+  if (route === '/api/vault/pasta' && req.method === 'GET') {
+    return send(res, 200, JSON.stringify({ id: crypto.createHash('sha256').update(`nww\u0000${DATA_DIR}`).digest('hex').slice(0, 32) }), 'application/json');
+  }
   if (route === '/api/vault/lista' && req.method === 'GET') {
     return send(res, 200, JSON.stringify(await walkVault(areaOf(query.get('area')))), 'application/json');
   }
