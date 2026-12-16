@@ -2,6 +2,9 @@
 
 ## Próxima versão (em preparação)
 
+- **Gravação em segundo plano**: listar a pasta, conferir o que mudou por fora, montar e gravar os arquivos .md agora rodam num Web Worker. A página manda só as notas que mudaram. Com 50 mil notas, a maior travada enquanto se digita caiu de 1,06 s para 90 ms, e a tela não fica mais bloqueada durante a gravação (antes, 335 ms). Sem Worker, a gravação continua na página.
+- **Metas de desempenho para as notas em .md**: volume de referência de 50 mil notas (uso esperado: dezenas de milhares). O teste grava as notas como .md e o "outro computador" edita 50 arquivos .md. Metas (10 mil / 50 mil): abrir ≤ 5 s / 25 s; maior travada digitando ≤ 50 / 200 ms; tela bloqueada na gravação ≤ 50 ms; gravar ≤ 1,2 / 5 s; mesclar ≤ 2,5 / 13 s; memória da página ≤ 150 / 400 MB. Busca, status e abrir nota mantêm as metas originais.
+
 - **Tabelas**: a marcação ganhou tabelas no formato do Markdown (`| a | b |` e `| --- | --- |`). Na Visualização e ao exportar (Word, Markdown e HTML) viram tabelas de verdade, com cabeçalho marcado. Nos arquivos .md são as tabelas que outros editores entendem.
 - **Colar com formatação**: tabelas, listas, títulos, negrito e itálico colados do Word, do Excel, das Planilhas Google, de páginas e de e-mails viram a marcação do editor (com aviso falado: "Tabela colada: 4 linhas e 3 colunas"). Ctrl+Shift+V cola só o texto; Ctrl+Z desfaz.
 

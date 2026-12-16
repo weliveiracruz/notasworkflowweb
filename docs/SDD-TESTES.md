@@ -92,4 +92,4 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 
 ### Desempenho (PERF)
 
-Com 10 mil e 100 mil notas (80 cadernos, 12 pastas): abrir até a Home, montagem do índice, 50 buscas variadas (p95 e pior caso), busca digitando letra a letra (da tecla à tela), tarefas longas durante 11 s de digitação com salvamentos, maior tarefa durante uma gravação, tempo total de gravação, mudar status, abrir nota, mesclar 50 notas mudadas por outro computador (tempo total e maior tarefa) e memória. Limites na seção 13 da especificação.
+Com 10 mil e 50 mil notas (80 cadernos, 12 pastas; outras massas com NWW_MASSAS), gravadas como arquivos .md na pasta notas antes de abrir: abrir até a Home, montagem do índice, 50 buscas variadas (p95 e pior caso), busca digitando letra a letra (da tecla à tela), tarefas longas durante 11 s de digitação com salvamentos, maior tarefa durante uma gravação, tempo total de gravação, mudar status, abrir nota, mesclar 50 notas mudadas fora da ferramenta, com o texto de 50 arquivos .md trocado (tempo total e maior tarefa), e memória. Limites na seção 13 da especificação (metas revistas para os arquivos .md em dez/2026).

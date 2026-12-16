@@ -23,10 +23,15 @@ export async function buildAll() {
     bundle: true, format: 'iife', write: false, minify: true, target: ['chrome110', 'safari16', 'firefox115'],
   });
   const syncCode = sync.outputFiles[0].text;
+  const vault = await build({
+    entryPoints: [path.join(ROOT, 'src/workers/vault.worker.js')],
+    bundle: true, format: 'iife', write: false, minify: true, target: ['chrome110', 'safari16', 'firefox115'],
+  });
+  const vaultCode = vault.outputFiles[0].text;
   const app = await build({
     entryPoints: [path.join(ROOT, 'src/ui/main.js')],
     bundle: true, format: 'iife', write: false, minify: true, target: ['chrome110', 'safari16', 'firefox115'],
-    define: { __SEARCH_WORKER_CODE__: JSON.stringify(workerCode), __SYNC_WORKER_CODE__: JSON.stringify(syncCode) },
+    define: { __SEARCH_WORKER_CODE__: JSON.stringify(workerCode), __SYNC_WORKER_CODE__: JSON.stringify(syncCode), __VAULT_WORKER_CODE__: JSON.stringify(vaultCode) },
     legalComments: 'none',
   });
   const js = app.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

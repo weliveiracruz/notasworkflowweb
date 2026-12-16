@@ -661,6 +661,8 @@ test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .m
   await expect(page.locator('h1')).toHaveText('Escolha a pasta das notas');
   await page.getByRole('button', { name: 'Escolher a pasta da ferramenta…' }).click();
   await page.waitForSelector('body.pronto');
+  // A pasta escolhida vai para o Web Worker, que grava os .md fora da tela.
+  await expect.poll(() => page.evaluate(() => window.__nww.storage.inWorker)).toBe(true);
   await createNote(page, 'Na pasta');
   await page.keyboard.type('conteúdo');
   await closeNote(page);
@@ -1026,4 +1028,13 @@ test('FUN-COLAR-TABELA colar do Excel e do Word vira tabela; Ctrl+Shift+V cola s
   await expect(table).toHaveCount(1);
   await expect(table.getByRole('columnheader')).toHaveText(['Mês', 'Valor']);
   await expect(table.getByRole('cell')).toHaveText(['Jan', '1.200']);
+});
+
+test('FUN-WORKER a gravação dos .md roda num processo separado (Web Worker), também com a pasta do navegador', async ({ page }) => {
+  await openApp(page);
+  await expect.poll(() => page.evaluate(() => window.__nww.storage.inWorker)).toBe(true);
+  await createNote(page, 'Gravada pelo Worker');
+  await page.locator('textarea.campo-conteudo').fill('texto');
+  await flushSave(page);
+  expect(readData().notes.map((n) => n.title)).toContain('Gravada pelo Worker');
 });
