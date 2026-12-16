@@ -197,7 +197,8 @@ async function measure(page, N) {
     await again.goto('/', { waitUntil: 'domcontentloaded' });
     await again.waitForSelector('body.pronto', { timeout: 120000 });
     r.abrirDeNovoMs = await again.evaluate(() => window.__nwwReadyMs);
-    expect(await again.evaluate(() => window.__nww.persistence.lastRefreshMs === undefined && document.body.classList.contains('pronto'))).toBe(true);
+    // Abriu pelo cache (a conferência da pasta pode já ter terminado numa máquina rápida).
+    expect(await again.evaluate(() => typeof window.__nww.persistence.openTiming.cacheMs)).toBe('number');
     expect(await again.evaluate(() => window.__nww.store.notes.length)).toBe(N);
     await again.waitForSelector('body.conferido', { timeout: 120000 });
     r.conferirPastaMs = await again.evaluate(() => window.__nwwRefreshedMs - window.__nwwReadyMs);
