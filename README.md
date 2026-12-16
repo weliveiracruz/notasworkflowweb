@@ -13,7 +13,7 @@ A ferramenta pronta é a pasta `dist/` (gerada por `npm run build`): `index.html
 
 ```
 npm install
-npx playwright install chromium        # webkit e firefox para testar Safari e Firefox
+npx playwright install chromium        # webkit para testar o Safari (Firefox fora por enquanto: NWW_FIREFOX=1)
 npm run build                          # gera dist/index.html (um arquivo só)
 npm test                               # TODAS as suítes; grava reports/
 npm run ganchos                        # liga os testes antes de commit e push
