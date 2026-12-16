@@ -37,7 +37,12 @@ const nodeTest = (out) => {
 const pw = (file) => () => {
   if (!existsSync(file)) return { failed: 1, note: 'sem relatório' };
   const j = JSON.parse(readFileSync(file, 'utf8'));
-  return { passed: j.stats.expected, failed: j.stats.unexpected + (j.stats.flaky || 0), skipped: j.stats.skipped };
+  // No GitHub Actions, um teste que falha e passa na segunda tentativa (instabilidade da máquina,
+  // como o Firefox demorar mais de 90 s para abrir a página) conta como aprovado e fica registrado.
+  // Aqui no computador não há nova tentativa: qualquer falha reprova.
+  const flaky = j.stats.flaky || 0;
+  if (process.env.CI && flaky) return { passed: j.stats.expected + flaky, failed: j.stats.unexpected, skipped: j.stats.skipped, note: `${flaky} ${flaky === 1 ? 'teste passou' : 'testes passaram'} só na segunda tentativa` };
+  return { passed: j.stats.expected, failed: j.stats.unexpected + flaky, skipped: j.stats.skipped };
 };
 
 mkdirSync('reports', { recursive: true });
