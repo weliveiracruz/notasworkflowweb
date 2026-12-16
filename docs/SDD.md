@@ -19,7 +19,7 @@ Documento de projeto de software da versão 1.0.0. Descreve **o que** a ferramen
 ```
 index.html (um arquivo só: HTML + CSS + JS, gerado por build.mjs)
  ├─ src/ui/main.js           escolha do armazenamento, rotas (#/…), atalhos, salvamento, anúncios
- ├─ src/ui/views/*.js        Home, Notas, nota, busca, Organizar, Lixeira, Configurações
+ ├─ src/ui/views/*.js        Home, Notas, nota, busca, Organizar, Pessoas, Lixeira, Configurações
  ├─ src/ui/tree.js           árvore acessível (padrão Treeview do ARIA APG)
  ├─ src/ui/dialogs.js        janelas <dialog> e menus de ações
  ├─ src/app/persistence.js   relógio de 5 s, diário de mudanças, mesclagem
@@ -60,6 +60,17 @@ Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data
 - **Num Web Worker** (`src/workers/vault.worker.js` e `src/storage/vault-client.js`): listar a pasta, conferir o que mudou por fora, ler, montar os .md, comparar e gravar rodam fora da tela. A cada gravação a página manda só as notas que mudaram (pela chave data, status, local, título, tamanho do texto e tags; a store troca o objeto da nota quando ela muda) e a ordem dos ids; o Worker guarda as notas e remonta a lista. Se o Worker não começar, o mesmo armazenamento roda na página.
 - **Migração**: com a pasta `notas/` vazia, o `notas-workflow-web.json` (ou o `.bak`) é lido uma vez e gravado como `.md`; o `.json` não é alterado.
 - **Desempenho medido** (Chromium, 10 mil / 50 mil notas, com o Worker): abrir 2,5 s / 12 s; gravar 0,46 s / 2,3 s; maior travada digitando 0 / 90 ms (antes do Worker: 211 ms / 1,06 s); tela bloqueada na gravação 0 / 0 (antes: 64 / 335 ms). A busca não muda.
+
+### 2.5 Pessoas
+
+Especificação: [`PESSOAS.md`](PESSOAS.md).
+
+- **Dados** (`src/core/people.js`, sem DOM): `people` (id, nome, cargo, nível, papel, squad, `notebookIds`, `archivedAt`, datas) e `annotations` (id, `personId`, `date` só com o dia `AAAA-MM-DD`, texto em HTML seguro, datas). `installPeople` acrescenta à store as operações (cadastrar, alterar, arquivar, reativar, vincular, desvincular, anotar, excluir anotação para a Lixeira) com Desfazer e os eventos `people-changed` e `annotations-changed`. Um caderno excluído some da lista da pessoa porque a lista só mostra cadernos vivos; o id continua guardado, e restaurar o caderno traz o vínculo de volta.
+- **Mesclagem** (`merge.js`): pessoas e anotações entram como mais dois tipos, com a mesma regra das notas (fica a mais recente; mudou nos dois lados, a anotação perdedora vira cópia “(versão de …)”; marcas de exclusão impedem a volta).
+- **Arquivos** (`src/core/people-vault.js`): `pessoas/<Nome>/_pessoa.md` e `pessoas/<Nome>/<data> <id6>.md`, mais `pessoas/_controle.json` (Lixeira e exclusões). Cabeçalho com `verificacao` (hash), como nas notas: arquivo mudado por fora ganha data nova; pasta renomeada por fora renomeia a pessoa; `.md` novo sem cabeçalho vira anotação com a data do nome do arquivo; arquivo apagado vira exclusão.
+- **Armazenamento** (`VaultSet` em `vault-storage.js`): junta a pasta `notas/` e a `pessoas/` num armazenamento só, separa o que vai para cada uma ao gravar e só cria `pessoas/` no primeiro cadastro. O Worker de gravação usa o `VaultSet`.
+- **Servidor local**: as rotas de arquivos aceitam `area=notas|pessoas`; em `pessoas/` só `_controle.json` na raiz e `.md` um nível abaixo, com as mesmas validações (sem `..`, sem ocultos).
+- **Telas** (`src/ui/views/people.js`): lista `#/pessoas` (tabela nativa com legenda e nome como cabeçalho da linha) e pessoa `#/pessoas/<id>` (h1 nome, h2 Cadastro, Cadernos vinculados e Anotações, h3 com a data por extenso em cada anotação). A colagem com formatação e Ctrl+B / Ctrl+I saíram do editor de notas para `src/ui/richText.js`, usado pelos dois editores.
 
 ## 3. Requisitos
 

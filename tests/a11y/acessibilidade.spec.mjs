@@ -392,3 +392,109 @@ test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o 
   await waitAnnouncement(page, '1 nota encontrada');
   await expect(input).toBeFocused();
 });
+
+// ---- Pessoas -----------------------------------------------------------------------------------
+
+async function peopleSeed(page) {
+  richSeed();
+  await openApp(page, '/#/pessoas');
+  return page.evaluate(() => {
+    const s = window.__nww.store;
+    const { person } = s.createPerson({ name: 'Ana Souza', cargo: 'Engenheira de software', nivel: '3', papel: 'Referência técnica', squad: 'CX Analytics' });
+    s.createPerson({ name: 'Bruno Lima' });
+    const c = s.createPerson({ name: 'Carla Dias' }).person;
+    s.archivePerson(c.id);
+    s.linkNotebooks(person.id, ['nb1', 'nb2']);
+    s.createAnnotation(person.id, { date: '2026-12-01', content: '<p>Conversa de <strong>PDI</strong></p><ul><li><p>meta 1</p></li></ul>' });
+    s.createAnnotation(person.id, { date: '2026-12-10', content: '<table><thead><tr><th>Tema</th><th>Combinado</th></tr></thead><tbody><tr><td>Testes</td><td>Sim</td></tr></tbody></table>' });
+    return person.id;
+  });
+}
+
+test('ACE-20 Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa e nas janelas', async ({ page }) => {
+  const id = await peopleSeed(page);
+  await axe(page, 'Pessoas');
+  await page.getByLabel('Mostrar').selectOption('all');
+  await axe(page, 'Pessoas, todas');
+  await page.locator('#nova-pessoa').click();
+  await axe(page, 'Nova pessoa');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click();
+  await axe(page, 'Nova pessoa com erro');
+  await page.keyboard.press('Escape');
+  await page.goto(`/#/pessoas/${id}`);
+  await expect(page.locator('h1')).toHaveText('Ana Souza');
+  await axe(page, 'Pessoa');
+  await page.locator('#vincular-cadernos').click();
+  await axe(page, 'Vincular cadernos');
+  await page.keyboard.press('Escape');
+  await page.locator('#nova-anotacao').click();
+  await axe(page, 'Nova anotação');
+  await page.keyboard.press('Escape');
+  await page.goto('/#/organizar');
+  await page.getByRole('treeitem', { name: /Pasta Projetos/ }).first().click();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('treeitem', { name: /Caderno Site/ }).click();
+  await expect(page.locator('.pessoas-do-caderno a')).toHaveText('Ana Souza');
+  await axe(page, 'Organizar com pessoas vinculadas');
+});
+
+test('ACE-21 Pessoas: alvos de 24 px, refluxo em 320 px e títulos em ordem', async ({ page }) => {
+  const id = await peopleSeed(page);
+  expect(await smallTargets(page), 'pessoas').toEqual([]);
+  await page.goto(`/#/pessoas/${id}`);
+  await expect(page.locator('h1')).toHaveText('Ana Souza');
+  expect(await smallTargets(page), 'pessoa').toEqual([]);
+  await page.locator('#vincular-cadernos').click();
+  expect(await smallTargets(page), 'vincular').toEqual([]);
+  await page.keyboard.press('Escape');
+  // Um h1 e as seções em h2, cada anotação em h3; nenhum nível pulado.
+  const levels = await page.locator('main :is(h1, h2, h3, h4, h5, h6)').evaluateAll((els) => els.map((e) => Number(e.tagName[1])));
+  expect(levels.filter((l) => l === 1)).toHaveLength(1);
+  for (let i = 1; i < levels.length; i += 1) expect(levels[i] - levels[i - 1], `títulos ${levels.join(',')}`).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const route of ['#/pessoas', `#/pessoas/${id}`]) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await page.waitForTimeout(150);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(sw, route).toBeLessThanOrEqual(320);
+  }
+});
+
+test('ACE-22 Pessoas só com o teclado: Alt+Shift+P, cadastrar, abrir, anotar e voltar, com o foco sempre no lugar', async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press('Alt+Shift+KeyP');
+  await expect(page.locator('h1')).toHaveText('Pessoas');
+  await expect(page.locator('h1')).toBeFocused();
+  // Tab chega em Nova pessoa logo depois do título.
+  await page.keyboard.press('Tab');
+  expect((await activeInfo(page)).text).toContain('Nova pessoa');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Ana Souza');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.tabela-pessoas a', { hasText: 'Ana Souza' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('h1')).toHaveText('Ana Souza');
+  await expect(page.locator('h1')).toBeFocused();
+  await expect(page).toHaveTitle('Ana Souza — Notas Workflow');
+  // Tab a partir do título segue a ordem das seções: Cadastro, Cadernos vinculados, Anotações.
+  const order = [];
+  for (let i = 0; i < 5; i += 1) { await page.keyboard.press('Tab'); order.push((await activeInfo(page)).text.trim()); }
+  expect(order).toEqual(['Alterar', 'Arquivar', 'Vincular cadernos…', 'Nova anotação', 'Mais recentes primeiro']);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog[open] textarea')).toBeFocused();
+  await page.keyboard.type('Primeira conversa');
+  // Tab fica dentro da janela.
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => Boolean(document.activeElement.closest('dialog[open]')))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('article.anotacao')).toHaveCount(1);
+  await expect(page.locator('article.anotacao').getByRole('button', { name: /^Alterar anotação/ })).toBeFocused();
+  // F2 na tela da pessoa abre Alterar.
+  await page.keyboard.press('F2');
+  await expect(page.locator('dialog[open] h2')).toHaveText('Alterar Ana Souza');
+  await page.keyboard.press('Escape');
+});

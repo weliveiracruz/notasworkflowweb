@@ -305,3 +305,26 @@ dialog::backdrop { background: rgba(14, 22, 56, 0.6); }
 dialog.janela-nota { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 0; }
 dialog.janela-nota .nota { box-shadow: none; max-width: none; margin: 0; }
 @media (max-width: 640px) { dialog.janela-nota { width: 100vw; max-width: 100vw; max-height: 100vh; margin: 0; border-radius: 0; } dialog.janela-nota .nota { padding: var(--esp-4); } }
+
+/* ---- Pessoas ---- */
+.tabela-rolagem { overflow-x: auto; }
+.tabela-pessoas th[scope="row"] { font-weight: 400; }
+.tabela-pessoas .pessoa-nome { font-weight: 700; }
+.etiqueta { color: var(--cor-texto-suave); font-size: var(--texto-xs); }
+.col-acoes { white-space: nowrap; }
+.aviso-arquivada { display: inline-block; padding: var(--esp-1) var(--esp-2); border: 1px solid var(--cor-texto-suave); border-radius: 4px; }
+.aviso-arquivada[hidden] { display: none; }
+.cadastro { display: grid; grid-template-columns: max-content 1fr; gap: var(--esp-1) var(--esp-4); margin: 0 0 var(--esp-3); }
+.cadastro dt { font-weight: 700; }
+.cadastro dd { margin: 0; }
+.anotacao { border-top: 1px solid var(--cor-borda); padding-top: var(--esp-3); margin-top: var(--esp-3); }
+.anotacao h3 { margin-bottom: var(--esp-2); }
+.grupo-cadernos { border: 1px solid var(--cor-borda); border-radius: 4px; margin: 0 0 var(--esp-3); padding: var(--esp-2) var(--esp-3); }
+.grupo-cadernos legend { font-weight: 700; padding: 0 var(--esp-1); }
+.caixa { display: flex; gap: var(--esp-2); align-items: center; min-height: 24px; margin: var(--esp-1) 0; }
+.grupo-cadernos .caixa input[type="checkbox"] { width: 24px; height: 24px; min-width: 24px; margin: 0; }
+.janela-anotacao textarea { width: 100%; }
+.lista-simples { padding-left: var(--esp-4); }
+.voltar { margin: 0 0 var(--esp-2); }
+/* Links de nome em tabela e lista: alvo de pelo menos 24 px (2.5.8). */
+.pessoa-nome, .caderno-nome, .pessoas-do-caderno a { display: inline-block; min-height: 24px; line-height: 24px; }

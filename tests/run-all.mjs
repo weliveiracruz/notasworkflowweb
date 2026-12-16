@@ -48,7 +48,7 @@ const pw = (file) => () => {
 mkdirSync('reports', { recursive: true });
 let all = true;
 all = run('Build', process.execPath, ['build.mjs']) && all;
-all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', 'tests/unit/core.test.mjs', 'tests/unit/export.test.mjs', 'tests/unit/more.test.mjs', 'tests/unit/vault.test.mjs', 'tests/unit/mdimport.test.mjs', 'tests/unit/tabelas.test.mjs'], nodeTest) && all;
+all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', 'tests/unit/core.test.mjs', 'tests/unit/export.test.mjs', 'tests/unit/more.test.mjs', 'tests/unit/vault.test.mjs', 'tests/unit/mdimport.test.mjs', 'tests/unit/tabelas.test.mjs', 'tests/unit/pessoas.test.mjs'], nodeTest) && all;
 const unit = suites[suites.length - 1];
 if (unit.coverage !== null && unit.coverage < 90) { unit.ok = false; unit.failed = (unit.failed || 0) + 1; unit.note = `cobertura ${unit.coverage}% < 90%`; all = false; }
 for (const [name, dir] of [['Funcional (FUN)', 'tests/e2e'], ['Acessibilidade (ACE)', 'tests/a11y'], ['Segurança (SEG)', 'tests/security'], ...(quick ? [] : [['Desempenho (PERF)', 'tests/perf']])]) {

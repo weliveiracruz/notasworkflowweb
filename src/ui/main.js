@@ -36,6 +36,7 @@ import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
 import { renderOrganize } from './views/organize.js';
 import { renderTrash } from './views/trash.js';
+import { renderPeople } from './views/people.js';
 import { renderSettings } from './views/settings.js';
 
 /* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__, __VAULT_WORKER_CODE__ */
@@ -69,6 +70,7 @@ const ROUTES = [
   ['', 'Home'],
   ['notas', 'Notas'],
   ['organizar', 'Organizar'],
+  ['pessoas', 'Pessoas'],
   ['lixeira', 'Lixeira'],
   ['configuracoes', 'Configurações'],
 ];
@@ -316,6 +318,7 @@ function renderBase(route, main) {
     case 'notas': return renderNotes(ctx, main, route.params);
     case 'busca': return renderSearch(ctx, main, route.params);
     case 'organizar': return renderOrganize(ctx, main, route.params);
+    case 'pessoas': return renderPeople(ctx, main, route.params, route.arg);
     case 'lixeira': return renderTrash(ctx, main, route.params);
     case 'configuracoes': return renderSettings(ctx, main, route.params);
     default: return renderHome(ctx, main, route.params);
@@ -766,6 +769,7 @@ async function runAction(action) {
   } else if (action === 'home') ctx.navigate('#/');
   else if (action === 'notes') ctx.navigate('#/notas');
   else if (action === 'organize') ctx.navigate('#/organizar');
+  else if (action === 'people') ctx.navigate('#/pessoas');
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
 }

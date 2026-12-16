@@ -9,6 +9,7 @@ export const SHORTCUT_ACTIONS = [
   ['home', 'Ir para a Home'],
   ['notes', 'Ir para Notas'],
   ['organize', 'Ir para Organizar'],
+  ['people', 'Ir para Pessoas'],
   ['summary', 'Anunciar o resumo dos status'],
   ['shortcuts', 'Lista de atalhos'],
 ];

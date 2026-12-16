@@ -27,12 +27,19 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | UNI-30 a 35, 46 | Exportação Markdown, HTML e Word, zip, nomes de arquivo, zip comprimido |
 | UNI-43, 48 | Modelo (tags, marcas, Lixeira, ids) e HTML de páginas comuns |
 | UNI-50, 51, 52 | Planilha: modelo legível; linhas do Excel (textos compartilhados, texto rico, quebras de linha, zip comprimido) viram notas sem perder texto; pastas e cadernos existentes usados e os que faltam criados; título longo, status desconhecido, colunas extras e .json em lista |
+| PES-01 a 08 | Pessoas: cadastro só com o nome, nome repetido, ordem alfabética, alterar mantém vínculos e anotações, arquivar/reativar/desfazer, cadernos em várias pessoas, caderno excluído e restaurado, ordem das anotações (critério 11), mesclagem, arquivos em `pessoas/` (criada só no primeiro cadastro, nada em `notas/`), mudanças feitas por fora e validação de caminhos do servidor |
 | UNI-49 | Atalhos padrão Ctrl+Shift+F e Ctrl+Shift+B, migração dos antigos e combinações do navegador recusadas |
 
 ### Funcional (FUN)
 
 | ID | Caso |
 | --- | --- |
+| FUN-PES-01 | Pessoas no menu de todas as telas, entre Organizar e Lixeira; Alt+Shift+P; salvar sem nome mostra o erro e mantém os outros campos; cadastro só com o nome; ordem alfabética; colunas; nome repetido salva e avisa; Esc cancela (critérios 1 a 4) |
+| FUN-PES-02 | F2 abre Alterar preenchido; alterar mantém cadernos e anotações; Arquivar sem pergunta, foco na próxima, Desfazer; Arquivadas com tudo completo e “Pessoa arquivada”; Reativar; filtro Squad e Sem squad (critérios 5 e 6) |
+| FUN-PES-03 | Vincular três cadernos de uma vez (agrupados por pasta); notas no mesmo lugar; caderno em duas pessoas e desvincular de uma; Organizar mostra Pessoas vinculadas; renomear, mover, excluir e restaurar o caderno; nome do caderno abre Notas filtrada (critérios 7 a 9) |
+| FUN-PES-04 | Nova anotação com foco no Texto e data de hoje; só naquela pessoa; 10/12, 01/12 e 15/12 mostradas em ordem; Mais recentes primeiro; trocar a data reposiciona sem tirar o foco; Delete com confirmação, Lixeira e restaurar (critérios 10 a 12) |
+| FUN-PES-05 | Reabrir mostra tudo; arquivos em `pessoas/`; nada em `notas/`, na Home, em Notas nem na busca (critérios 13 e 14) |
+| ACE-20 a 22 | Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa, nas janelas e em Organizar; alvos de 24 px; refluxo em 320 px; títulos sem pular nível; fluxo completo só com o teclado, com ordem de Tab e foco conferidos (critério 15) |
 | ACE-19 | Campo Buscar notas: nome “Buscar notas” sem descrição (conferido na árvore de acessibilidade do Chrome); região de pesquisa sem nome repetido; resultados continuam anunciados |
 | ACE-18 | Campo Conteúdo: nome acessível só “Conteúdo”, sem descrição; dica de marcação visível abaixo do campo |
 | FUN-IM-01 | Configurações: baixar o modelo (.xlsx legível), importar planilha e .json com notas nas pastas e cadernos certos e texto igual; arquivo errado dá erro claro sem importar nada |

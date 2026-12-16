@@ -32,6 +32,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#nota">A janela da nota</a></li>
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
 <li><a href="#organizar">Organizar pastas, cadernos e notas</a></li>
+<li><a href="#pessoas">Pessoas: o time, cadernos e anotações</a></li>
 <li><a href="#busca">Buscar</a></li>
 <li><a href="#lixeira">Lixeira e desfazer</a></li>
 <li><a href="#documentos">Documentos: importar e exportar</a></li>
@@ -140,6 +141,16 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <h2 id="organizar">Organizar pastas, cadernos e notas</h2>
 <p>A tela <strong>Organizar</strong> tem uma árvore com as pastas, os cadernos, “Sem pasta” e “Notas soltas”. Logo abaixo da árvore, uma tabela mostra as notas do item escolhido, uma por linha (numa pasta, também as dos cadernos dela). Na árvore, Enter abre o ramo ou, num caderno, leva o foco à primeira nota da tabela; <kbd>F2</kbd> renomeia; <kbd>Delete</kbd> exclui; <kbd>Ctrl+Shift+Setas</kbd> muda a ordem de pastas e cadernos (o caderno muda de lugar só dentro da pasta dele). Os botões Renomear…, Mover para… e Excluir… fazem o mesmo; para criar, use o botão Criar… do topo. Excluir uma pasta ou um caderno exclui o que está dentro, e a pergunta diz quantos cadernos e notas. Na tabela, <kbd>F2</kbd> renomeia a nota, <kbd>Delete</kbd> a exclui, e o botão Ações tem também Renomear….</p>
 
+<h2 id="pessoas">Pessoas: o time, cadernos e anotações</h2>
+<p>A tela <strong>Pessoas</strong> (<kbd>Alt+Shift+P</kbd>, no Mac <kbd>Option+Shift+P</kbd>) guarda o cadastro de cada pessoa do time, os cadernos ligados a ela e um histórico de anotações com data, para conversas de acompanhamento.</p>
+<ul>
+<li><strong>Nova pessoa</strong>: só o Nome é obrigatório. Cargo, Nível (número ou nome), Papel e Squad sugerem os valores já usados. Nome repetido é salvo, com o aviso “Já existe outra pessoa com este nome”.</li>
+<li>Na tabela, <kbd>Enter</kbd> no nome abre a pessoa e <kbd>F2</kbd> na linha altera o cadastro. <strong>Arquivar</strong> tira a pessoa das ativas sem apagar nada (aparece o Desfazer); em <strong>Mostrar: Arquivadas</strong>, <strong>Reativar</strong> devolve. O filtro <strong>Squad</strong> mostra uma squad ou quem está sem squad.</li>
+<li>Na pessoa: <strong>Vincular cadernos…</strong> abre os cadernos agrupados por pasta; marque quantos quiser (ou crie um com Novo caderno…, que já vem marcado). O vínculo é só uma referência: o caderno e as notas continuam onde estão. O nome do caderno abre a tela Notas filtrada por ele. Em Organizar, o caderno escolhido mostra as Pessoas vinculadas.</li>
+<li><strong>Nova anotação</strong> abre o editor com o foco no Texto e a Data de hoje (troque para registrar uma conversa que já aconteceu). O texto aceita a mesma marcação das notas, tabelas e colar do Word e do Excel, e é salvo sozinho. <kbd>Esc</kbd> salva e fecha. Cada anotação tem um título com a data por extenso, então a tecla de títulos do leitor de tela salta de uma a outra. <strong>Mais recentes primeiro</strong> inverte a ordem e fica lembrado. <kbd>Delete</kbd> numa anotação exclui, com confirmação, e ela fica 30 dias na Lixeira.</li>
+<li>As anotações não aparecem na Home, em Notas, na busca nem na exportação de notas. Ficam na pasta <code>pessoas</code>, ao lado de <code>notas</code>, uma pasta por pessoa com um arquivo <code>.md</code> por anotação, e vão para os outros computadores pelo OneDrive como as notas.</li>
+</ul>
+
 <h2 id="busca">Buscar</h2>
 <p><kbd>Ctrl+Shift+B</kbd> (<kbd>Control+Shift+B</kbd> no Mac) leva ao campo <strong>Buscar notas</strong>. Os resultados aparecem enquanto você digita, sem tirar o foco do campo, numa tabela com uma nota por linha (Título, Status, Local e Ações), da mais relevante para a menos relevante. <kbd>Seta para baixo</kbd> vai para os resultados; <kbd>Esc</kbd> limpa e volta.</p>
 <ul>
@@ -234,6 +245,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Ir para a Home</td><td><kbd>Alt+Shift+H</kbd></td><td><kbd>Option+Shift+H</kbd></td></tr>
 <tr><td>Ir para Notas</td><td><kbd>Alt+Shift+L</kbd></td><td><kbd>Option+Shift+L</kbd></td></tr>
 <tr><td>Ir para Organizar</td><td><kbd>Alt+Shift+O</kbd></td><td><kbd>Option+Shift+O</kbd></td></tr>
+<tr><td>Ir para Pessoas</td><td><kbd>Alt+Shift+P</kbd></td><td><kbd>Option+Shift+P</kbd></td></tr>
 <tr><td>Anunciar o resumo dos status</td><td><kbd>Alt+Shift+R</kbd></td><td><kbd>Option+Shift+R</kbd></td></tr>
 <tr><td>Lista de atalhos</td><td><kbd>Alt+Shift+K</kbd></td><td><kbd>Option+Shift+K</kbd></td></tr>
 <tr><td>Salvar agora</td><td><kbd>Ctrl+S</kbd></td><td><kbd>Cmd+S</kbd></td></tr>
@@ -252,6 +264,8 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Posição 2 de 5</td><td>Uma nota, pasta ou caderno mudou de ordem.</td></tr>
 <tr><td>Agora em: Caderno Site (pasta Projetos)</td><td>A nota foi movida.</td></tr>
 <tr><td>Nota excluída: título</td><td>A nota foi para a Lixeira.</td></tr>
+<tr><td>Ana Souza arquivada / Ana Souza reativada</td><td>A pessoa foi arquivada ou voltou para as ativas.</td></tr>
+<tr><td>3 cadernos vinculados / PDI Ana desvinculado</td><td>Os cadernos da pessoa mudaram.</td></tr>
 <tr><td>12 notas encontradas / Nenhuma nota encontrada</td><td>Resultado da busca.</td></tr>
 <tr><td>Nota salva</td><td><kbd>Ctrl+S</kbd>.</td></tr>
 <tr><td>Não foi possível salvar as notas. Tentando de novo em 5 segundos.</td><td>Falha de gravação (o texto continua na memória e no navegador).</td></tr>

@@ -113,7 +113,7 @@ export function listPeople(people, { show = 'active', squad = '' } = {}) {
   return people
     .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt))
     .filter((p) => (!squad ? true : squad === NO_SQUAD ? !p.squad : fold(p.squad) === fold(squad)))
-    .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.id, b.id));
+    .sort((a, b) => collator.compare(a.name, b.name) || String(a.createdAt).localeCompare(String(b.createdAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** Valores já usados num campo (para sugerir), sem repetir variações de maiúsculas e acentos. */

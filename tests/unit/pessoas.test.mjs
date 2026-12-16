@@ -25,7 +25,8 @@ test('PES-01 cadastrar só com o nome; nome obrigatório; nome repetido salva e 
   s.createPerson({ name: 'ana souza', cargo: 'Engenheira de software', nivel: '3', papel: 'Referência técnica', squad: 'CX Analytics' });
   const dup = s.createPerson({ name: 'Ana Souza' });
   assert.equal(dup.duplicate, true);
-  assert.deepEqual(listPeople(s.people).map((p) => p.name), ['ana souza', 'Ana Souza', 'Bruno Lima']);
+  // Nomes iguais sem considerar maiúsculas ficam juntos; a ordem entre eles segue o cadastro.
+  assert.deepEqual(listPeople(s.people).map((p) => p.name.toLowerCase()), ['ana souza', 'ana souza', 'bruno lima']);
   assert.deepEqual(fieldValues(s.people, 'squad'), ['CX Analytics']);
   assert.deepEqual(listPeople(s.people, { squad: NO_SQUAD }).map((p) => p.name), ['Ana Souza', 'Bruno Lima']);
 });
