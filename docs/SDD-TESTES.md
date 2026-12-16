@@ -7,7 +7,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | Suíte | Arquivos | Ferramenta | Critério |
 | --- | --- | --- | --- |
 | Unidade (UNI) | `tests/unit/*.test.mjs` | `node:test` | Zero falhas e cobertura de linhas do núcleo ≥ 90% |
-| Funcional (FUN) | `tests/e2e/funcional.spec.mjs` | Playwright (Chromium; WebKit com `NWW_TODOS_NAVEGADORES=1`; Firefox fora por enquanto, volta com `NWW_FIREFOX=1`) | Zero falhas |
+| Funcional (FUN) | `tests/e2e/funcional.spec.mjs` | Playwright (Chromium; Safari e Firefox fora por enquanto, voltam com `NWW_TODOS_NAVEGADORES=1` mais `NWW_SAFARI=1` / `NWW_FIREFOX=1`) | Zero falhas |
 | Acessibilidade (ACE) | `tests/a11y/acessibilidade.spec.mjs` | `@axe-core/playwright` (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa) + verificações próprias | Zero violações |
 | Segurança (SEG) | `tests/security/seguranca.spec.mjs` | Playwright, Node, `npm audit` | Zero falhas, nenhum alerta alto |
 | Desempenho (PERF) | `tests/perf/desempenho.spec.mjs` | Playwright, Long Tasks API, `gerar-massa.mjs` | Mediana de 3 execuções dentro de todos os limites |

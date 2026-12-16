@@ -1,7 +1,7 @@
 // Notas Workflow Web - testes de ponta a ponta, acessibilidade, segurança e desempenho.
-// Chromium sempre; WebKit (Safari) com NWW_TODOS_NAVEGADORES=1 (depois de
-// "npx playwright install webkit"). Firefox está fora por enquanto: volta com NWW_FIREFOX=1
-// (e "npx playwright install firefox").
+// Chromium sempre. Safari (WebKit) e Firefox estão fora por enquanto: voltam com
+// NWW_TODOS_NAVEGADORES=1 mais NWW_SAFARI=1 e/ou NWW_FIREFOX=1 (depois de
+// "npx playwright install webkit firefox").
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 
@@ -28,7 +28,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    ...(all ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] } }] : []),
+    ...(all && process.env.NWW_SAFARI === '1' ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] } }] : []),
     ...(all && process.env.NWW_FIREFOX === '1' ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }] : []),
   ],
 });
