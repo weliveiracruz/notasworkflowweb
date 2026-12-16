@@ -568,9 +568,8 @@ test('FUN-CORRUPT arquivo de controle danificado: as notas abrem assim mesmo e e
   seed({ notes: [{ title: 'Boa' }] });
   await openApp(page);
   await flushSave(page);
-  await page.close();
   fs.writeFileSync(`${VAULT_DIR}/_controle.json`, '{ quebrado');
-  const page2 = await page.context().newPage();
+  const page2 = page;
   await openApp(page2);
   await expect(page2.locator('a.cartao-titulo')).toHaveText(['Boa']);
   await page2.evaluate(() => { window.__nww.persistence.dirty = true; return window.__nww.persistence.save({ force: true }); });
@@ -647,11 +646,13 @@ test('FUN-MODO-C sem File System Access e sem servidor: usa o navegador e avisa'
   await expect(page.locator('a.cartao-titulo')).toHaveText(['No navegador']);
 });
 
-test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .md nela', async ({ page }) => {
+test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .md nela', async ({ page, browserName }) => {
+  // O Safari (WebKit) não tem como gravar numa pasta escolhida: lá a ferramenta usa o servidor local.
+  test.skip(browserName === 'webkit', 'pasta escolhida só no Chrome, Edge e Firefox (OPFS); Safari usa o servidor local');
   const fs = await import('node:fs');
   const html = fs.readFileSync('dist/index.html', 'utf8');
-  await page.route('http://localhost:4998/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
-  await page.addInitScript(() => {
+  await page.context().route('http://localhost:4998/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
+  await page.context().addInitScript(() => {
     // Pasta simulada: o sistema de arquivos privado do navegador (mesma API dos arquivos reais).
     window.showDirectoryPicker = async () => navigator.storage.getDirectory();
     const P = window.FileSystemDirectoryHandle && window.FileSystemDirectoryHandle.prototype;
@@ -685,9 +686,12 @@ test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .m
     await window.__nww.persistence.checkExternal();
   });
   expect(await page.evaluate(() => window.__nww.store.notes[0].content)).toContain('mudado por fora');
-  await page.reload();
-  await page.waitForSelector('body.pronto');
-  await expect(page.locator('a.cartao-titulo')).toHaveText(['Na pasta']);
+  // Abrir de novo (numa página nova: o Chromium do GitHub Actions fecha ao recarregar com a pasta aberta).
+  await page.evaluate(() => window.__nww.persistence.save({ force: true }));
+  const again = await page.context().newPage();
+  await again.goto('http://localhost:4998/');
+  await again.waitForSelector('body.pronto');
+  await expect(again.locator('a.cartao-titulo')).toHaveText(['Na pasta']);
 });
 
 test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota, com Título, Status, Local e Ações', async ({ page }) => {
@@ -1007,6 +1011,8 @@ test('FUN-COLAR-TABELA colar do Excel e do Word vira tabela; Ctrl+Shift+V cola s
     dt.setData('text/plain', t);
     document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }, [html, text]);
+  const info = await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'x'); const ev = new ClipboardEvent('paste', { clipboardData: dt }); return { temClipboardData: Boolean(ev.clipboardData), texto: ev.clipboardData && ev.clipboardData.getData('text/plain') }; });
+  console.log('colar sintético', JSON.stringify(info));
   await paste('<table><tr><td>Mês</td><td>Valor</td></tr><tr><td>Jan</td><td>1.200</td></tr></table>', 'Mês\tValor\nJan\t1.200');
   await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |');
   await waitAnnouncement(page, /Tabela colada: 2 linhas e 2 colunas/);
@@ -1022,7 +1028,8 @@ test('FUN-COLAR-TABELA colar do Excel e do Word vira tabela; Ctrl+Shift+V cola s
   await expect(area).toHaveValue(before);
   // Ctrl+Z desfaz a última colagem com formatação.
   await area.press('Control+z');
-  await expect(area).toHaveValue('Resultado:\n| Mês | Valor |\n| --- | --- |\n| Jan | 1.200 |\n');
+  // O Chromium desfaz só a colagem; o WebKit desfaz a colagem e o Enter juntos.
+  await expect(area).toHaveValue(/^Resultado:\n\| Mês \| Valor \|\n\| --- \| --- \|\n\| Jan \| 1\.200 \|\n?$/);
   await page.getByRole('button', { name: 'Visualizar' }).click();
   const table = page.locator('#nota-visualizacao table');
   await expect(table).toHaveCount(1);

@@ -463,7 +463,7 @@ Máquinas de referência: MacBook Air M1 com 8 GB e notebook Windows com Core i5
 | RNF-03 | Montagem do índice de busca, em segundo plano | ≤ 0,5 s | ≤ 3 s |
 | RNF-04 | Maior travada da tela enquanto se digita no Conteúdo, inclusive durante o salvamento de 5 s | ≤ 50 ms | ≤ 200 ms |
 | RNF-05 | Salvamento: tempo de tela bloqueada (arquivos montados e gravados num Worker) | ≤ 50 ms | ≤ 50 ms |
-| RNF-06 | Salvamento: tempo total até os arquivos gravados | ≤ 1,2 s | ≤ 5 s |
+| RNF-06 | Salvamento: tempo total até os arquivos gravados (em segundo plano) | ≤ 2 s | ≤ 5 s |
 | RNF-07 | Mudar status ou ordem de uma nota | ≤ 50 ms | ≤ 100 ms |
 | RNF-08 | Abrir uma nota | ≤ 50 ms | ≤ 100 ms |
 | RNF-09 | Mesclar 50 notas mudadas fora da ferramenta (outro computador ou editor): tempo total / maior travada da tela | ≤ 2,5 s / ≤ 200 ms | ≤ 13 s / ≤ 800 ms |

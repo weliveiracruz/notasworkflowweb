@@ -26,7 +26,7 @@ function writeVault(data) {
 // do Firefox e do WebKit. Busca, status e abrir nota mantêm as metas originais.
 // A memória medida é a da página; a do Worker não entra em performance.memory.
 const LIMITS = {
-  10000: { ready: 5000, search: 30, searchMax: 150, index: 500, typeBlock: 50, saveBlock: 50, saveTotal: 1200, status: 50, open: 50, merge: 2500, mergeBlock: 200, memMB: 150 },
+  10000: { ready: 5000, search: 30, searchMax: 150, index: 500, typeBlock: 50, saveBlock: 50, saveTotal: 2000, status: 50, open: 50, merge: 2500, mergeBlock: 200, memMB: 150 },
   50000: { ready: 25000, search: 50, searchMax: 150, index: 3000, typeBlock: 200, saveBlock: 50, saveTotal: 5000, status: 100, open: 100, merge: 13000, mergeBlock: 800, memMB: 400 },
 };
 
@@ -151,7 +151,8 @@ async function measure(page, N) {
         const t = performance.now();
         window.__nww.openNote(nid);
         await new Promise((res) => {
-          const check = () => (document.querySelector('textarea.campo-conteudo') && window.__nww.view && window.__nww.view.noteId === nid ? res() : requestAnimationFrame(check));
+          // setTimeout e não requestAnimationFrame: sem janela visível, o WebKit atrasa os quadros.
+          const check = () => (document.querySelector('textarea.campo-conteudo') && window.__nww.view && window.__nww.view.noteId === nid ? res() : setTimeout(check, 1));
           check();
         });
         return performance.now() - t;

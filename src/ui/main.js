@@ -168,6 +168,26 @@ ctx.pickFolder = async () => {
   }
 };
 
+// "Pular para o conteúdo": o Firefox e o Safari não levam o foco ao alvo do link sozinhos, e o
+// endereço (#conteudo) atrapalharia as rotas (#/notas…). Leva o foco ao <main> direto.
+document.addEventListener('click', (e) => {
+  const link = e.target && e.target.closest && e.target.closest('a.pular');
+  if (!link) return;
+  e.preventDefault();
+  const main = $('conteudo');
+  if (main) { main.focus(); main.scrollIntoView({ block: 'start' }); }
+});
+
+// Foco não encoberto (2.4.11): se o elemento focado ficou fora da janela, traz para dentro.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!el || !el.getBoundingClientRect || el === document.body) return;
+  requestAnimationFrame(() => {
+    const r = el.getBoundingClientRect();
+    if (r.height && (r.top < 0 || r.bottom > window.innerHeight)) el.scrollIntoView({ block: 'nearest' });
+  });
+});
+
 function startScreen(remembered) {
   const main = $('conteudo');
   const items = [];
