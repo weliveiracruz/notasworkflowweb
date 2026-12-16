@@ -208,6 +208,20 @@ function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
 
 // ---- tela -------------------------------------------------------------------------------------
 
+/**
+ * Foco depois de fechar uma janela. O Safari devolve o foco ao elemento de antes da janela um
+ * pouco depois; se ele foi redesenhado enquanto a janela estava aberta, o foco cairia no corpo
+ * da página. Põe o foco agora e o devolve se ele cair no corpo logo em seguida.
+ */
+function focusAfterDialog(find) {
+  const put = () => { const el = find(); if (el) focusEl(el); return el; };
+  if (!put()) return;
+  const fix = () => { const a = document.activeElement; if (!a || a === document.body || !a.isConnected) put(); };
+  setTimeout(fix, 0);
+  setTimeout(fix, 60);
+  requestAnimationFrame(() => requestAnimationFrame(fix));
+}
+
 /** Antes de redesenhar: como achar de novo o controle que estava com o foco. */
 function focusKey(root) {
   const a = document.activeElement;
@@ -291,9 +305,14 @@ export function renderPeople(ctx, main, params, arg) {
     }
   }
 
+  const linkOf = (id) => area.querySelector(`a[data-person-id="${CSS.escape(id)}"]`);
+
   async function edit_(p) {
     const saved = await personDialog(ctx, store.getPerson(p.id));
-    if (saved) { announce(`${saved.name} salva`); paint(saved.id); }
+    if (!saved) return;
+    announce(`${saved.name} salva`);
+    paint();
+    focusAfterDialog(() => linkOf(saved.id));
   }
   function archive(p) {
     // Sem pergunta: arquivar não apaga nada e pode ser desfeito.
@@ -319,7 +338,8 @@ export function renderPeople(ctx, main, params, arg) {
     announce(`${saved.name} cadastrada`);
     // Para a pessoa nova aparecer, volta para as ativas se outro filtro a escondesse.
     if (!listPeople(store.people, { show: showSel.value, squad: squadSel.value }).some((x) => x.id === saved.id)) { showSel.value = 'active'; squadSel.value = ''; }
-    paint(saved.id);
+    paint();
+    focusAfterDialog(() => linkOf(saved.id));
   });
   showSel.addEventListener('change', () => paint());
   squadSel.addEventListener('change', () => paint());
@@ -365,7 +385,10 @@ function renderPerson(ctx, main, id) {
     if (!p) { cadastro.replaceChildren(); return; }
     const editBtn = h('button', { type: 'button', class: 'botao secundario', onclick: async () => {
       const saved = await personDialog(ctx, person());
-      if (saved) { announce(`${saved.name} salva`); paintAll(); focusEl(editBtn.isConnected ? editBtn : h1); }
+      if (!saved) return;
+      announce(`${saved.name} salva`);
+      paintAll();
+      focusAfterDialog(() => cadastro.querySelector('button'));
     } }, 'Alterar');
     const toggle = p.archivedAt
       ? h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.reactivatePerson(id); announce(`${p.name} reativada`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Reativar')
@@ -380,7 +403,9 @@ function renderPerson(ctx, main, id) {
     if (!p) { cadernos.replaceChildren(); return; }
     const linkBtn = h('button', { type: 'button', class: 'botao secundario', id: 'vincular-cadernos', onclick: async () => {
       const r = await linkDialog(ctx, person());
-      if (r) paintCadernos();
+      if (!r) return;
+      paintCadernos();
+      focusAfterDialog(() => cadernos.querySelector('#vincular-cadernos'));
     } }, 'Vincular cadernos…');
     const list = store.linkedNotebooks(id);
     let content;
@@ -417,8 +442,8 @@ function renderPerson(ctx, main, id) {
     const p = person();
     if (!p) return;
     const saved = await annotationDialog(ctx, p, a, { onChange: () => paintAnotacoes() });
-    paintAnotacoes(saved ? saved.id : null);
-    if (!saved) focusEl(anotacoes.querySelector('#nova-anotacao'));
+    paintAnotacoes();
+    focusAfterDialog(() => annotationTarget(saved ? saved.id : 'new'));
   }
 
   async function removeAnnotation(a) {
@@ -430,7 +455,16 @@ function renderPerson(ctx, main, id) {
     announce(`Anotação de ${dayLong(a.date)} excluída`);
     showUndo(ctx, 'Anotação excluída.');
     const rest = store.annotationsOf(id, newestFirst);
-    paintAnotacoes(rest[Math.min(i, rest.length - 1)] ? rest[Math.min(i, rest.length - 1)].id : 'new');
+    const next = rest[Math.min(i, rest.length - 1)];
+    paintAnotacoes();
+    focusAfterDialog(() => annotationTarget(next ? next.id : 'new'));
+  }
+
+  /** O botão Alterar da anotação, ou Nova anotação ('new'). */
+  function annotationTarget(annId) {
+    if (annId === 'new') return anotacoes.querySelector('#nova-anotacao');
+    const art = anotacoes.querySelector(`article[data-annotation-id="${CSS.escape(annId)}"]`);
+    return art ? art.querySelector('button') || art : anotacoes.querySelector('#nova-anotacao');
   }
 
   function paintAnotacoes(focusId = null) {
@@ -466,11 +500,7 @@ function renderPerson(ctx, main, id) {
       h('h2', { id: 'pessoa-anotacoes' }, `Anotações (${list.length})`),
       h('div', { class: 'linha-botoes' }, newBtn, orderBtn),
       ...(items.length ? items : [h('p', { class: 'vazio' }, 'Nenhuma anotação ainda.')]));
-    if (focusId === 'new') focusEl(newBtn);
-    else if (focusId) {
-      const art = anotacoes.querySelector(`article[data-annotation-id="${CSS.escape(focusId)}"]`);
-      if (art && !document.querySelector('dialog[open]')) focusEl(art.querySelector('button') || art);
-    }
+    if (focusId) focusEl(annotationTarget(focusId));
   }
 
   function paintAll() {
