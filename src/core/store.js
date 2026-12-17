@@ -6,6 +6,7 @@ import {
   MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso,
 } from './model.js';
 import { installPeople } from './people.js';
+import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
 
 export class StoreError extends Error {}
 
@@ -25,6 +26,7 @@ export class NotesStore {
     if (!this.data.trash) this.data.trash = [];
     if (!this.data.people) this.data.people = [];
     if (!this.data.annotations) this.data.annotations = [];
+    for (const k of CATALOG_KEYS) if (!this.data[k]) this.data[k] = [];
     this.reindex();
     this.version = (this.version || 0) + 1;
   }
@@ -454,6 +456,10 @@ export class NotesStore {
       notes: this.data.notes,
       people: this.data.people,
       annotations: this.data.annotations,
+      squads: this.data.squads || [],
+      roles: this.data.roles || [],
+      cargos: this.data.cargos || [],
+      levels: this.data.levels || [],
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,
@@ -469,3 +475,4 @@ export class NotesStore {
 }
 
 installPeople(NotesStore, StoreError);
+installCatalogs(NotesStore, StoreError);

@@ -1,0 +1,170 @@
+// Notas Workflow Web - cadastros de Pessoas: squads (com os papéis de cada um) e cargos (com os
+// níveis de cada um). Papéis e níveis são listas compartilhadas: um papel criado num squad
+// pode ser escolhido em outro, e um nível criado num cargo pode ser escolhido em outro.
+// Sem DOM. Os campos da pessoa (Squad, Papel, Cargo, Nível) continuam texto livre; estes
+// cadastros só alimentam as sugestões.
+
+import { newId, cleanText, isValidId, isoOr, MAX_NAME, PEOPLE_HOOKS } from './model.js';
+
+/** [lista nos dados, tipo na marca de exclusão] */
+export const CATALOG_KINDS = [['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level']];
+export const CATALOG_KEYS = CATALOG_KINDS.map(([k]) => k);
+export const CATALOG_TYPES = new Set(CATALOG_KINDS.map(([, t]) => t));
+
+const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+const field = (v) => cleanText(v, MAX_NAME);
+const sameName = (a, b) => collator.compare(String(a).trim(), String(b).trim()) === 0;
+
+function sanitizeItem(raw, now, listKey) {
+  if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
+  const name = field(raw.name);
+  if (!name) return null;
+  const out = { id: raw.id, name, createdAt: isoOr(raw.createdAt, now), updatedAt: isoOr(raw.updatedAt, now) };
+  if (listKey) out[listKey] = Array.isArray(raw[listKey]) ? [...new Set(raw[listKey].filter(isValidId))] : [];
+  return out;
+}
+
+export const sanitizeSquad = (raw, now) => sanitizeItem(raw, now, 'roleIds');
+export const sanitizeRole = (raw, now) => sanitizeItem(raw, now, null);
+export const sanitizeCargo = (raw, now) => sanitizeItem(raw, now, 'levelIds');
+export const sanitizeLevel = (raw, now) => sanitizeItem(raw, now, null);
+export const CATALOG_SANITIZE = { squads: sanitizeSquad, roles: sanitizeRole, cargos: sanitizeCargo, levels: sanitizeLevel };
+
+/** Em ordem alfabética (números em ordem numérica: Nível 2 antes de Nível 10). */
+export const byName = (list) => [...list].sort((a, b) => collator.compare(a.name, b.name));
+
+// Squad: papéis (roles). Cargo: níveis (levels).
+const SPEC = {
+  squad: { list: 'squads', child: 'roles', childKind: 'role', link: 'roleIds', what: 'squad', whatChild: 'papel', mustName: 'Digite o nome do squad', mustChild: 'Digite o nome do papel', gone: 'Este squad foi excluído.' },
+  cargo: { list: 'cargos', child: 'levels', childKind: 'level', link: 'levelIds', what: 'cargo', whatChild: 'nível', mustName: 'Digite o nome do cargo', mustChild: 'Digite o nome do nível', gone: 'Este cargo foi excluído.' },
+};
+
+export function installCatalogs(Store, StoreError) {
+  const P = Store.prototype;
+
+  P.catalog = function catalog(key) {
+    if (!Array.isArray(this.data[key])) this.data[key] = [];
+    return this.data[key];
+  };
+  for (const key of CATALOG_KEYS) {
+    Object.defineProperty(P, key, { configurable: true, get() { return this.catalog(key); } });
+  }
+  P.catalogItem = function catalogItem(key, id) {
+    return this.catalog(key).find((x) => x.id === id) || null;
+  };
+  P.catalogByName = function catalogByName(key, name, exceptId = null) {
+    return this.catalog(key).find((x) => x.id !== exceptId && sameName(x.name, name)) || null;
+  };
+
+  /** Papéis ou níveis pelos nomes: reaproveita o que já existe com o mesmo nome, cria o resto. */
+  P.ensureChildren = function ensureChildren(childKey, names) {
+    const ids = [];
+    const created = [];
+    for (const raw of names) {
+      const name = field(raw);
+      if (!name) continue;
+      let item = this.catalogByName(childKey, name);
+      if (!item) {
+        const now = this.now();
+        item = { id: newId(), name, createdAt: now, updatedAt: now };
+        this.catalog(childKey).push(item);
+        created.push(item);
+      }
+      if (!ids.includes(item.id)) ids.push(item.id);
+    }
+    return { ids, created };
+  };
+
+  function save(kind, { id = null, name, childIds = [], newChildren = [] }) {
+    const s = SPEC[kind];
+    const clean = field(name);
+    if (!clean) throw new StoreError(s.mustName);
+    const cur = id ? this.catalogItem(s.list, id) : null;
+    if (id && !cur) throw new StoreError(s.gone);
+    // Os escolhidos primeiro, na ordem em que vieram; depois os novos (ou os já existentes de mesmo nome).
+    const keep = childIds.filter((cid) => this.catalogItem(s.child, cid));
+    const { ids: fromNames, created } = this.ensureChildren(s.child, newChildren);
+    const all = [...new Set([...keep, ...fromNames])];
+    const duplicate = Boolean(this.catalogByName(s.list, clean, id));
+    const now = this.now();
+    let item;
+    if (cur) {
+      item = { ...cur, name: clean, [s.link]: all, updatedAt: now };
+      const list = this.catalog(s.list);
+      list[list.indexOf(cur)] = item;
+    } else {
+      item = { id: newId(), name: clean, [s.link]: all, createdAt: now, updatedAt: now };
+      this.catalog(s.list).push(item);
+    }
+    this.emit({ type: 'catalogs-changed', kind, ids: [item.id] });
+    return { item, duplicate, created };
+  }
+
+  function remove(kind, id) {
+    const s = SPEC[kind];
+    const cur = this.catalogItem(s.list, id);
+    if (!cur) throw new StoreError(s.gone);
+    this.data[s.list] = this.catalog(s.list).filter((x) => x.id !== id);
+    const deletedAt = this.now();
+    this.data.deleted.push({ id, kind, deletedAt });
+    this.emit({ type: 'catalogs-changed', kind, ids: [id] });
+    this.pushUndo(`${s.what === 'squad' ? 'Squad' : 'Cargo'} ${cur.name} de volta`, () => {
+      // Volta com data nova, para valer sobre a marca de exclusão nos outros computadores.
+      this.data.deleted = this.data.deleted.filter((t) => t.id !== id);
+      this.catalog(s.list).push({ ...cur, updatedAt: this.now() });
+      this.emit({ type: 'catalogs-changed', kind, ids: [id] });
+    });
+    return cur;
+  }
+
+  P.createSquad = function createSquad(fields) { return save.call(this, 'squad', fields); };
+  P.updateSquad = function updateSquad(id, fields) { return save.call(this, 'squad', { ...fields, id }); };
+  P.deleteSquad = function deleteSquad(id) { return remove.call(this, 'squad', id); };
+  P.createCargo = function createCargo(fields) { return save.call(this, 'cargo', fields); };
+  P.updateCargo = function updateCargo(id, fields) { return save.call(this, 'cargo', { ...fields, id }); };
+  P.deleteCargo = function deleteCargo(id) { return remove.call(this, 'cargo', id); };
+
+  /** Papéis de um squad (ou níveis de um cargo), na ordem do cadastro. */
+  P.childrenOf = function childrenOf(kind, id) {
+    const s = SPEC[kind];
+    const item = this.catalogItem(s.list, id);
+    return item ? item[s.link].map((cid) => this.catalogItem(s.child, cid)).filter(Boolean) : [];
+  };
+
+  /** Squads que usam o papel / cargos que usam o nível (para mostrar onde já foi usado). */
+  P.usedIn = function usedIn(kind, childId) {
+    const s = SPEC[kind];
+    return byName(this.catalog(s.list).filter((x) => x[s.link].includes(childId)));
+  };
+
+  /** Pessoas com este squad ou cargo (pelo texto do campo, sem diferenciar maiúsculas). */
+  P.peopleWith = function peopleWith(field_, name) {
+    return (this.data.people || []).filter((p) => p[field_] && sameName(p[field_], name));
+  };
+
+  /**
+   * Sugestões para os campos da pessoa. squad/cargo: o texto digitado no campo. Papel: os papéis
+   * do squad digitado (todos, se o squad não for cadastrado). Nível: os níveis do cargo.
+   * Os valores já usados em outras pessoas entram também, depois.
+   */
+  P.suggestionsFor = function suggestionsFor(key, { squad = '', cargo = '' } = {}) {
+    const used = (k) => [...new Set((this.data.people || []).map((p) => p[k]).filter(Boolean))];
+    const names = (list) => list.map((x) => x.name);
+    let base;
+    if (key === 'squad') base = names(byName(this.squads));
+    else if (key === 'cargo') base = names(byName(this.cargos));
+    else if (key === 'papel') {
+      const sq = squad && this.catalogByName('squads', squad);
+      base = sq ? names(this.childrenOf('squad', sq.id)) : names(byName(this.roles));
+      if (sq) return base; // squad cadastrado: só os papéis dele
+    } else if (key === 'nivel') {
+      const cg = cargo && this.catalogByName('cargos', cargo);
+      base = cg ? names(this.childrenOf('cargo', cg.id)) : names(byName(this.levels));
+      if (cg) return base;
+    } else base = [];
+    const seen = new Set(base.map((n) => n.toLocaleLowerCase('pt-BR')));
+    return [...base, ...used(key).filter((n) => !seen.has(n.toLocaleLowerCase('pt-BR'))).sort((a, b) => collator.compare(a, b))];
+  };
+}
+
+PEOPLE_HOOKS.catalogs = CATALOG_SANITIZE;

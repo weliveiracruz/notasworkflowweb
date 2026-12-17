@@ -8,6 +8,7 @@ import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { safeFragment } from '../safeHtml.js';
 import { attachRichPaste, attachFormatKeys } from '../richText.js';
+import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
 import { textToHtml, htmlToText } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { formatDateTime } from '../../core/dates.js';
@@ -28,6 +29,7 @@ export function personDialog(ctx, person = null) {
     className: 'janela-pessoa',
     build(close) {
       const inputs = {};
+      const lists = {};
       const errId = nextId('erro');
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const fields = ['name', ...PERSON_FIELDS].map((key) => {
@@ -42,11 +44,19 @@ export function personDialog(ctx, person = null) {
         const label = h('label', { for: id }, PERSON_FIELD_NAMES[key], key === 'name' ? ' (obrigatório)' : '');
         const parts = [label, input];
         if (key === 'name') parts.push(err);
-        // Sugere os valores já usados no time, para manter o mesmo nome em todas as pessoas.
-        if (listId) parts.push(h('datalist', { id: listId }, ...fieldValues(store.people, key).map((v) => h('option', { value: v }))));
+        // Sugere os squads e cargos cadastrados (o Papel, os papéis do squad; o Nível, os
+        // níveis do cargo) e os valores já usados no time. Dá para digitar outro valor.
+        if (listId) { const dl = h('datalist', { id: listId }); lists[key] = dl; parts.push(dl); }
         if (key === 'nivel') parts.push(h('p', { class: 'dica' }, 'Número ou nome, por exemplo 3 ou Sênior.'));
         return h('div', { class: 'campo' }, ...parts);
       });
+      const fill = (key) => {
+        const values = store.suggestionsFor(key, { squad: inputs.squad.value, cargo: inputs.cargo.value });
+        lists[key].replaceChildren(...values.map((v) => h('option', { value: v })));
+      };
+      for (const key of PERSON_FIELDS) fill(key);
+      inputs.squad.addEventListener('input', () => fill('papel'));
+      inputs.cargo.addEventListener('input', () => fill('nivel'));
       const form = h('form', {
         onsubmit: (e) => {
           e.preventDefault();
@@ -248,6 +258,8 @@ function refocus(root, key) {
 }
 
 export function renderPeople(ctx, main, params, arg) {
+  if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
+  if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
   const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '' };
@@ -344,9 +356,31 @@ export function renderPeople(ctx, main, params, arg) {
   showSel.addEventListener('change', () => paint());
   squadSel.addEventListener('change', () => paint());
 
+  // Novo squad e Novo cargo, ao lado de Nova pessoa; as telas Squads e Cargos pelos links.
+  const squadsLink = h('a', { href: '#/pessoas/squads' });
+  const cargosLink = h('a', { href: '#/pessoas/cargos' });
+  const paintLinks = () => {
+    squadsLink.textContent = `Squads (${store.squads.length})`;
+    cargosLink.textContent = `Cargos (${store.cargos.length})`;
+  };
+  paintLinks();
+  const catalogButton = (kind, id, text) => {
+    const btn = h('button', { type: 'button', class: 'botao secundario', id }, icon('plus'), ` ${text}`);
+    btn.addEventListener('click', async () => {
+      const saved = await catalogDialog(ctx, kind);
+      if (!saved) return;
+      paintLinks();
+      announce(savedMessage(ctx, kind, saved, true));
+    });
+    return btn;
+  };
+  const newSquadBtn = catalogButton('squad', 'novo-squad', 'Novo squad');
+  const newCargoBtn = catalogButton('cargo', 'novo-cargo', 'Novo cargo');
+
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
-    h('div', { class: 'linha-botoes' }, newBtn),
+    h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn),
+    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink),
     h('div', { class: 'filtros-busca' },
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
       h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
@@ -356,6 +390,7 @@ export function renderPeople(ctx, main, params, arg) {
     title: 'Pessoas',
     update(change) {
       const key = focusKey(main);
+      paintLinks();
       paint();
       refocus(main, key);
     },

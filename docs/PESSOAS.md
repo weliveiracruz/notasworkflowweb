@@ -76,6 +76,19 @@ Abrir uma pessoa leva a `#/pessoas/<id>`, com o nome no título da tela e três 
 
 O texto usa o mesmo editor das notas: marcação leve, tabelas, colar do Word e do Excel, verificação ortográfica e limite de 1 MB. Anotações não têm status e não aparecem na Home nem na tela Notas.
 
+## Requisitos: squads e cargos
+
+Pedido de 17/12/2026. Decisões: os campos da pessoa continuam texto livre, com sugestões filtradas; squads e cargos têm telas próprias.
+
+| ID | Requisito |
+| --- | --- |
+| SC-01 | Os botões **Novo squad** e **Novo cargo** ficam ao lado de **Nova pessoa**, na tela Pessoas. Abaixo deles, os links **Squads (N)** e **Cargos (N)** levam às telas próprias, `#/pessoas/squads` e `#/pessoas/cargos`. |
+| SC-02 | **Novo squad**: Nome (obrigatório) e os papéis do squad. Em **Papéis já criados**, caixas de seleção com todos os papéis criados em outros squads, cada uma dizendo em quais squads já é usada. Em **Novo papel**, digita e pressiona Enter (ou **Adicionar papel**) para criar; os novos aparecem numa lista com **Remover**. Um novo com o mesmo nome de um existente (sem diferenciar maiúsculas e acentos) não é duplicado: o existente é marcado e o anúncio diz "QA já existe: marcado". |
+| SC-03 | **Novo cargo**: Nome (obrigatório) e os níveis do cargo, do mesmo jeito: **Níveis já criados** em outros cargos e **Novo nível**. Os níveis ficam na ordem em que foram criados (Júnior, Pleno, Sênior). |
+| SC-04 | Telas **Squads** e **Cargos**: tabela em ordem alfabética (Nome, Papéis ou Níveis, Pessoas, Ações) com **Alterar** (também `F2` na linha) e **Excluir**. Excluir não pergunta, mostra Desfazer e não mexe nas pessoas (o texto do campo continua) nem nos papéis e níveis, que seguem disponíveis para outros squads e cargos. |
+| SC-05 | No cadastro da pessoa, os campos continuam texto livre, mas sugerem: **Squad** e **Cargo**, os cadastrados; **Papel**, os papéis do squad digitado; **Nível**, os níveis do cargo digitado. Sem squad ou cargo cadastrado, sugerem todos os papéis ou níveis e os valores já usados no time. |
+| SC-06 | Squads, papéis, cargos e níveis ficam em `pessoas/_controle.json` (campo `cadastros`), com data de alteração e marca de exclusão, e vão para os outros computadores pela mesma mesclagem (fica a alteração mais recente; a exclusão vale). Ficam fora da exportação de notas. |
+
 ## Dados e armazenamento
 
 Cada pessoa é uma pasta e cada anotação é um arquivo `.md`, seguindo o modelo atual das notas. Os arquivos ficam em `pessoas/`, ao lado de `notas/`: dentro de `notas/`, a ferramenta os leria como notas comuns.
@@ -142,6 +155,9 @@ A funcionalidade está pronta quando todos os itens abaixo passam em teste autom
 15. As telas novas não têm falhas na verificação automática de acessibilidade, e o fluxo completo funciona só com o teclado.
 
 ## Pontos a confirmar (decisões aplicadas)
+
+- [x] **Squads e cargos na pessoa:** sugerir e filtrar, com texto livre (não lista fechada).
+- [x] **Onde gerenciar:** telas próprias, Squads e Cargos, a partir da tela Pessoas.
 
 Sem outra resposta, valeu a opção indicada em cada item. Qualquer uma pode ser mudada depois.
 

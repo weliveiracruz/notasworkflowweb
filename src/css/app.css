@@ -328,3 +328,10 @@ dialog.janela-nota .nota { box-shadow: none; max-width: none; margin: 0; }
 .voltar { margin: 0 0 var(--esp-2); }
 /* Links de nome em tabela e lista: alvo de pelo menos 24 px (2.5.8). */
 .pessoa-nome, .caderno-nome, .pessoas-do-caderno a { display: inline-block; min-height: 24px; line-height: 24px; }
+/* Squads e cargos */
+.cadastros { margin: 0 0 var(--esp-3); }
+.cadastros a { display: inline-block; min-height: 24px; line-height: 24px; }
+.linha-campo { display: flex; gap: var(--esp-2); flex-wrap: wrap; align-items: center; }
+.linha-campo input { flex: 1 1 12rem; }
+.janela-cadastro .caixa .dica { margin-inline-start: var(--esp-2); }
+.janela-cadastro .lista-simples li { display: flex; gap: var(--esp-2); align-items: center; min-height: 24px; }

@@ -465,7 +465,8 @@ export class ServerVaultBackend {
 
 // ---- as duas pastas juntas: notas/ e pessoas/ ---------------------------------------------
 
-const PEOPLE_KINDS = new Set(['person', 'annotation']);
+const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level']);
+const CATALOGS = ['squads', 'roles', 'cargos', 'levels'];
 const join = (a, b) => ({ exists: true, mtime: hash(`${a.mtime}|${b.mtime}`), size: a.size + b.size });
 
 /**
@@ -543,6 +544,7 @@ export class VaultSet {
       ...n.data,
       people: pd.people,
       annotations: pd.annotations,
+      ...Object.fromEntries(CATALOGS.map((k) => [k, pd[k] || []])),
       deleted: [...(n.data.deleted || []), ...pd.deleted],
       trash: [...(n.data.trash || []), ...pd.trash],
     };
@@ -561,9 +563,11 @@ export class VaultSet {
     const notesSnap = { ...snap, deleted: deleted.filter((t) => !PEOPLE_KINDS.has(t.kind)), trash: trash.filter((e) => !PEOPLE_KINDS.has(e.kind)) };
     delete notesSnap.people;
     delete notesSnap.annotations;
+    for (const k of CATALOGS) delete notesSnap[k];
     const peopleSnap = {
       people: snap.people || [],
       annotations: snap.annotations || [],
+      ...Object.fromEntries(CATALOGS.map((k) => [k, snap[k] || []])),
       deleted: deleted.filter((t) => PEOPLE_KINDS.has(t.kind)),
       trash: trash.filter((e) => PEOPLE_KINDS.has(e.kind)),
     };
@@ -574,7 +578,7 @@ export class VaultSet {
     const { notesSnap, peopleSnap } = this.split(snap);
     const a = await this.notes.saveSnapshot(notesSnap);
     // A pasta pessoas/ só nasce no primeiro cadastro.
-    const any = peopleSnap.people.length || peopleSnap.annotations.length || this.people.records.size;
+    const any = peopleSnap.people.length || peopleSnap.annotations.length || CATALOGS.some((k) => peopleSnap[k].length) || this.people.records.size;
     const b = any ? await this.people.saveSnapshot(peopleSnap) : signature([]);
     return join(a, b);
   }

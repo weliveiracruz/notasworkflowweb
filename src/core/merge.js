@@ -6,7 +6,7 @@
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE } from './model.js';
 
 
-const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation']];
+const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation'], ['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level']];
 
 function stamp(x) {
   return parseIso(x && x.updatedAt) || 0;
@@ -121,7 +121,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
     if (n.folderId && !folderIds.has(n.folderId)) return { ...n, folderId: null };
     return n;
   });
-  const liveIds = new Set([...out.notes, ...out.notebooks, ...out.folders, ...out.people, ...out.annotations].map((x) => x.id));
+  const liveIds = new Set(KINDS.flatMap(([k]) => out[k] || []).map((x) => x.id));
   out.trash = mergeTrash(local.trash, remote.trash, now, liveIds);
   const orderedAt = {};
   for (const [key] of KINDS) {
@@ -137,7 +137,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
 /** Importação: junta por ID e fica com a versão alterada por último (sem cópias de conflito). */
 export function importInto(local, incoming, now = Date.now()) {
   const before = new Set([...local.notes, ...local.notebooks, ...local.folders].map((x) => x.id));
-  const { data } = merge(local, { people: [], annotations: [], ...incoming, deleted: [], trash: [] }, { now });
+  const { data } = merge(local, { people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], ...incoming, deleted: [], trash: [] }, { now });
   const counts = { notes: 0, notebooks: 0, folders: 0 };
   for (const [key] of KINDS.slice(0, 3)) {
     const inc = new Set(incoming[key].map((x) => x.id));
@@ -271,7 +271,7 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
   // Pastas, cadernos, pessoas, anotações, Lixeira e marcas: listas pequenas, pela mesclagem completa.
   const places = merge({ ...local, notes: [] }, { ...res.rest, notes: [] }, { now }).data;
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-  for (const k of ['folders', 'notebooks', 'people', 'annotations']) {
+  for (const k of ['folders', 'notebooks', 'people', 'annotations', 'squads', 'roles', 'cargos', 'levels']) {
     if (!same(places[k] || [], local[k] || [])) changed = true;
     local[k] = places[k] || [];
   }

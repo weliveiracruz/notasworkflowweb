@@ -70,7 +70,7 @@ export function parseIso(value) {
 
 const CANON_RE = /^\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d{3}Z$/;
 
-function isoOr(value, fallback) {
+export function isoOr(value, fallback) {
   // Já no formato do toISOString(): usa como está (rápido com 100 mil notas).
   if (typeof value === 'string' && CANON_RE.test(value)) return value;
   const t = parseIso(value);
@@ -141,7 +141,7 @@ export function makeNotebook({ name, folderId = null, color, now }) {
 export const PEOPLE_HOOKS = {};
 
 export function emptyData() {
-  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], deleted: [], trash: [], orderedAt: {} };
+  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], deleted: [], trash: [], orderedAt: {} };
 }
 
 function sanitizeFolder(raw, now) {
@@ -201,7 +201,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
 
 function sanitizeTombstone(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
-  const kind = ['note', 'notebook', 'folder', 'person', 'annotation'].includes(raw.kind) ? raw.kind : 'note';
+  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level'].includes(raw.kind) ? raw.kind : 'note';
   return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
 }
 
@@ -237,6 +237,14 @@ export function sanitizeData(raw, now = nowIso()) {
   for (const raw of Array.isArray(src.annotations) ? src.annotations : []) {
     const v = PEOPLE_HOOKS.sanitizeAnnotation ? PEOPLE_HOOKS.sanitizeAnnotation(raw, now) : null;
     if (v && !seen.has(v.id)) { seen.add(v.id); out.annotations.push(v); }
+  }
+  // Cadastros de Pessoas: squads, papéis, cargos e níveis (catalogs.js).
+  for (const key of ['squads', 'roles', 'cargos', 'levels']) {
+    const fn = PEOPLE_HOOKS.catalogs && PEOPLE_HOOKS.catalogs[key];
+    for (const raw of Array.isArray(src[key]) && fn ? src[key] : []) {
+      const v = fn(raw, now);
+      if (v && !seen.has(v.id)) { seen.add(v.id); out[key].push(v); }
+    }
   }
   for (const t of Array.isArray(src.deleted) ? src.deleted : []) {
     const v = sanitizeTombstone(t, now);

@@ -137,7 +137,9 @@ export function buildPeopleLayout(snap, prev = new Map()) {
     files.set(path, annotationFile(a));
     hashes.set(path, hash(files.get(path)));
   }
-  const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
+  // Squads, papéis, cargos e níveis: listas pequenas, gravadas no arquivo de controle.
+  const cadastros = { squads: snap.squads || [], papeis: snap.roles || [], cargos: snap.cargos || [], niveis: snap.levels || [] };
+  const control = { formato: 'notas-workflow-pessoas', versao: 1, cadastros, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
   return { files, hashes, dirs, pathById };
@@ -228,7 +230,9 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       for (const id of gone) { vanished.push({ id, kind }); deleted.push({ id, kind, deletedAt: nowIso }); }
     }
   }
-  return { data: { people, annotations, deleted, trash }, pathById, vanished };
+  const cad = ctl.cadastros && typeof ctl.cadastros === 'object' ? ctl.cadastros : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return { data: { people, annotations, squads: list(cad.squads), roles: list(cad.papeis), cargos: list(cad.cargos), levels: list(cad.niveis), deleted, trash }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */
