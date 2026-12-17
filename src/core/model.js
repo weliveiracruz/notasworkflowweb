@@ -141,7 +141,7 @@ export function makeNotebook({ name, folderId = null, color, now }) {
 export const PEOPLE_HOOKS = {};
 
 export function emptyData() {
-  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], deleted: [], trash: [], orderedAt: {} };
+  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], deleted: [], trash: [], orderedAt: {} };
 }
 
 function sanitizeFolder(raw, now) {
@@ -201,7 +201,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
 
 function sanitizeTombstone(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
-  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level'].includes(raw.kind) ? raw.kind : 'note';
+  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company'].includes(raw.kind) ? raw.kind : 'note';
   return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
 }
 
@@ -239,7 +239,7 @@ export function sanitizeData(raw, now = nowIso()) {
     if (v && !seen.has(v.id)) { seen.add(v.id); out.annotations.push(v); }
   }
   // Cadastros de Pessoas: squads, papéis, cargos e níveis (catalogs.js).
-  for (const key of ['squads', 'roles', 'cargos', 'levels']) {
+  for (const key of ['squads', 'roles', 'cargos', 'levels', 'companies']) {
     const fn = PEOPLE_HOOKS.catalogs && PEOPLE_HOOKS.catalogs[key];
     for (const raw of Array.isArray(src[key]) && fn ? src[key] : []) {
       const v = fn(raw, now);

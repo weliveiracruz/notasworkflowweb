@@ -335,3 +335,5 @@ dialog.janela-nota .nota { box-shadow: none; max-width: none; margin: 0; }
 .linha-campo input { flex: 1 1 12rem; }
 .janela-cadastro .caixa .dica { margin-inline-start: var(--esp-2); }
 .janela-cadastro .lista-simples li { display: flex; gap: var(--esp-2); align-items: center; min-height: 24px; }
+.resumo-squad { margin: 0 0 var(--esp-2); font-weight: 600; }
+.resumo-squad[hidden] { display: none; }

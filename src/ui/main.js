@@ -539,8 +539,8 @@ ctx.exportData = () => {
   const snap = { ...ctx.store.snapshot() };
   delete snap.people;
   delete snap.annotations;
-  for (const k of ['squads', 'roles', 'cargos', 'levels']) delete snap[k];
-  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level'].includes(t.kind));
+  for (const k of ['squads', 'roles', 'cargos', 'levels', 'companies']) delete snap[k];
+  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company'].includes(t.kind));
   snap.trash = snap.trash.filter((e) => e.kind !== 'annotation');
   const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();

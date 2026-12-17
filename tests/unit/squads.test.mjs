@@ -11,6 +11,8 @@ import { Persistence } from '../../src/app/persistence.js';
 import { VaultSet } from '../../src/storage/vault-storage.js';
 import { merge } from '../../src/core/merge.js';
 import { sanitizeData } from '../../src/core/model.js';
+import { companyCounts, companyText } from '../../src/core/catalogs.js';
+import { personFile, readPeople } from '../../src/core/people-vault.js';
 
 const store = () => new NotesStore(undefined, { device: 'Mac' });
 const names = (list) => list.map((x) => x.name);
@@ -163,4 +165,25 @@ test('SQ-06 editar os .md num editor: linha nova, squad renomeado, nível apagad
   assert.ok(!/^- II /m.test(readFileSync(md('_niveis.md'), 'utf8')));
   const b = await session();
   assert.deepEqual(names(b.s.childrenOf('squad', cx.id)), ['Tech Lead', 'QA', 'Designer']);
+});
+
+test('SQ-07 empresa: lista sem duplicar, contagem por empresa, e pessoa gravada antes do campo não conta como mudada', () => {
+  const s = store();
+  s.createPerson({ name: 'Ana', squad: 'CX', empresa: 'Itaú' });
+  s.createPerson({ name: 'Bruno', squad: 'CX', empresa: 'itau' });
+  s.createPerson({ name: 'Carla', squad: 'CX', empresa: 'Accenture' });
+  s.createPerson({ name: 'Davi', squad: 'CX' });
+  assert.deepEqual(names(s.companies), ['Itaú', 'Accenture']);
+  const bruno = s.people.find((p) => p.name === 'Bruno');
+  s.updatePerson(bruno.id, { empresa: 'Stefanini' });
+  assert.deepEqual(names(s.companies), ['Itaú', 'Accenture', 'Stefanini']);
+  const counts = companyCounts(s.people);
+  assert.deepEqual(counts, [['Accenture', 1], ['Itaú', 1], ['Stefanini', 1], ['Sem empresa', 1]]);
+  assert.equal(companyText(companyCounts([{ empresa: 'Itaú' }, { empresa: 'itau' }, { empresa: 'Itaú' }, { empresa: 'X' }])), 'Itaú 3, X 1');
+  // Arquivo _pessoa.md de antes do campo Empresa: mesma verificação, data não muda.
+  const old = { ...s.people[3], empresa: '' };
+  const text = personFile(old).replace(/^empresa: .*\n/m, '');
+  const r = readPeople({ files: [{ path: 'Davi/_pessoa.md', mtime: Date.now() + 99999, text }], dirs: ['Davi'] });
+  assert.equal(r.data.people[0].updatedAt, old.updatedAt);
+  assert.equal(r.data.people[0].empresa, '');
 });

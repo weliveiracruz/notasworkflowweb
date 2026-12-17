@@ -460,6 +460,7 @@ export class NotesStore {
       roles: this.data.roles || [],
       cargos: this.data.cargos || [],
       levels: this.data.levels || [],
+      companies: this.data.companies || [],
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,

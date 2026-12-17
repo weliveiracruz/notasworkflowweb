@@ -90,6 +90,15 @@ Pedido de 17/12/2026. Decisões: os campos da pessoa continuam texto livre, com 
 | SC-06 | Um arquivo `.md` para cada lista, na pasta `pessoas`: `_squads.md` (cada `## Nome` é um squad e cada `- Papel` embaixo dele, um papel dele), `_papeis.md` (um `- Nome` por papel), `_cargos.md` (cada `## Nome` é um cargo e cada `- Nível` embaixo, em ordem) e `_niveis.md`. Cada item leva no fim da linha um comentário, que não aparece na visualização do Markdown, com id, data de alteração e verificação. Vão para os outros computadores pela mesma mesclagem: fica a alteração mais recente, item por item, e a exclusão vale. Ficam fora da exportação de notas. |
 | SC-07 | Os quatro arquivos podem ser editados num editor de texto. Uma linha nova vira item novo, com o mesmo id em todos os computadores, porque o id vem do nome. Uma linha mudada ganha data nova e vale na mesclagem. Uma linha apagada vira exclusão. Um papel ou nível citado num squad ou cargo e ausente da lista é criado. Um arquivo que sumiu inteiro não apaga nada. |
 
+## Requisitos: empresa
+
+| ID | Requisito |
+| --- | --- |
+| EM-01 | Na pessoa (Nova pessoa e Alterar), o campo **Empresa**, depois de Squad. Texto livre, com sugestão das empresas já cadastradas. Uma empresa nova entra na lista sozinha; a mesma empresa escrita de outro jeito (maiúsculas, acentos) reaproveita a existente. |
+| EM-02 | A lista de empresas fica em `pessoas/_empresas.md` (um `- Nome` por empresa), como a de níveis, e é mesclada entre computadores item por item. A empresa da pessoa fica no `_pessoa.md`. Os arquivos de pessoa gravados antes do campo não contam como mudados por fora. |
+| EM-03 | Na tela Pessoas, a tabela ganha a coluna **Empresa**. Ao escolher um squad no filtro, aparece e é anunciado o resumo: "CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1." O resumo conta as pessoas que a tabela mostra (Ativas, Arquivadas ou Todas), da empresa com mais pessoas para a com menos, e "Sem empresa" por último. O filtro também lista os squads cadastrados ainda sem ninguém. |
+| EM-04 | Nas telas Squads e Cargos, a coluna **Empresas** mostra a mesma contagem das pessoas ativas de cada squad ou cargo. |
+
 ## Dados e armazenamento
 
 Cada pessoa é uma pasta e cada anotação é um arquivo `.md`, seguindo o modelo atual das notas. Os arquivos ficam em `pessoas/`, ao lado de `notas/`: dentro de `notas/`, a ferramenta os leria como notas comuns.

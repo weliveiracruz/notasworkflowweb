@@ -5,8 +5,8 @@
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
 
-export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad'];
-export const PERSON_FIELD_NAMES = { name: 'Nome', cargo: 'Cargo', nivel: 'Nível', papel: 'Papel', squad: 'Squad' };
+export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad', 'empresa'];
+export const PERSON_FIELD_NAMES = { name: 'Nome', cargo: 'Cargo', nivel: 'Nível', papel: 'Papel', squad: 'Squad', empresa: 'Empresa' };
 export const NO_SQUAD = '__sem-squad__';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,7 +42,7 @@ export function dayShort(day) {
 
 const field = (v) => cleanText(typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v), MAX_NAME);
 
-export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '', notebookIds = [], now }) {
+export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
@@ -51,6 +51,7 @@ export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '
     nivel: field(nivel),
     papel: field(papel),
     squad: field(squad),
+    empresa: field(empresa),
     notebookIds: [...new Set(notebookIds.filter(isValidId))],
     archivedAt: null,
     createdAt: stamp,
@@ -85,6 +86,7 @@ export function sanitizePerson(raw, now) {
     nivel: field(raw.nivel),
     papel: field(raw.papel),
     squad: field(raw.squad),
+    empresa: field(raw.empresa),
     notebookIds: Array.isArray(raw.notebookIds) ? [...new Set(raw.notebookIds.filter(isValidId))] : [],
     archivedAt: raw.archivedAt ? isoOr(raw.archivedAt, null) : null,
     createdAt: created,
@@ -166,6 +168,7 @@ export function installPeople(Store, StoreError) {
     this.data.people.push(person);
     this.personById.set(person.id, person);
     this.emit({ type: 'people-changed', ids: [person.id] });
+    if (person.empresa && this.ensureChildren) this.ensureChildren('companies', [person.empresa]);
     return { person, duplicate };
   };
 
@@ -188,6 +191,8 @@ export function installPeople(Store, StoreError) {
     }
     for (const k of PERSON_FIELDS) if (k in fields) next[k] = field(fields[k]);
     next.updatedAt = this.now();
+    // Empresa nova entra na lista de empresas (a mesma de nome igual é reaproveitada).
+    if (next.empresa && this.ensureChildren) this.ensureChildren('companies', [next.empresa]);
     const duplicate = this.duplicateName(next.name, id);
     return { person: this.replacePerson(next), duplicate };
   };

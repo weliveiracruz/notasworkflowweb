@@ -8,7 +8,7 @@ import { announce, announceError } from '../announce.js';
 import { modal } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { MAX_NAME } from '../../core/model.js';
-import { byName } from '../../core/catalogs.js';
+import { byName, companyCounts, companyText } from '../../core/catalogs.js';
 
 const fold = (s) => String(s).trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -166,16 +166,18 @@ export function renderCatalog(ctx, main, kind) {
     } else {
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, `${K.Title}, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...['Nome', K.ChildMany, 'Pessoas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', K.ChildMany, 'Pessoas', 'Empresas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, ...list.map((x) => {
           const kids = store.childrenOf(kind, x.id).map((c) => c.name);
-          const people = store.peopleWith(K.personField, x.name).length;
+          const who = store.peopleWith(K.personField, x.name);
+          const people = who.length;
           const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar ${x.name}`, dataset: { edit: x.id }, onclick: () => edit_(x) }, 'Alterar');
           const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir ${x.name}`, onclick: () => remove(x) }, 'Excluir');
           const tr = h('tr', { dataset: { itemId: x.id } },
             h('th', { scope: 'row' }, x.name),
             h('td', {}, kids.length ? kids.join(', ') : '—'),
             h('td', {}, String(people)),
+            h('td', {}, people ? companyText(companyCounts(who)) : '—'),
             h('td', { class: 'col-acoes' }, edit, ' ', del));
           tr.addEventListener('keydown', (e) => {
             if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); edit_(x); }

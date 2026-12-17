@@ -30,7 +30,8 @@ const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.tr
 const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
 
 function personCheck(p) {
-  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || ''].join('\u0001'));
+  // Empresa só entra quando preenchida: os arquivos de antes dela continuam com a mesma verificação.
+  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : [])].join('\u0001'));
 }
 
 function annotationCheck(a, body) {
@@ -51,6 +52,7 @@ export function personFile(p) {
     `nivel: ${q(p.nivel)}`,
     `papel: ${q(p.papel)}`,
     `squad: ${q(p.squad)}`,
+    `empresa: ${q(p.empresa)}`,
     `cadernos: ${JSON.stringify(p.notebookIds)}`,
     `arquivada: ${p.archivedAt || '""'}`,
     `criada: ${p.createdAt}`,
@@ -182,6 +184,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       nivel: meta.nivel || '',
       papel: meta.papel || '',
       squad: meta.squad || '',
+      empresa: meta.empresa || '',
       notebookIds: Array.isArray(meta.cadernos) ? meta.cadernos : [],
       archivedAt: meta.arquivada ? meta.arquivada : null,
       createdAt: isoOr(meta.criada, NO_DATE),

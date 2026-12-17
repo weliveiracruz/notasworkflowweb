@@ -56,7 +56,7 @@ test('FUN-SQ-01 Novo squad ao lado de Nova pessoa; papéis novos; outro squad re
   await page.getByRole('link', { name: 'Squads (2)' }).click();
   await expect(page.locator('h1')).toHaveText('Squads');
   await expect(page.locator('caption')).toHaveText('Squads, 2');
-  await expect(page.locator('thead th')).toHaveText(['Nome', 'Papéis', 'Pessoas', 'Ações']);
+  await expect(page.locator('thead th')).toHaveText(['Nome', 'Papéis', 'Pessoas', 'Empresas', 'Ações']);
   await expect(page.locator('tbody th')).toHaveText(['CX Analytics', 'Pesquisa Core']);
   await expect(page.locator('tbody tr').nth(1).locator('td').first()).toHaveText('Tech Lead, QA, Designer');
   // F2 altera.
@@ -100,7 +100,7 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
 
   await page.getByRole('link', { name: 'Cargos (2)' }).click();
   await expect(page.locator('h1')).toHaveText('Cargos');
-  await expect(page.locator('thead th')).toHaveText(['Nome', 'Níveis', 'Pessoas', 'Ações']);
+  await expect(page.locator('thead th')).toHaveText(['Nome', 'Níveis', 'Pessoas', 'Empresas', 'Ações']);
   await expect(page.locator('tbody tr').nth(1).locator('td').first()).toHaveText('Júnior, Pleno, Sênior, Especialista');
 
   // Squad para as sugestões de papel.
@@ -124,7 +124,60 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
   await dialog(page).getByLabel('Nível', { exact: true }).fill('Pleno');
   await dialog(page).getByLabel('Papel', { exact: true }).fill('Agilista');
   await dialog(page).getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista', 'Pleno', 'Agilista', 'CX Analytics', '0', /Alterar/]);
+  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista', 'Pleno', 'Agilista', 'CX Analytics', '', '0', /Alterar/]);
   await page.goto('/#/pessoas/squads');
   await expect(page.locator('tbody tr').first().locator('td').nth(1)).toHaveText('1');
+  await expect(page.locator('thead th')).toHaveText(['Nome', 'Papéis', 'Pessoas', 'Empresas', 'Ações']);
+  await expect(page.locator('tbody tr').first().locator('td').nth(2)).toHaveText('Sem empresa 1');
+});
+
+test('FUN-SQ-03 Empresa na pessoa (nova e alterar), lista reaproveitada; escolher o squad mostra quantas pessoas e de quais empresas', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  await page.evaluate(() => window.__nww.store.createSquad({ name: 'CX Analytics', newChildren: ['QA'] }));
+  const add = async (name, empresa, squad = 'CX Analytics') => {
+    await page.locator('#nova-pessoa').click();
+    await dialog(page).getByLabel('Nome', { exact: false }).first().fill(name);
+    await dialog(page).getByLabel('Squad', { exact: true }).fill(squad);
+    await dialog(page).getByLabel('Empresa', { exact: true }).fill(empresa);
+    await dialog(page).getByRole('button', { name: 'Salvar' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  await add('Ana Souza', 'Itaú');
+  // A empresa digitada entrou na lista: a próxima pessoa já recebe a sugestão.
+  await page.locator('#nova-pessoa').click();
+  const opts = await dialog(page).getByLabel('Empresa', { exact: true }).evaluate((el) => [...el.list.options].map((o) => o.value));
+  expect(opts).toEqual(['Itaú']);
+  await page.keyboard.press('Escape');
+  await add('Bruno Lima', 'itaú'); // mesma empresa, escrita diferente: não duplica
+  await add('Carla Dias', 'Accenture');
+  await add('Davi Reis', '');
+  await add('Eva Melo', 'Accenture', 'Pesquisa Core');
+  expect(await page.evaluate(() => window.__nww.store.companies.map((c) => c.name).sort())).toEqual(['Accenture', 'Itaú']);
+  await expect(page.locator('.tabela-pessoas thead th')).toContainText(['Empresa']);
+
+  // Alterar a empresa de uma pessoa.
+  await page.locator('.tabela-pessoas a', { hasText: 'Davi Reis' }).focus();
+  await page.keyboard.press('F2');
+  await expect(dialog(page).getByLabel('Empresa', { exact: true })).toHaveValue('');
+  await dialog(page).getByLabel('Empresa', { exact: true }).fill('Itaú');
+  await dialog(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Escolher o squad: resumo na tela e anunciado.
+  await page.getByLabel('Squad', { exact: true }).selectOption('CX Analytics');
+  await expect(page.locator('#resumo-squad')).toHaveText('CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
+  await waitAnnouncement(page, 'CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
+  await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 4');
+  await page.getByLabel('Squad', { exact: true }).selectOption('');
+  await expect(page.locator('#resumo-squad')).toBeHidden();
+
+  // Tela Squads: coluna Empresas.
+  await page.goto('/#/pessoas/squads');
+  await expect(page.locator('tbody tr').first().locator('td')).toHaveText(['QA', '4', 'Itaú 3, Accenture 1', /Alterar/]);
+
+  // Gravado: empresa no _pessoa.md e a lista em _empresas.md.
+  await page.evaluate(() => window.__nww.persistence.save({ force: true }));
+  const disk = readPeopleData();
+  expect(disk.data.people.find((p) => p.name === 'Carla Dias').empresa).toBe('Accenture');
+  expect(disk.data.companies.map((c) => c.name).sort()).toEqual(['Accenture', 'Itaú']);
 });

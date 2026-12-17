@@ -7,7 +7,7 @@
 import { newId, cleanText, isValidId, isoOr, MAX_NAME, PEOPLE_HOOKS } from './model.js';
 
 /** [lista nos dados, tipo na marca de exclusão] */
-export const CATALOG_KINDS = [['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level']];
+export const CATALOG_KINDS = [['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level'], ['companies', 'company']];
 export const CATALOG_KEYS = CATALOG_KINDS.map(([k]) => k);
 export const CATALOG_TYPES = new Set(CATALOG_KINDS.map(([, t]) => t));
 
@@ -28,7 +28,8 @@ export const sanitizeSquad = (raw, now) => sanitizeItem(raw, now, 'roleIds');
 export const sanitizeRole = (raw, now) => sanitizeItem(raw, now, null);
 export const sanitizeCargo = (raw, now) => sanitizeItem(raw, now, 'levelIds');
 export const sanitizeLevel = (raw, now) => sanitizeItem(raw, now, null);
-export const CATALOG_SANITIZE = { squads: sanitizeSquad, roles: sanitizeRole, cargos: sanitizeCargo, levels: sanitizeLevel };
+export const sanitizeCompany = (raw, now) => sanitizeItem(raw, now, null);
+export const CATALOG_SANITIZE = { squads: sanitizeSquad, roles: sanitizeRole, cargos: sanitizeCargo, levels: sanitizeLevel, companies: sanitizeCompany };
 
 /** Em ordem alfabética (números em ordem numérica: Nível 2 antes de Nível 10). */
 export const byName = (list) => [...list].sort((a, b) => collator.compare(a.name, b.name));
@@ -38,6 +39,34 @@ const SPEC = {
   squad: { list: 'squads', child: 'roles', childKind: 'role', link: 'roleIds', what: 'squad', whatChild: 'papel', mustName: 'Digite o nome do squad', mustChild: 'Digite o nome do papel', gone: 'Este squad foi excluído.' },
   cargo: { list: 'cargos', child: 'levels', childKind: 'level', link: 'levelIds', what: 'cargo', whatChild: 'nível', mustName: 'Digite o nome do cargo', mustChild: 'Digite o nome do nível', gone: 'Este cargo foi excluído.' },
 };
+
+export const NO_COMPANY = 'Sem empresa';
+
+/**
+ * Quantas pessoas de cada empresa: [[empresa, quantas]], da maior para a menor (empate em
+ * ordem alfabética), com "Sem empresa" por último. Junta a mesma empresa escrita de jeitos
+ * diferentes (maiúsculas, acentos), com o nome mais usado.
+ */
+export function companyCounts(people) {
+  const groups = new Map();
+  let none = 0;
+  for (const p of people) {
+    const name = (p.empresa || '').trim();
+    if (!name) { none += 1; continue; }
+    const k = name.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!groups.has(k)) groups.set(k, { n: 0, names: new Map() });
+    const g = groups.get(k);
+    g.n += 1;
+    g.names.set(name, (g.names.get(name) || 0) + 1);
+  }
+  const out = [...groups.values()].map((g) => [[...g.names].sort((a, b) => b[1] - a[1])[0][0], g.n]);
+  out.sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+  if (none) out.push([NO_COMPANY, none]);
+  return out;
+}
+
+/** "Itaú 3, Accenture 2, Sem empresa 1" */
+export const companyText = (counts) => counts.map(([n, c]) => `${n} ${c}`).join(', ');
 
 export function installCatalogs(Store, StoreError) {
   const P = Store.prototype;
@@ -137,9 +166,9 @@ export function installCatalogs(Store, StoreError) {
     return byName(this.catalog(s.list).filter((x) => x[s.link].includes(childId)));
   };
 
-  /** Pessoas com este squad ou cargo (pelo texto do campo, sem diferenciar maiúsculas). */
+  /** Pessoas ativas com este squad ou cargo (pelo texto do campo, sem diferenciar maiúsculas). */
   P.peopleWith = function peopleWith(field_, name) {
-    return (this.data.people || []).filter((p) => p[field_] && sameName(p[field_], name));
+    return (this.data.people || []).filter((p) => !p.archivedAt && p[field_] && sameName(p[field_], name));
   };
 
   /**
@@ -152,6 +181,7 @@ export function installCatalogs(Store, StoreError) {
     const names = (list) => list.map((x) => x.name);
     let base;
     if (key === 'squad') base = names(byName(this.squads));
+    else if (key === 'empresa') base = names(byName(this.companies));
     else if (key === 'cargo') base = names(byName(this.cargos));
     else if (key === 'papel') {
       const sq = squad && this.catalogByName('squads', squad);

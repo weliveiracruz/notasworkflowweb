@@ -103,7 +103,7 @@ function vaultPath(rel, { dir = false, area = 'notas' } = {}) {
   if (!dir && !(name.toLowerCase().endsWith('.md') || (parts.length === 1 && name === VAULT_CONTROL))) throw Object.assign(new Error('tipo'), { status: 400 });
   // Em pessoas/: só um nível de pastas (uma por pessoa); na raiz, o controle e os quatro
   // arquivos de cadastro (squads, papéis, cargos e níveis).
-  const PEOPLE_ROOT = new Set([VAULT_CONTROL, '_squads.md', '_papeis.md', '_cargos.md', '_niveis.md']);
+  const PEOPLE_ROOT = new Set([VAULT_CONTROL, '_squads.md', '_papeis.md', '_cargos.md', '_niveis.md', '_empresas.md']);
   if (area === 'pessoas' && (dir ? parts.length > 1 : parts.length > 2 || (parts.length === 1 && !PEOPLE_ROOT.has(name)))) throw Object.assign(new Error('caminho'), { status: 400 });
   const full = path.join(ROOT_DIR, ...parts);
   if (!full.startsWith(ROOT_DIR + path.sep)) throw Object.assign(new Error('caminho'), { status: 400 });

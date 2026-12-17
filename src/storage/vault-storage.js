@@ -67,7 +67,7 @@ export const PEOPLE_FORMAT = {
   prevOf: (data) => ({
     personIds: new Set((data.people || []).map((x) => x.id)),
     annotationIds: new Set((data.annotations || []).map((x) => x.id)),
-    catalogs: Object.fromEntries(['squads', 'roles', 'cargos', 'levels'].map((k) => [k, new Set((data[k] || []).map((x) => x.id))])),
+    catalogs: Object.fromEntries(['squads', 'roles', 'cargos', 'levels', 'companies'].map((k) => [k, new Set((data[k] || []).map((x) => x.id))])),
   }),
 };
 
@@ -467,8 +467,8 @@ export class ServerVaultBackend {
 
 // ---- as duas pastas juntas: notas/ e pessoas/ ---------------------------------------------
 
-const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level']);
-const CATALOGS = ['squads', 'roles', 'cargos', 'levels'];
+const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company']);
+const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies'];
 const join = (a, b) => ({ exists: true, mtime: hash(`${a.mtime}|${b.mtime}`), size: a.size + b.size });
 
 /**

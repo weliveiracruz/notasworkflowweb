@@ -20,6 +20,7 @@ export const CATALOG_FILES = {
   roles: '_papeis.md',
   cargos: '_cargos.md',
   levels: '_niveis.md',
+  companies: '_empresas.md',
 };
 export const CATALOG_FILE_NAMES = new Set(Object.values(CATALOG_FILES));
 
@@ -28,6 +29,7 @@ const KINDS = {
   roles: { title: 'Papéis', kind: 'role', prefix: 'pa', help: 'Cada "- " é um papel. Os papéis podem ser usados em vários squads.' },
   cargos: { title: 'Cargos', kind: 'cargo', prefix: 'ca', children: 'levels', link: 'levelIds', help: 'Cada "## " é um cargo. Cada "- " embaixo dele é um nível desse cargo, em ordem (os níveis ficam em _niveis.md).' },
   levels: { title: 'Níveis', kind: 'level', prefix: 'ni', help: 'Cada "- " é um nível. Os níveis podem ser usados em vários cargos.' },
+  companies: { title: 'Empresas', kind: 'company', prefix: 'em', help: 'Cada "- " é uma empresa, para o campo Empresa das pessoas.' },
 };
 
 const fold = (s) => String(s).trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
@@ -103,10 +105,10 @@ function parseFile(key, text) {
  */
 export function readCatalogFiles(files, { prev = null, now = Date.now() } = {}) {
   const nowIso = new Date(now).toISOString();
-  const data = { squads: [], roles: [], cargos: [], levels: [] };
+  const data = { squads: [], roles: [], cargos: [], levels: [], companies: [] };
   const present = new Set();
   const used = new Set();
-  const byName = { roles: new Map(), levels: new Map() };
+  const byName = { roles: new Map(), levels: new Map(), companies: new Map() };
 
   const make = (key, p, mtime, childNames = []) => {
     const spec = KINDS[key];
@@ -123,7 +125,7 @@ export function readCatalogFiles(files, { prev = null, now = Date.now() } = {}) 
   };
 
   // Primeiro as listas simples (papéis e níveis), para os squads e cargos acharem os filhos.
-  for (const key of ['roles', 'levels']) {
+  for (const key of ['roles', 'levels', 'companies']) {
     const f = files.get(CATALOG_FILES[key]);
     if (!f) continue;
     present.add(key);
