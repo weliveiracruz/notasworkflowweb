@@ -218,10 +218,15 @@ test('PES-07 anotação editada, criada e apagada por fora; pessoa renomeada no 
 });
 
 test('PES-08 servidor: pessoas/ com as mesmas validações (sem .., sem ocultos, só .md, um nível)', async () => {
-  for (const bad of ['../fora.md', 'Ana/../../x.md', '.oculto/a.md', 'Ana/sub/a.md', 'solta.md', 'Ana/a.txt']) {
+  for (const bad of ['../fora.md', 'Ana/../../x.md', '.oculto/a.md', 'Ana/sub/a.md', 'solta.md', '_squads2.md', '_papeis.txt', 'Ana/a.txt']) {
     const r = await fetch(`${ORIGIN}/api/vault/gravar`, { method: 'POST', headers: { 'X-NWW-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ area: 'pessoas', gravar: [{ caminho: bad, texto: 'x' }] }) });
     assert.equal(r.status, 400, bad);
   }
   const r = await fetch(`${ORIGIN}/api/vault/lista?area=../etc`, { headers: { 'X-NWW-Token': token } });
   assert.equal(r.status, 400);
+  // Na raiz de pessoas/, só o controle e os quatro arquivos de cadastro.
+  for (const ok of ['_squads.md', '_papeis.md', '_cargos.md', '_niveis.md']) {
+    const w = await fetch(`${ORIGIN}/api/vault/gravar`, { method: 'POST', headers: { 'X-NWW-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ area: 'pessoas', gravar: [{ caminho: ok, texto: '# x\n' }] }) });
+    assert.equal(w.status, 200, ok);
+  }
 });

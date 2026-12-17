@@ -87,7 +87,8 @@ Pedido de 17/12/2026. Decisões: os campos da pessoa continuam texto livre, com 
 | SC-03 | **Novo cargo**: Nome (obrigatório) e os níveis do cargo, do mesmo jeito: **Níveis já criados** em outros cargos e **Novo nível**. Os níveis ficam na ordem em que foram criados (Júnior, Pleno, Sênior). |
 | SC-04 | Telas **Squads** e **Cargos**: tabela em ordem alfabética (Nome, Papéis ou Níveis, Pessoas, Ações) com **Alterar** (também `F2` na linha) e **Excluir**. Excluir não pergunta, mostra Desfazer e não mexe nas pessoas (o texto do campo continua) nem nos papéis e níveis, que seguem disponíveis para outros squads e cargos. |
 | SC-05 | No cadastro da pessoa, os campos continuam texto livre, mas sugerem: **Squad** e **Cargo**, os cadastrados; **Papel**, os papéis do squad digitado; **Nível**, os níveis do cargo digitado. Sem squad ou cargo cadastrado, sugerem todos os papéis ou níveis e os valores já usados no time. |
-| SC-06 | Squads, papéis, cargos e níveis ficam em `pessoas/_controle.json` (campo `cadastros`), com data de alteração e marca de exclusão, e vão para os outros computadores pela mesma mesclagem (fica a alteração mais recente; a exclusão vale). Ficam fora da exportação de notas. |
+| SC-06 | Um arquivo `.md` para cada lista, na pasta `pessoas`: `_squads.md` (cada `## Nome` é um squad e cada `- Papel` embaixo dele, um papel dele), `_papeis.md` (um `- Nome` por papel), `_cargos.md` (cada `## Nome` é um cargo e cada `- Nível` embaixo, em ordem) e `_niveis.md`. Cada item leva no fim da linha um comentário, que não aparece na visualização do Markdown, com id, data de alteração e verificação. Vão para os outros computadores pela mesma mesclagem: fica a alteração mais recente, item por item, e a exclusão vale. Ficam fora da exportação de notas. |
+| SC-07 | Os quatro arquivos podem ser editados num editor de texto. Uma linha nova vira item novo, com o mesmo id em todos os computadores, porque o id vem do nome. Uma linha mudada ganha data nova e vale na mesclagem. Uma linha apagada vira exclusão. Um papel ou nível citado num squad ou cargo e ausente da lista é criado. Um arquivo que sumiu inteiro não apaga nada. |
 
 ## Dados e armazenamento
 
@@ -158,6 +159,7 @@ A funcionalidade está pronta quando todos os itens abaixo passam em teste autom
 
 - [x] **Squads e cargos na pessoa:** sugerir e filtrar, com texto livre (não lista fechada).
 - [x] **Onde gerenciar:** telas próprias, Squads e Cargos, a partir da tela Pessoas.
+- [x] **Arquivos:** um `.md` para cada lista (squads, papéis, cargos e níveis), e não um por item nem um `.json`.
 
 Sem outra resposta, valeu a opção indicada em cada item. Qualquer uma pode ser mudada depois.
 

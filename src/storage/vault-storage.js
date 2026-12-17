@@ -11,6 +11,7 @@ import {
 import {
   PEOPLE_DIR, PEOPLE_CONTROL, PEOPLE_BACKUP, PERSON_MARKER, readPeople, buildPeopleLayout, removablePeopleIds,
 } from '../core/people-vault.js';
+import { CATALOG_FILE_NAMES } from '../core/catalog-files.js';
 
 export const LEGACY_FILE = 'notas-workflow-web.json';
 const TOO_BIG = Symbol('grande');
@@ -31,7 +32,7 @@ export function isVaultFile(path) {
 export function isPeopleFile(path) {
   const parts = path.split('/');
   if (parts.some((p) => !p || p.startsWith('.') || p.startsWith('~$'))) return false;
-  if (parts.length === 1) return parts[0] === PEOPLE_CONTROL;
+  if (parts.length === 1) return parts[0] === PEOPLE_CONTROL || CATALOG_FILE_NAMES.has(parts[0]);
   return parts.length === 2 && /\.md$/i.test(parts[1]);
 }
 
@@ -66,6 +67,7 @@ export const PEOPLE_FORMAT = {
   prevOf: (data) => ({
     personIds: new Set((data.people || []).map((x) => x.id)),
     annotationIds: new Set((data.annotations || []).map((x) => x.id)),
+    catalogs: Object.fromEntries(['squads', 'roles', 'cargos', 'levels'].map((k) => [k, new Set((data[k] || []).map((x) => x.id))])),
   }),
 };
 

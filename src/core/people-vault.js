@@ -2,6 +2,8 @@
 //
 //   pessoas/
 //     _controle.json              exclusões e Lixeira das anotações
+//     _squads.md _papeis.md       squads (com os papéis de cada um) e papéis
+//     _cargos.md _niveis.md       cargos (com os níveis de cada um) e níveis (catalog-files.js)
 //     Ana Souza/                  uma pasta por pessoa
 //       _pessoa.md                cadastro (id, nome, cargo, nível, papel, squad, cadernos…)
 //       2026-12-15 a1b2c3.md      uma anotação (data do dia escolhido + começo do id)
@@ -14,6 +16,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
 import { isDay, sanitizePerson, sanitizeAnnotation } from './people.js';
+import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
 
 export const PEOPLE_DIR = 'pessoas';
 export const PEOPLE_CONTROL = '_controle.json';
@@ -137,9 +140,9 @@ export function buildPeopleLayout(snap, prev = new Map()) {
     files.set(path, annotationFile(a));
     hashes.set(path, hash(files.get(path)));
   }
-  // Squads, papéis, cargos e níveis: listas pequenas, gravadas no arquivo de controle.
-  const cadastros = { squads: snap.squads || [], papeis: snap.roles || [], cargos: snap.cargos || [], niveis: snap.levels || [] };
-  const control = { formato: 'notas-workflow-pessoas', versao: 1, cadastros, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
+  // Squads, papéis, cargos e níveis: um .md para cada lista.
+  for (const [name, text] of buildCatalogFiles(snap)) { files.set(name, text); hashes.set(name, hash(text)); }
+  const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
   return { files, hashes, dirs, pathById };
@@ -230,9 +233,13 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       for (const id of gone) { vanished.push({ id, kind }); deleted.push({ id, kind, deletedAt: nowIso }); }
     }
   }
-  const cad = ctl.cadastros && typeof ctl.cadastros === 'object' ? ctl.cadastros : {};
-  const list = (v) => (Array.isArray(v) ? v : []);
-  return { data: { people, annotations, squads: list(cad.squads), roles: list(cad.papeis), cargos: list(cad.cargos), levels: list(cad.niveis), deleted, trash }, pathById, vanished };
+  // Os quatro arquivos de cadastro (na raiz de pessoas/).
+  const catFiles = new Map();
+  for (const [p, f] of byPath) if (CATALOG_FILE_NAMES.has(p)) catFiles.set(p, f);
+  const cat = readCatalogFiles(catFiles, { prev: prev && prev.catalogs ? prev.catalogs : null, now });
+  const dead = new Set(deleted.map((t) => t && t.id));
+  for (const t of cat.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
+  return { data: { people, annotations, ...cat.data, deleted, trash }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */
