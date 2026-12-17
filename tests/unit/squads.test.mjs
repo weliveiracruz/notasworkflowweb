@@ -187,3 +187,24 @@ test('SQ-07 empresa: lista sem duplicar, contagem por empresa, e pessoa gravada 
   assert.equal(r.data.people[0].updatedAt, old.updatedAt);
   assert.equal(r.data.people[0].empresa, '');
 });
+
+test('SQ-08 empresas: criar sem duplicar, renomear leva as pessoas, nome de outra empresa recusado, excluir e Desfazer', () => {
+  const s = store();
+  const { item: it } = s.createCompany({ name: 'Itaú' });
+  assert.equal(s.createCompany({ name: ' ITAU ' }).existing, true);
+  assert.throws(() => s.createCompany({ name: '' }), /nome da empresa/);
+  s.createCompany({ name: 'Accenture' });
+  s.createPerson({ name: 'Ana', empresa: 'itau', squad: 'CX' });
+  s.createPerson({ name: 'Bia', empresa: 'Accenture', squad: 'CX' });
+  s.createPerson({ name: 'Caio', empresa: 'Itaú', squad: 'Core' });
+  assert.deepEqual(s.squadsOfCompany('Itaú'), [['Core', 1], ['CX', 1]]); // empate: ordem alfabética
+  assert.throws(() => s.updateCompany(it.id, { name: 'accenture' }), /Já existe a empresa Accenture/);
+  const r = s.updateCompany(it.id, { name: 'Itaú Unibanco' });
+  assert.equal(r.people, 2);
+  assert.deepEqual(s.people.map((p) => p.empresa).sort(), ['Accenture', 'Itaú Unibanco', 'Itaú Unibanco']);
+  s.deleteCompany(it.id);
+  assert.deepEqual(names(s.companies), ['Accenture']);
+  assert.equal(s.people.filter((p) => p.empresa === 'Itaú Unibanco').length, 2, 'excluir não mexe nas pessoas');
+  s.undo();
+  assert.deepEqual(names(s.companies).sort(), ['Accenture', 'Itaú Unibanco']);
+});

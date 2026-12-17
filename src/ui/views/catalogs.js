@@ -30,10 +30,67 @@ export const KIND = {
     created: (n) => `${n} criado`, deleted: (n) => `Cargo ${n} excluído`,
     create: 'createCargo', update: 'updateCargo', remove: 'deleteCargo', button: 'novo-cargo',
   },
+  company: {
+    list: 'companies', route: 'empresas', personField: 'empresa',
+    New: 'Nova empresa', Title: 'Empresas', One: 'Empresa', one: 'empresa', many: 'empresas',
+    deleted: (n) => `Empresa ${n} excluída`,
+    remove: 'deleteCompany', button: 'nova-empresa',
+  },
 };
+
+/** Janela Nova empresa (ou Alterar): só o nome. Resolve com a empresa, ou undefined. */
+function companyDialog(ctx, item = null) {
+  const { store } = ctx;
+  return modal({
+    title: item ? `Alterar empresa ${item.name}` : 'Nova empresa',
+    className: 'janela-cadastro',
+    build(close) {
+      const nameId = nextId('campo');
+      const errId = nextId('erro');
+      const hintId = nextId('dica');
+      const input = h('input', { id: nameId, type: 'text', maxlength: MAX_NAME, autocomplete: 'off', lang: 'pt-BR', required: true, 'aria-describedby': `${hintId} ${errId}`, value: item ? item.name : '' });
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const fail = (msg) => {
+        err.hidden = false;
+        err.replaceChildren(icon('warn'), ` ${msg}`);
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        announceError(msg);
+      };
+      const hint = item
+        ? 'As pessoas desta empresa passam a ter o nome novo.'
+        : 'A empresa aparece como sugestão no campo Empresa das pessoas.';
+      const form = h('form', {
+        onsubmit: (e) => {
+          e.preventDefault();
+          if (!input.value.trim()) { fail('Digite o nome da empresa'); return; }
+          try {
+            if (item) {
+              const r = store.updateCompany(item.id, { name: input.value });
+              announce(`Empresa ${r.item.name} salva${r.people ? `; ${r.people} ${r.people === 1 ? 'pessoa atualizada' : 'pessoas atualizadas'}` : ''}`);
+              close(r.item);
+            } else {
+              const r = store.createCompany({ name: input.value });
+              announce(r.existing ? `A empresa ${r.item.name} já existe` : `Empresa ${r.item.name} criada`);
+              close(r.item);
+            }
+          } catch (ex) {
+            fail(ex.message);
+          }
+        },
+      },
+      h('div', { class: 'campo' }, h('label', { for: nameId }, 'Nome (obrigatório)'), h('p', { id: hintId, class: 'dica' }, hint), input, err),
+      h('div', { class: 'janela-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+        h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
+      return { body: form, initialFocus: input };
+    },
+  });
+}
 
 /** Janela Novo squad / Novo cargo (ou Alterar). Resolve com o item salvo, ou undefined. */
 export function catalogDialog(ctx, kind, item = null) {
+  if (kind === 'company') return companyDialog(ctx, item);
   const { store } = ctx;
   const K = KIND[kind];
   return modal({
@@ -147,6 +204,7 @@ export function catalogDialog(ctx, kind, item = null) {
 /** Mensagem depois de salvar: "Squad CX Analytics criado com 3 papéis". */
 export function savedMessage(ctx, kind, item, isNew) {
   const K = KIND[kind];
+  if (kind === 'company') return '';
   const n = item[K.link].length;
   return `${K.One} ${item.name} ${isNew ? 'criado' : 'salvo'} com ${plural(n, K.childOne, K.childMany)}`;
 }
@@ -162,22 +220,23 @@ export function renderCatalog(ctx, main, kind) {
   function paint(focusId = null) {
     const list = byName(store[K.list]);
     if (!list.length) {
-      area.replaceChildren(h('p', { class: 'vazio' }, `Nenhum ${K.one} cadastrado. Use ${K.New}.`));
+      area.replaceChildren(h('p', { class: 'vazio' }, kind === 'company' ? 'Nenhuma empresa cadastrada. Use Nova empresa.' : `Nenhum ${K.one} cadastrado. Use ${K.New}.`));
     } else {
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, `${K.Title}, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...['Nome', K.ChildMany, 'Pessoas', 'Empresas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...(kind === 'company' ? ['Nome', 'Pessoas', 'Squads', 'Ações'] : ['Nome', K.ChildMany, 'Pessoas', 'Empresas', 'Ações']).map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, ...list.map((x) => {
-          const kids = store.childrenOf(kind, x.id).map((c) => c.name);
+          const kids = kind === 'company' ? [] : store.childrenOf(kind, x.id).map((c) => c.name);
           const who = store.peopleWith(K.personField, x.name);
           const people = who.length;
           const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar ${x.name}`, dataset: { edit: x.id }, onclick: () => edit_(x) }, 'Alterar');
           const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir ${x.name}`, onclick: () => remove(x) }, 'Excluir');
+          const cells = kind === 'company'
+            ? [h('td', {}, String(people)), h('td', {}, people ? store.squadsOfCompany(x.name).map(([s, n]) => `${s} ${n}`).join(', ') : '—')]
+            : [h('td', {}, kids.length ? kids.join(', ') : '—'), h('td', {}, String(people)), h('td', {}, people ? companyText(companyCounts(who)) : '—')];
           const tr = h('tr', { dataset: { itemId: x.id } },
             h('th', { scope: 'row' }, x.name),
-            h('td', {}, kids.length ? kids.join(', ') : '—'),
-            h('td', {}, String(people)),
-            h('td', {}, people ? companyText(companyCounts(who)) : '—'),
+            ...cells,
             h('td', { class: 'col-acoes' }, edit, ' ', del));
           tr.addEventListener('keydown', (e) => {
             if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); edit_(x); }
@@ -191,7 +250,7 @@ export function renderCatalog(ctx, main, kind) {
   async function edit_(x) {
     const saved = await catalogDialog(ctx, kind, store.catalogItem(K.list, x.id));
     if (!saved) return;
-    announce(savedMessage(ctx, kind, saved, false));
+    if (kind !== 'company') announce(savedMessage(ctx, kind, saved, false));
     paint();
     afterDialog(() => rowLink(saved.id));
   }
@@ -210,7 +269,7 @@ export function renderCatalog(ctx, main, kind) {
   newBtn.addEventListener('click', async () => {
     const saved = await catalogDialog(ctx, kind);
     if (!saved) return;
-    announce(savedMessage(ctx, kind, saved, true));
+    if (kind !== 'company') announce(savedMessage(ctx, kind, saved, true));
     paint();
     afterDialog(() => rowLink(saved.id));
   });
@@ -218,9 +277,11 @@ export function renderCatalog(ctx, main, kind) {
   main.replaceChildren(
     h('p', { class: 'voltar' }, h('a', { href: '#/pessoas' }, 'Pessoas')),
     h('h1', { tabindex: '-1' }, K.Title),
-    h('p', { class: 'dica' }, kind === 'squad'
-      ? 'Cada squad tem os seus papéis. Um papel criado num squad pode ser escolhido nos outros. No cadastro da pessoa, o campo Papel sugere os papéis do squad dela.'
-      : 'Cada cargo tem os seus níveis. Um nível criado num cargo pode ser escolhido nos outros. No cadastro da pessoa, o campo Nível sugere os níveis do cargo dela.'),
+    h('p', { class: 'dica' }, {
+      squad: 'Cada squad tem os seus papéis. Um papel criado num squad pode ser escolhido nos outros. No cadastro da pessoa, o campo Papel sugere os papéis do squad dela.',
+      cargo: 'Cada cargo tem os seus níveis. Um nível criado num cargo pode ser escolhido nos outros. No cadastro da pessoa, o campo Nível sugere os níveis do cargo dela.',
+      company: 'As empresas das pessoas do time. No cadastro da pessoa, o campo Empresa sugere estas. Renomear uma empresa muda o nome nas pessoas dela; excluir não mexe nas pessoas.',
+    }[kind]),
     h('div', { class: 'linha-botoes' }, newBtn),
     area);
   paint();

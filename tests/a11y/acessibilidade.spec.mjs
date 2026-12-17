@@ -507,10 +507,15 @@ test('ACE-23 Squads e cargos: axe WCAG 2.2 A/AA nas telas e janelas, alvos de 24
     const s = window.__nww.store;
     s.createSquad({ name: 'CX Analytics', newChildren: ['Tech Lead', 'QA'] });
     s.createCargo({ name: 'Engenheiro de software', newChildren: ['Júnior', 'Pleno', 'Sênior'] });
-    s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics', cargo: 'Engenheiro de software' });
+    s.createCompany({ name: 'Accenture' });
+    s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics', cargo: 'Engenheiro de software', empresa: 'Itaú' });
   });
   await axe(page, 'Pessoas com Novo squad e Novo cargo');
   expect(await smallTargets(page), 'pessoas').toEqual([]);
+  await page.locator('#nova-empresa').click();
+  await axe(page, 'Nova empresa');
+  expect(await smallTargets(page), 'Nova empresa').toEqual([]);
+  await page.keyboard.press('Escape');
   for (const [btn, label] of [['#novo-squad', 'Novo squad'], ['#novo-cargo', 'Novo cargo']]) {
     await page.locator(btn).click();
     const novo = label === 'Novo squad' ? 'Novo papel' : 'Novo nível';
@@ -522,7 +527,7 @@ test('ACE-23 Squads e cargos: axe WCAG 2.2 A/AA nas telas e janelas, alvos de 24
     await axe(page, `${label} com erro`);
     await page.keyboard.press('Escape');
   }
-  for (const route of ['#/pessoas/squads', '#/pessoas/cargos']) {
+  for (const route of ['#/pessoas/squads', '#/pessoas/cargos', '#/pessoas/empresas']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await axe(page, route);
@@ -531,7 +536,7 @@ test('ACE-23 Squads e cargos: axe WCAG 2.2 A/AA nas telas e janelas, alvos de 24
     expect(levels[0]).toBe(1);
   }
   await page.setViewportSize({ width: 320, height: 700 });
-  for (const route of ['#/pessoas', '#/pessoas/squads', '#/pessoas/cargos']) {
+  for (const route of ['#/pessoas', '#/pessoas/squads', '#/pessoas/cargos', '#/pessoas/empresas']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await page.waitForTimeout(150);

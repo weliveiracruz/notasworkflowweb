@@ -261,6 +261,7 @@ function refocus(root, key) {
 export function renderPeople(ctx, main, params, arg) {
   if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
   if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
+  if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
   const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '' };
@@ -377,9 +378,11 @@ export function renderPeople(ctx, main, params, arg) {
   // Novo squad e Novo cargo, ao lado de Nova pessoa; as telas Squads e Cargos pelos links.
   const squadsLink = h('a', { href: '#/pessoas/squads' });
   const cargosLink = h('a', { href: '#/pessoas/cargos' });
+  const companiesLink = h('a', { href: '#/pessoas/empresas' });
   const paintLinks = () => {
     squadsLink.textContent = `Squads (${store.squads.length})`;
     cargosLink.textContent = `Cargos (${store.cargos.length})`;
+    companiesLink.textContent = `Empresas (${store.companies.length})`;
   };
   paintLinks();
   const catalogButton = (kind, id, text) => {
@@ -388,17 +391,19 @@ export function renderPeople(ctx, main, params, arg) {
       const saved = await catalogDialog(ctx, kind);
       if (!saved) return;
       paintLinks();
-      announce(savedMessage(ctx, kind, saved, true));
+      // A janela da empresa já anunciou (criada, ou já existia).
+      if (kind !== 'company') announce(savedMessage(ctx, kind, saved, true));
     });
     return btn;
   };
   const newSquadBtn = catalogButton('squad', 'novo-squad', 'Novo squad');
   const newCargoBtn = catalogButton('cargo', 'novo-cargo', 'Novo cargo');
+  const newCompanyBtn = catalogButton('company', 'nova-empresa', 'Nova empresa');
 
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
-    h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn),
-    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink),
+    h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
+    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink),
     h('div', { class: 'filtros-busca' },
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
       h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),

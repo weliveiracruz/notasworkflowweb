@@ -146,6 +146,74 @@ export function installCatalogs(Store, StoreError) {
     return cur;
   }
 
+  // ---- empresas ------------------------------------------------------------------------
+  /** Nova empresa. Com o mesmo nome de uma existente, não cria outra: devolve a existente. */
+  P.createCompany = function createCompany({ name }) {
+    const clean = field(name);
+    if (!clean) throw new StoreError('Digite o nome da empresa');
+    const existing = this.catalogByName('companies', clean);
+    if (existing) return { item: existing, existing: true };
+    const now = this.now();
+    const item = { id: newId(), name: clean, createdAt: now, updatedAt: now };
+    this.catalog('companies').push(item);
+    this.emit({ type: 'catalogs-changed', kind: 'company', ids: [item.id] });
+    return { item, existing: false };
+  };
+
+  /** Renomeia a empresa e as pessoas dela (pelo nome antigo), para a contagem continuar certa. */
+  P.updateCompany = function updateCompany(id, { name }) {
+    const cur = this.catalogItem('companies', id);
+    if (!cur) throw new StoreError('Esta empresa foi excluída.');
+    const clean = field(name);
+    if (!clean) throw new StoreError('Digite o nome da empresa');
+    const other = this.catalogByName('companies', clean, id);
+    if (other) throw new StoreError(`Já existe a empresa ${other.name}`);
+    const now = this.now();
+    const item = { ...cur, name: clean, updatedAt: now };
+    const list = this.catalog('companies');
+    list[list.indexOf(cur)] = item;
+    const moved = [];
+    if (clean !== cur.name) {
+      for (let i = 0; i < this.data.people.length; i += 1) {
+        const p = this.data.people[i];
+        if (p.empresa && sameName(p.empresa, cur.name)) {
+          const next = { ...p, empresa: clean, updatedAt: now };
+          this.data.people[i] = next;
+          if (this.personById) this.personById.set(next.id, next);
+          moved.push(next.id);
+        }
+      }
+    }
+    this.emit({ type: 'catalogs-changed', kind: 'company', ids: [id] });
+    if (moved.length) this.emit({ type: 'people-changed', ids: moved });
+    return { item, people: moved.length };
+  };
+
+  P.deleteCompany = function deleteCompany(id) {
+    const cur = this.catalogItem('companies', id);
+    if (!cur) throw new StoreError('Esta empresa foi excluída.');
+    this.data.companies = this.catalog('companies').filter((x) => x.id !== id);
+    this.data.deleted.push({ id, kind: 'company', deletedAt: this.now() });
+    this.emit({ type: 'catalogs-changed', kind: 'company', ids: [id] });
+    this.pushUndo(`Empresa ${cur.name} de volta`, () => {
+      this.data.deleted = this.data.deleted.filter((t) => t.id !== id);
+      this.catalog('companies').push({ ...cur, updatedAt: this.now() });
+      this.emit({ type: 'catalogs-changed', kind: 'company', ids: [id] });
+    });
+    return cur;
+  };
+
+  /** Squads das pessoas ativas desta empresa: [[squad, quantas]]. */
+  P.squadsOfCompany = function squadsOfCompany(name) {
+    const m = new Map();
+    for (const p of this.data.people || []) {
+      if (p.archivedAt || !p.empresa || !sameName(p.empresa, name)) continue;
+      const sq = p.squad || 'Sem squad';
+      m.set(sq, (m.get(sq) || 0) + 1);
+    }
+    return [...m].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+  };
+
   P.createSquad = function createSquad(fields) { return save.call(this, 'squad', fields); };
   P.updateSquad = function updateSquad(id, fields) { return save.call(this, 'squad', { ...fields, id }); };
   P.deleteSquad = function deleteSquad(id) { return remove.call(this, 'squad', id); };
