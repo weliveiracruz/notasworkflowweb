@@ -180,6 +180,7 @@ export function catalogDialog(ctx, kind, item = null) {
           const childIds = order.filter((id) => checked.has(id));
           const fields = { name: nameInput.value, childIds, newChildren: added };
           const r = item ? store[K.update](item.id, fields) : store[K.create](fields);
+          if (r.people) renamed.set(r.item, r.people);
           if (r.duplicate) announceError(`Já existe outr${K.the.slice(0, 1)} ${K.one} com este nome`);
           close(r.item);
         },
@@ -206,8 +207,12 @@ export function savedMessage(ctx, kind, item, isNew) {
   const K = KIND[kind];
   if (kind === 'company') return '';
   const n = item[K.link].length;
-  return `${K.One} ${item.name} ${isNew ? 'criado' : 'salvo'} com ${plural(n, K.childOne, K.childMany)}`;
+  const people = renamed.get(item) || 0;
+  return `${K.One} ${item.name} ${isNew ? 'criado' : 'salvo'} com ${plural(n, K.childOne, K.childMany)}${people ? `; ${people} ${people === 1 ? 'pessoa atualizada' : 'pessoas atualizadas'}` : ''}`;
 }
+
+/** Quantas pessoas mudaram de nome de squad ou cargo ao salvar (para o anúncio). */
+const renamed = new WeakMap();
 
 /** Tela Squads ou Cargos: tabela com Alterar e Excluir. */
 export function renderCatalog(ctx, main, kind) {

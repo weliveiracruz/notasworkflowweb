@@ -36,8 +36,8 @@ export const byName = (list) => [...list].sort((a, b) => collator.compare(a.name
 
 // Squad: papéis (roles). Cargo: níveis (levels).
 const SPEC = {
-  squad: { list: 'squads', child: 'roles', childKind: 'role', link: 'roleIds', what: 'squad', whatChild: 'papel', mustName: 'Digite o nome do squad', mustChild: 'Digite o nome do papel', gone: 'Este squad foi excluído.' },
-  cargo: { list: 'cargos', child: 'levels', childKind: 'level', link: 'levelIds', what: 'cargo', whatChild: 'nível', mustName: 'Digite o nome do cargo', mustChild: 'Digite o nome do nível', gone: 'Este cargo foi excluído.' },
+  squad: { list: 'squads', child: 'roles', childKind: 'role', link: 'roleIds', personField: 'squad', what: 'squad', whatChild: 'papel', mustName: 'Digite o nome do squad', mustChild: 'Digite o nome do papel', gone: 'Este squad foi excluído.' },
+  cargo: { list: 'cargos', child: 'levels', childKind: 'level', link: 'levelIds', personField: 'cargo', what: 'cargo', whatChild: 'nível', mustName: 'Digite o nome do cargo', mustChild: 'Digite o nome do nível', gone: 'Este cargo foi excluído.' },
 };
 
 export const NO_COMPANY = 'Sem empresa';
@@ -117,16 +117,20 @@ export function installCatalogs(Store, StoreError) {
     const duplicate = Boolean(this.catalogByName(s.list, clean, id));
     const now = this.now();
     let item;
+    let moved = [];
     if (cur) {
       item = { ...cur, name: clean, [s.link]: all, updatedAt: now };
       const list = this.catalog(s.list);
       list[list.indexOf(cur)] = item;
+      // Renomeado: as pessoas com o nome antigo passam para o novo.
+      if (clean !== cur.name) moved = this.renameInPeople(s.personField, cur.name, clean);
     } else {
       item = { id: newId(), name: clean, [s.link]: all, createdAt: now, updatedAt: now };
       this.catalog(s.list).push(item);
     }
     this.emit({ type: 'catalogs-changed', kind, ids: [item.id] });
-    return { item, duplicate, created };
+    if (moved.length) this.emit({ type: 'people-changed', ids: moved });
+    return { item, duplicate, created, people: moved.length };
   }
 
   function remove(kind, id) {
@@ -172,18 +176,7 @@ export function installCatalogs(Store, StoreError) {
     const item = { ...cur, name: clean, updatedAt: now };
     const list = this.catalog('companies');
     list[list.indexOf(cur)] = item;
-    const moved = [];
-    if (clean !== cur.name) {
-      for (let i = 0; i < this.data.people.length; i += 1) {
-        const p = this.data.people[i];
-        if (p.empresa && sameName(p.empresa, cur.name)) {
-          const next = { ...p, empresa: clean, updatedAt: now };
-          this.data.people[i] = next;
-          if (this.personById) this.personById.set(next.id, next);
-          moved.push(next.id);
-        }
-      }
-    }
+    const moved = clean !== cur.name ? this.renameInPeople('empresa', cur.name, clean) : [];
     this.emit({ type: 'catalogs-changed', kind: 'company', ids: [id] });
     if (moved.length) this.emit({ type: 'people-changed', ids: moved });
     return { item, people: moved.length };
@@ -212,6 +205,22 @@ export function installCatalogs(Store, StoreError) {
       m.set(sq, (m.get(sq) || 0) + 1);
     }
     return [...m].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+  };
+
+  /** Troca o texto de um campo da pessoa (squad, cargo, empresa) do nome antigo para o novo. */
+  P.renameInPeople = function renameInPeople(personField, oldName, newName) {
+    const now = this.now();
+    const moved = [];
+    for (let i = 0; i < this.data.people.length; i += 1) {
+      const p = this.data.people[i];
+      if (p[personField] && sameName(p[personField], oldName) && p[personField] !== newName) {
+        const next = { ...p, [personField]: newName, updatedAt: now };
+        this.data.people[i] = next;
+        if (this.personById) this.personById.set(next.id, next);
+        moved.push(next.id);
+      }
+    }
+    return moved;
   };
 
   P.createSquad = function createSquad(fields) { return save.call(this, 'squad', fields); };

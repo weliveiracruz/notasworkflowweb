@@ -2,6 +2,7 @@
 
 ## Próxima versão (em preparação)
 
+- **Renomear squad, cargo ou empresa muda também nas pessoas** que o têm, com o anúncio de quantas foram atualizadas.
 - **Empresas**: botão **Nova empresa** ao lado de Novo cargo e tela **Empresas** (Nome, Pessoas, Squads), com Alterar (`F2`), que renomeia também nas pessoas, e Excluir com Desfazer. Uma empresa já existente não é criada de novo.
 - **Empresa da pessoa**: campo Empresa em Nova pessoa e Alterar, com sugestão das empresas já usadas (lista em `pessoas/_empresas.md`, sem duplicar a mesma empresa escrita de outro jeito). Na tela Pessoas, coluna Empresa; ao escolher um squad no filtro, a tela mostra e anuncia quantas pessoas são e de quais empresas ("CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1."). Nas telas Squads e Cargos, a coluna Empresas traz a mesma contagem.
 - **Squads e cargos** (em Pessoas): botões **Novo squad** e **Novo cargo** ao lado de Nova pessoa, e telas próprias **Squads** e **Cargos** (com Alterar, `F2`, e Excluir com Desfazer). No squad, os papéis; no cargo, os níveis (em ordem). Papéis e níveis criados num squad ou cargo podem ser marcados nos outros, e um novo com o mesmo nome reaproveita o existente em vez de duplicar. No cadastro da pessoa, Papel sugere os papéis do squad digitado e Nível, os níveis do cargo digitado (continua dando para digitar outro valor). Gravados em quatro arquivos `.md` na pasta `pessoas` (`_squads.md`, `_papeis.md`, `_cargos.md`, `_niveis.md`), editáveis num editor de texto, e mesclados entre computadores item por item.

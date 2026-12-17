@@ -208,3 +208,21 @@ test('SQ-08 empresas: criar sem duplicar, renomear leva as pessoas, nome de outr
   s.undo();
   assert.deepEqual(names(s.companies).sort(), ['Accenture', 'Itaú Unibanco']);
 });
+
+test('SQ-09 renomear squad ou cargo muda também nas pessoas (sem diferenciar maiúsculas), e só nelas', () => {
+  const s = store();
+  const sq = s.createSquad({ name: 'CX', newChildren: ['QA'] }).item;
+  const cg = s.createCargo({ name: 'Eng', newChildren: ['I'] }).item;
+  s.createPerson({ name: 'Ana', squad: 'cx', cargo: 'Eng' });
+  s.createPerson({ name: 'Bia', squad: 'Core', cargo: 'eng' });
+  s.createPerson({ name: 'Caio', squad: 'CX' });
+  const bia = s.people.find((p) => p.name === 'Bia');
+  bia.updatedAt = '2020-01-01T00:00:00.000Z'; // data antiga, para conferir que muda
+  const before = bia.updatedAt;
+  assert.equal(s.updateSquad(sq.id, { name: 'CX Analytics', childIds: sq.roleIds }).people, 2);
+  assert.equal(s.updateCargo(cg.id, { name: 'Engenheiro', childIds: cg.levelIds }).people, 2);
+  assert.deepEqual(s.people.map((p) => [p.name, p.squad, p.cargo]), [['Ana', 'CX Analytics', 'Engenheiro'], ['Bia', 'Core', 'Engenheiro'], ['Caio', 'CX Analytics', '']]);
+  assert.notEqual(s.people.find((p) => p.name === 'Bia').updatedAt, before, 'data nova: vale na mesclagem');
+  // Salvar sem mudar o nome não mexe em ninguém.
+  assert.equal(s.updateSquad(sq.id, { name: 'CX Analytics', childIds: sq.roleIds }).people, 0);
+});

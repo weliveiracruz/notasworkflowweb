@@ -127,6 +127,19 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
   await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista', 'Pleno', 'Agilista', 'CX Analytics', '', '0', /Alterar/]);
   await page.goto('/#/pessoas/squads');
   await expect(page.locator('tbody tr').first().locator('td').nth(1)).toHaveText('1');
+  // Renomear o squad e o cargo muda também na pessoa.
+  await page.getByRole('button', { name: 'Alterar CX Analytics' }).click();
+  await dialog(page).getByLabel('Nome (obrigatório)').fill('CX Analytics e Dados');
+  await dialog(page).getByRole('button', { name: 'Salvar' }).click();
+  await waitAnnouncement(page, 'Squad CX Analytics e Dados salvo com 2 papéis; 1 pessoa atualizada');
+  await page.goto('/#/pessoas/cargos');
+  await page.getByRole('button', { name: 'Alterar Analista' }).click();
+  await dialog(page).getByLabel('Nome (obrigatório)').fill('Analista de dados');
+  await dialog(page).getByRole('button', { name: 'Salvar' }).click();
+  await waitAnnouncement(page, 'Cargo Analista de dados salvo com 3 níveis; 1 pessoa atualizada');
+  await page.goto('/#/pessoas');
+  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista de dados', 'Pleno', 'Agilista', 'CX Analytics e Dados', '', '0', /Alterar/]);
+  await page.goto('/#/pessoas/squads');
   await expect(page.locator('thead th')).toHaveText(['Nome', 'Papéis', 'Pessoas', 'Empresas', 'Ações']);
   await expect(page.locator('tbody tr').first().locator('td').nth(2)).toHaveText('Sem empresa 1');
 });
