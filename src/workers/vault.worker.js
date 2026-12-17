@@ -2,7 +2,8 @@
 // conferir o que mudou por fora, montar os .md, comparar e gravar acontecem aqui, longe da
 // tela. A página manda, a cada gravação, só as notas que mudaram e a ordem das listas.
 import { VaultSet } from '../storage/vault-storage.js';
-import { noteKey } from '../storage/vault-client.js';
+import { noteKey, diffLoad } from '../storage/vault-client.js';
+import { FileCache } from '../storage/file-cache.js';
 
 let storage = null;
 const notes = new Map(); // id -> nota, como a página mandou (ou como foi lida da pasta)
@@ -19,9 +20,23 @@ function keysOf(list) {
 }
 
 const ops = {
-  init(m) {
+  async init(m) {
     storage = m.kind === 'fs' ? VaultSet.fs(m.dir, m.label) : VaultSet.server(m.token, m.origin, m.label);
+    if (m.cache) await storage.attachCache(FileCache);
     return true;
+  },
+  async loadCached() {
+    const r = await storage.loadCached();
+    if (!r) return { result: null, keys: [] };
+    remember(r.data && r.data.notes);
+    return { result: r, keys: keysOf(r.data && r.data.notes) };
+  },
+  async refresh() {
+    const r = await storage.load();
+    if (!r) return { gone: true };
+    const res = diffLoad(notes, r);
+    remember(r.data && r.data.notes);
+    return res;
   },
   stat: () => storage.stat(),
   async load() {
@@ -44,6 +59,7 @@ const ops = {
     const stamp = await storage.saveSnapshot(snap);
     return { stamp, lastWrite: storage.lastWrite };
   },
+  flushCache: () => (storage.cache ? storage.cache.flush().then(() => true) : false),
   backup: () => storage.backup(),
   loadBackup: () => storage.loadBackup(),
   markCorrupt: () => storage.markCorrupt(),

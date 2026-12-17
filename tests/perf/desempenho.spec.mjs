@@ -25,9 +25,11 @@ function writeVault(data) {
 // (dez/2026): cerca do dobro do medido no Chromium, para caber a variação do GitHub Actions,
 // do Firefox e do WebKit. Busca, status e abrir nota mantêm as metas originais.
 // A memória medida é a da página; a do Worker não entra em performance.memory.
+// Abrir de novo (cache do navegador, dez/2026): medido 0,5 s / 1,9 s no Chromium; meta 1,5 s / 5 s.
+// Conferir a pasta depois de abrir pelo cache roda em segundo plano: meta igual à de abrir.
 const LIMITS = {
-  10000: { ready: 5000, search: 30, searchMax: 150, index: 500, typeBlock: 50, saveBlock: 50, saveTotal: 2000, status: 50, open: 50, merge: 2500, mergeBlock: 200, memMB: 150 },
-  50000: { ready: 25000, search: 50, searchMax: 150, index: 3000, typeBlock: 200, saveBlock: 50, saveTotal: 5000, status: 100, open: 100, merge: 13000, mergeBlock: 800, memMB: 400 },
+  10000: { readyCached: 1500, ready: 5000, search: 30, searchMax: 150, index: 500, typeBlock: 50, saveBlock: 50, saveTotal: 2000, status: 50, open: 50, merge: 2500, mergeBlock: 200, memMB: 150 },
+  50000: { readyCached: 5000, ready: 25000, search: 50, searchMax: 150, index: 3000, typeBlock: 200, saveBlock: 50, saveTotal: 5000, status: 100, open: 100, merge: 13000, mergeBlock: 800, memMB: 400 },
 };
 
 const QUERIES = [
@@ -189,6 +191,20 @@ async function measure(page, N) {
     r.maiorTarefaMesclarMs = merged.long;
     r.mesclarPartes = merged.timing;
 
+    // PERF-11 abrir de novo: as notas vêm do cache do navegador e a pasta é conferida depois.
+    await page.evaluate(async () => { await window.__nww.persistence.save({ force: true }); await window.__nww.storage.flushCache(); });
+    const again = await page.context().newPage();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    await again.waitForSelector('body.pronto', { timeout: 120000 });
+    r.abrirDeNovoMs = await again.evaluate(() => window.__nwwReadyMs);
+    // Abriu pelo cache (a conferência da pasta pode já ter terminado numa máquina rápida).
+    expect(await again.evaluate(() => typeof window.__nww.persistence.openTiming.cacheMs)).toBe('number');
+    expect(await again.evaluate(() => window.__nww.store.notes.length)).toBe(N);
+    await again.waitForSelector('body.conferido', { timeout: 120000 });
+    r.conferirPastaMs = await again.evaluate(() => window.__nwwRefreshedMs - window.__nwwReadyMs);
+    expect(await again.evaluate(() => window.__nww.store.getNote('n1000').content)).toBe('<p>outro computador 0</p>');
+    await again.close();
+
     // PERF-10 memória
     r.memoriaMB = await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0));
   return r;
@@ -221,6 +237,8 @@ for (const N of MASSAS) {
     results[N] = r;
     console.log(JSON.stringify({ ...r, todas: undefined }));
     expect(r.abrirMs, 'abrir').toBeLessThanOrEqual(L.ready);
+    expect(r.abrirDeNovoMs, 'abrir de novo, pelo cache').toBeLessThanOrEqual(L.readyCached);
+    expect(r.conferirPastaMs, 'conferir a pasta depois de abrir pelo cache').toBeLessThanOrEqual(L.ready);
     expect(r.buscaP95Ms, 'busca p95').toBeLessThanOrEqual(L.search);
     expect(r.buscaDigitandoP95Ms, 'busca digitando, da tecla à tela').toBeLessThanOrEqual(L.search);
     expect(r.buscaMaxMs, 'busca pior caso').toBeLessThanOrEqual(L.searchMax);

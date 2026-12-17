@@ -223,6 +223,17 @@ export function placeFile(kind, item) {
  * gravação (para saber o que foi apagado por fora). now: ms.
  * Devolve {data (formato do .json), pathById, vanished}.
  */
+/** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
+function parseNoteText(f) {
+  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta) return f.parsed;
+  const { meta, body, hasMeta } = parseFrontMatter(f.text);
+  const content = body ? textToHtml(body).slice(0, MAX_CONTENT) : '';
+  const written = htmlToText(content);
+  // Na maioria dos arquivos gravados pela ferramenta o texto volta igual: não guarda de novo.
+  f.parsed = { meta, body, hasMeta, content, written: written === body ? null : written };
+  return f.parsed;
+}
+
 export function readVault({ files, dirs = [], control = null, prev = null, now = Date.now() }) {
   const byPath = new Map(files.map((f) => [nfc(f.path), f]));
   const allDirs = new Set(dirs.map(nfc));
@@ -248,7 +259,8 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
   const preferred = [...byPath.keys()].filter((p) => claimFirst.has(p));
   for (const p of preferred) {
     const id = claimFirst.get(p);
-    const { meta } = parseFrontMatter(byPath.get(p).text);
+    const f = byPath.get(p);
+    const { meta } = /\.md$/i.test(p) && !p.endsWith(FOLDER_MARKER) && !p.endsWith(NOTEBOOK_MARKER) ? parseNoteText(f) : parseFrontMatter(f.text);
     if (meta.id === id && isValidId(id)) usedIds.add(`__reservado__${id}`);
   }
   const reserved = (id, path) => usedIds.has(`__reservado__${id}`) && claimFirst.get(path) !== id;
@@ -306,7 +318,8 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const info = dir ? dirInfo.get(dir) : null;
     const notebookId = info && info.kind === 'notebook' ? info.id : null;
     const folderId = info && info.kind === 'folder' ? info.id : null;
-    const { meta, body, hasMeta } = parseFrontMatter(f.text);
+    const parsed = parseNoteText(f);
+    const { meta, body, hasMeta } = parsed;
     let wanted = meta.id;
     if (reserved(wanted, p)) wanted = null;
     const id = takeId(wanted, p, 'md');
@@ -317,13 +330,19 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const mtimeIso = new Date(Number(f.mtime) || now).toISOString();
     const created = isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso);
     let updated = isoOr(meta.atualizada, hasMeta ? created : mtimeIso);
-    const content = body ? textToHtml(body).slice(0, MAX_CONTENT) : '';
+    const { content } = parsed;
     // O que este arquivo diz agora (do jeito que a ferramenta gravaria).
-    const writtenBody = htmlToText(content);
-    if (hasMeta && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, body)
-      && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, writtenBody)) {
-      updated = isoAfter(updated, f.mtime);
+    const writtenBody = parsed.written === null ? body : parsed.written;
+    // A verificação só depende do texto e do lugar do arquivo: guardada junto (cache).
+    const where = `${title}\u0001${notebookId || ''}\u0001${folderId || ''}`;
+    let edited = parsed.editedAt === where ? parsed.edited : undefined;
+    if (edited === undefined) {
+      edited = Boolean(hasMeta && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, body)
+        && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, writtenBody));
+      parsed.editedAt = where;
+      parsed.edited = edited;
     }
+    if (edited) updated = isoAfter(updated, f.mtime);
     const completedAt = laneId === 'done' ? isoOr(meta.concluida, updated) : null;
     notes.push({
       id, title, content, tags, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,

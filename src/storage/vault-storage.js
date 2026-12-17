@@ -89,6 +89,24 @@ export class VaultStorage {
     this.prev = null; // ids que estavam no disco (para saber o que foi apagado por fora)
     this.knownDirs = new Set();
     this.lastData = null;
+    this.cache = null; // FileCache, se houver
+  }
+
+  /** Lista atual da pasta, como o disco está depois da última leitura ou gravação. */
+  cacheList() {
+    return { files: [...this.records].map(([path, r]) => ({ path, mtime: r.mtime, size: r.size })), dirs: [...this.knownDirs] };
+  }
+
+  /** Abre pelo cache do navegador, sem tocar na pasta. null se não houver cache desta pasta. */
+  async loadCached() {
+    if (!this.cache) return null;
+    const t0 = performance.now();
+    const c = await this.cache.load(this.format.dir);
+    if (!c) return null;
+    const t1 = performance.now();
+    this.texts = c.texts;
+    const r = this.parse(c.files, c.dirs);
+    return { ...r, cached: true, timing: { cacheMs: t1 - t0, parseMs: performance.now() - t1 } };
   }
 
   async listVault() {
@@ -132,11 +150,23 @@ export class VaultStorage {
       return f.size <= MAX_FILE && (!c || c.mtime !== f.mtime || c.size !== f.size);
     }).map((f) => f.path);
     const read = need.length ? await this.backend.readMany(need) : new Map();
+    const put = [];
     for (const f of files) {
-      if (read.has(f.path)) this.texts.set(f.path, { mtime: f.mtime, size: f.size, text: read.get(f.path) });
+      if (!read.has(f.path)) continue;
+      const v = { mtime: f.mtime, size: f.size, text: read.get(f.path) };
+      this.texts.set(f.path, v);
+      put.push([f.path, v]);
     }
     const present = new Set(files.map((f) => f.path));
-    for (const p of [...this.texts.keys()]) if (!present.has(p)) this.texts.delete(p);
+    const del = [];
+    for (const p of [...this.texts.keys()]) if (!present.has(p)) { this.texts.delete(p); del.push(p); }
+    const out = this.parse(files, dirs);
+    if (this.cache) this.cache.update(this.format.dir, { put, del, ...this.cacheList() });
+    return out;
+  }
+
+  /** Monta as notas a partir dos textos já lidos (da pasta ou do cache). */
+  parse(files, dirs) {
     let control = null;
     const mdFiles = [];
     for (const f of files) {
@@ -144,10 +174,12 @@ export class VaultStorage {
       if (!c) continue;
       if (f.path === this.format.control) {
         try { control = JSON.parse(c.text); } catch { control = null; }
-      } else mdFiles.push({ path: f.path, mtime: f.mtime, text: c.text });
+      } else mdFiles.push({ path: f.path, mtime: f.mtime, text: c.text, parsed: c.p, cached: c });
     }
     const prev = this.prev ? { ...this.prev, pathById: this.pathById } : { pathById: this.pathById };
     const r = this.format.read({ files: mdFiles, dirs, control, prev, now: Date.now() });
+    // O resultado de cada arquivo fica com o texto (na memória e no cache do navegador).
+    for (const f of mdFiles) if (f.parsed && f.cached.p !== f.parsed) f.cached.p = f.parsed;
     this.records = new Map();
     for (const f of files) {
       const c = this.texts.get(f.path);
@@ -207,6 +239,10 @@ export class VaultStorage {
     this.remember(snap);
     this.lastData = snap;
     this.lastWrite = { written: write.length, removed: remove.length };
+    if (this.cache && (write.length || remove.length || removeDirs.length)) {
+      const put = write.filter((w) => this.texts.has(w.path)).map((w) => [w.path, this.texts.get(w.path)]);
+      this.cache.update(this.format.dir, { put, del: remove, ...this.cacheList() });
+    }
     return signature([...this.records].map(([path, r]) => ({ path, mtime: r.mtime, size: r.size })));
   }
 
@@ -373,6 +409,11 @@ export class ServerVaultBackend {
     return this.json(`/api/vault/lista?area=${this.area}`);
   }
 
+  /** Identificação da pasta de dados do servidor (null em servidores antigos). */
+  async folderId() {
+    try { const r = await this.json('/api/vault/pasta'); return typeof r.id === 'string' && r.id ? r.id : null; } catch { return null; }
+  }
+
   async readMany(paths) {
     const out = new Map();
     for (let i = 0; i < paths.length; i += 500) {
@@ -459,10 +500,44 @@ export class VaultSet {
     return join(a, b);
   }
 
+  /** Liga o cache do navegador desta pasta (FileCache), se der para saber com certeza qual é a pasta. */
+  async attachCache(FileCacheClass) {
+    try {
+      if (this.kind === 'fs') {
+        const dir = this.notes.backend.toolDir;
+        if (dir) this.useCache(new FileCacheClass(`fs:${this.label}`, dir));
+      } else if (this.kind === 'server') {
+        const id = await this.notes.backend.folderId();
+        if (id) this.useCache(new FileCacheClass(`server:${id}`, id));
+      }
+    } catch { /* sem cache */ }
+    return this;
+  }
+
+  /** Liga o cache do navegador às duas pastas (notas/ e pessoas/). */
+  useCache(cache) {
+    this.cache = cache;
+    this.notes.cache = cache;
+    this.people.cache = cache;
+  }
+
+  /** Abre pelo cache do navegador (sem ler a pasta). null se não houver cache desta pasta. */
+  async loadCached() {
+    if (!this.cache) return null;
+    const n = await this.notes.loadCached();
+    if (!n) return null;
+    const p = await this.people.loadCached();
+    return this.combine(n, p, { cached: true, timing: n.timing });
+  }
+
   async load() {
     const n = await this.notes.load();
     if (!n) return null;
     const p = await this.people.load();
+    return this.combine(n, p);
+  }
+
+  combine(n, p, extra = {}) {
     const pd = p ? p.data : { people: [], annotations: [], deleted: [], trash: [] };
     const data = {
       ...n.data,
@@ -476,6 +551,7 @@ export class VaultSet {
       stamp: join(n.stamp, p ? p.stamp : signature([])),
       migrated: n.migrated,
       vanished: [...(n.vanished || []), ...((p && p.vanished) || [])],
+      ...extra,
     };
   }
 

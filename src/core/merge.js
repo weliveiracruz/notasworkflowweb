@@ -257,3 +257,81 @@ export function applyPartial(local, partial, { base = null, device = '', remoteD
   }
   return { data: local, conflicts, changedFromRemote: changed, touched: [...new Set(touched)], touchedNotes: live, removed, reordered };
 }
+
+/**
+ * Depois de abrir pelo cache do navegador: aplica o que a pasta tem de diferente (res, de
+ * diffLoad). O cache era o disco na última sessão, então a pasta vale, menos o que foi mudado
+ * aqui desde a abertura (edited: ids do diário). Se uma nota mudou aqui e na pasta, fica a mais
+ * recente e a outra vira cópia "(versão de …)", como na mesclagem entre computadores.
+ */
+export function applyRefresh(local, res, { edited = new Set(), device = '', now = Date.now() } = {}) {
+  const conflicts = [];
+  const touched = [];
+  let changed = false;
+  // Pastas, cadernos, pessoas, anotações, Lixeira e marcas: listas pequenas, pela mesclagem completa.
+  const places = merge({ ...local, notes: [] }, { ...res.rest, notes: [] }, { now }).data;
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  for (const k of ['folders', 'notebooks', 'people', 'annotations']) {
+    if (!same(places[k] || [], local[k] || [])) changed = true;
+    local[k] = places[k] || [];
+  }
+  local.deleted = places.deleted;
+  local.trash = places.trash;
+  const localOrderAt = (local.orderedAt && local.orderedAt.notes) || '';
+  local.orderedAt = { ...places.orderedAt, notes: localOrderAt };
+  const deadAt = new Map(local.deleted.map((t) => [t.id, parseIso(t.deletedAt) || 0]));
+
+  const pos = new Map();
+  local.notes.forEach((n, i) => pos.set(n.id, i));
+  const add = [];
+  for (const r of res.changed) {
+    const i = pos.get(r.id);
+    if (i === undefined) {
+      // Excluída aqui desde a abertura (ou já marcada como excluída): não volta.
+      if (edited.has(r.id)) continue;
+      const dead = deadAt.get(r.id);
+      if (dead !== undefined && dead >= stamp(r)) continue;
+      add.push(r);
+      touched.push(r.id);
+      changed = true;
+      continue;
+    }
+    const l = local.notes[i];
+    if (edited.has(r.id)) {
+      const localWins = stamp(l) >= stamp(r);
+      if (l.title !== r.title || l.content !== r.content) {
+        const loser = localWins ? r : l;
+        const who = localWins ? (res.remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
+        conflicts.push({ id: r.id, winner: localWins ? 'local' : 'remote' });
+        add.push({ ...loser, id: newId(), title: cleanText(`${loser.title} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now) });
+      }
+      if (!localWins) local.notes[i] = r;
+    } else {
+      local.notes[i] = r;
+    }
+    touched.push(r.id);
+    changed = true;
+  }
+  // Sumiram da pasta (apagadas por fora): saem daqui, menos as mudadas aqui desde a abertura.
+  const kill = new Set(res.removed.filter((id) => !edited.has(id) && pos.has(id)));
+  if (kill.size) { local.notes = local.notes.filter((n) => !kill.has(n.id)); touched.push(...kill); changed = true; }
+  if (add.length) { local.notes.push(...add); for (const n of add) touched.push(n.id); }
+  // Ordem: a da pasta, se ninguém reordenou aqui depois da abertura.
+  if (res.orderedAtNotes !== undefined && Array.isArray(res.order) && localOrderAt === res.cachedOrderedAt) {
+    const at = new Map(res.order.map((id, i) => [id, i]));
+    const big = res.order.length;
+    const sorted = local.notes.map((n, i) => [n, at.has(n.id) ? at.get(n.id) : big + i]).sort((a, b) => a[1] - b[1]).map(([n]) => n);
+    if (sorted.some((n, i) => n !== local.notes[i])) changed = true;
+    local.notes = sorted;
+    local.orderedAt.notes = res.orderedAtNotes;
+  }
+  // Referências a cadernos e pastas que não existem mais viram soltas.
+  const fIds = new Set(local.folders.map((f) => f.id));
+  const nbIds = new Set(local.notebooks.map((n) => n.id));
+  local.notes = local.notes.map((n) => {
+    if (n.notebookId && !nbIds.has(n.notebookId)) return { ...n, notebookId: null };
+    if (n.folderId && !fIds.has(n.folderId)) return { ...n, folderId: null };
+    return n;
+  });
+  return { data: local, conflicts, changed, touched: [...new Set(touched)] };
+}

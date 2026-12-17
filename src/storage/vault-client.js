@@ -3,10 +3,37 @@
 // feito num Web Worker. Sem Worker (ou se ele falhar ao começar), faz tudo na própria página.
 
 import { VaultSet } from './vault-storage.js';
+import { FileCache } from './file-cache.js';
 
 /** O que identifica a versão de uma nota: se nada disto mudou, o Worker já tem a nota. */
 export function noteKey(n) {
   return `${n.updatedAt}|${n.laneId}|${n.notebookId || ''}|${n.folderId || ''}|${n.title}|${(n.content || '').length}|${(n.tags || []).join(',')}|${n.completedAt || ''}|${n.updatedBy || ''}`;
+}
+
+/**
+ * Diferença entre o que a página tem (prev: id -> nota, como estava no disco) e a pasta lida
+ * agora (r, de load()): só as notas novas ou mudadas, os ids que sumiram, a ordem e o resto
+ * (pastas, cadernos, pessoas, anotações, Lixeira, marcas), que são listas pequenas.
+ */
+export function diffLoad(prev, r) {
+  const d = r.data;
+  const changed = [];
+  const keys = [];
+  const order = [];
+  const seen = new Set();
+  for (const n of Array.isArray(d.notes) ? d.notes : []) {
+    if (!n || typeof n !== 'object' || !n.id) continue;
+    order.push(n.id);
+    seen.add(n.id);
+    const k = noteKey(n);
+    const old = prev.get(n.id);
+    if (!old || noteKey(old) !== k) { changed.push(n); keys.push([n.id, k]); }
+  }
+  const removed = [];
+  for (const id of prev.keys()) if (!seen.has(id)) removed.push(id);
+  const { notes, ...rest } = d;
+  void notes;
+  return { changed, keys, removed, order, count: order.length, rest, stamp: r.stamp, vanished: r.vanished || [] };
 }
 
 export class VaultWorkerClient {
@@ -36,19 +63,21 @@ export class VaultWorkerClient {
       this.worker.onerror = (e) => { e.preventDefault(); this.fail(new Error('worker')); };
       const { kind, label, dir, token } = this.opts;
       const origin = this.opts.origin || (typeof location !== 'undefined' ? location.origin : '');
-      await this.send({ op: 'init', kind, label, dir, token, origin });
+      await this.send({ op: 'init', kind, label, dir, token, origin, cache: this.opts.cache !== false });
       this.inWorker = true;
     } catch {
-      this.useLocal();
+      await this.useLocal();
     }
   }
 
   /** Sem Worker: o mesmo armazenamento, na página. */
-  useLocal() {
+  async useLocal() {
     if (this.worker) { try { this.worker.terminate(); } catch { /* já parado */ } }
     this.worker = null;
     this.inWorker = false;
     this.local = this.kind === 'fs' ? VaultSet.fs(this.opts.dir, this.label) : VaultSet.server(this.opts.token, this.opts.origin || '', this.label);
+    this.localDisk = new Map(); // id -> nota como está no disco (para conferir a pasta)
+    if (this.opts.cache !== false) await this.local.attachCache(FileCache);
   }
 
   fail(err) {
@@ -88,9 +117,47 @@ export class VaultWorkerClient {
     return this.call('stat');
   }
 
+  /** Abre pelo cache do navegador, sem ler a pasta. null se não houver cache desta pasta. */
+  async loadCached() {
+    await this.ready;
+    if (this.local) {
+      const r = await this.local.loadCached();
+      if (r) this.localDisk = new Map(r.data.notes.map((n) => [n.id, n]));
+      return r;
+    }
+    const { result, keys } = await this.send({ op: 'loadCached' });
+    if (!result) return null;
+    this.known = new Map(keys);
+    this.seen = new WeakSet();
+    return result;
+  }
+
+  /** Confere a pasta depois de abrir pelo cache: devolve só as diferenças (diffLoad). */
+  async refresh() {
+    await this.ready;
+    let res;
+    if (this.local) {
+      const r = await this.local.load();
+      if (!r) return { gone: true };
+      res = diffLoad(this.localDisk, r);
+      this.localDisk = new Map(r.data.notes.map((n) => [n.id, n]));
+    } else {
+      res = await this.send({ op: 'refresh' });
+      if (res.gone) return res;
+    }
+    // O Worker agora tem a versão do disco destas notas.
+    for (const [id, k] of res.keys) this.known.set(id, k);
+    for (const id of res.removed) this.known.delete(id);
+    return res;
+  }
+
   async load() {
     await this.ready;
-    if (this.local) return this.local.load();
+    if (this.local) {
+      const r = await this.local.load();
+      if (r) this.localDisk = new Map(r.data.notes.map((n) => [n.id, n]));
+      return r;
+    }
     const { result, keys } = await this.send({ op: 'load' });
     this.known = new Map(keys);
     this.seen = new WeakSet();
@@ -121,6 +188,13 @@ export class VaultWorkerClient {
     if (this.known.size > ids.length) { const keep = new Set(ids); for (const id of [...this.known.keys()]) if (!keep.has(id)) this.known.delete(id); }
     this.workerLastWrite = r.lastWrite;
     return r.stamp;
+  }
+
+  /** Espera o cache do navegador terminar de gravar (testes e fechar a aba). */
+  async flushCache() {
+    await this.ready;
+    if (this.local) return this.local.cache ? this.local.cache.flush().then(() => true) : false;
+    return this.send({ op: 'flushCache' });
   }
 
   backup() {

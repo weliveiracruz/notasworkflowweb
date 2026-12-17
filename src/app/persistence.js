@@ -3,7 +3,7 @@
 // do editor. Antes de gravar, confere se o arquivo mudou em outro computador e mescla.
 
 import { sanitizeData, parseIso } from '../core/model.js';
-import { merge, applyPartial } from '../core/merge.js';
+import { merge, applyPartial, applyRefresh } from '../core/merge.js';
 import { idbGet, idbSet, idbPutNow } from '../storage/adapters.js';
 
 const BACKUP_EVERY = 10 * 60 * 1000;
@@ -174,12 +174,20 @@ export class Persistence {
     await idbSet('pendingCache', { text: JSON.stringify(this.journalEntry()), at: this.now(), storage: this.storage.kind });
   }
 
-  /** Primeira leitura: arquivo + cópia do navegador ainda não gravada, se houver. */
-  async open() {
+  /** Primeira leitura: arquivo + cópia do navegador ainda não gravada, se houver. Com os .md,
+   * abre pelo cache do navegador quando houver (na hora) e confere a pasta depois (refresh). */
+  async open({ useCache = true } = {}) {
     let loaded = null;
     let notice = null;
+    this.fromCache = false;
+    const tOpen = performance.now();
+    this.openTiming = {};
+    if (useCache && typeof this.storage.loadCached === 'function') {
+      try { loaded = await this.storage.loadCached(); } catch { loaded = null; }
+      if (loaded) { this.fromCache = true; this.openTiming = { ...(loaded.timing || {}), loadedMs: performance.now() - tOpen }; }
+    }
     try {
-      loaded = await this.storage.load();
+      if (!loaded) loaded = await this.storage.load();
     } catch (e) {
       if (e.code !== 'too-big') throw e;
       // Grande demais: o arquivo é guardado com outro nome (nunca apagado) e a cópia é usada.
@@ -213,6 +221,7 @@ export class Persistence {
       this.store.load(data);
       this.base = this.store.stamps();
     }
+    this.openTiming.storeMs = performance.now() - tOpen;
     // Recuperação: o navegador fechou antes de gravar?
     const pending = await idbGet('pendingCache');
     let recovered = false;
@@ -227,13 +236,59 @@ export class Persistence {
           this.store.load(merged);
           recovered = true;
           this.dirty = true;
+          // Recuperadas valem como mudadas aqui (a conferência da pasta não passa por cima delas).
+          for (const n of cached.notes) this.journal.add(n.id);
         }
       } catch { /* cópia inválida: ignora */ }
     }
     this.store.purgeTrash();
     if (!loaded && !notice) this.dirty = true; // primeiro uso: cria o arquivo
     if (loaded && loaded.migrated) this.dirty = true; // .json antigo: grava os arquivos .md
-    return { notice, recovered, created: !loaded, migrated: Boolean(loaded && loaded.migrated) };
+    this.orderedAtAtOpen = (this.store.data.orderedAt && this.store.data.orderedAt.notes) || '';
+    return { notice, recovered, created: !loaded, migrated: Boolean(loaded && loaded.migrated), cached: this.fromCache };
+  }
+
+  /**
+   * Abriu pelo cache: confere a pasta em segundo plano (lendo só os arquivos com data ou tamanho
+   * diferentes) e aplica só as diferenças. Enquanto isso, nada é gravado nem mesclado.
+   */
+  refresh() {
+    if (!this.fromCache || this.refreshing) return this.refreshing || Promise.resolve(false);
+    this.fromCache = false;
+    this.refreshing = (async () => {
+      const t0 = performance.now();
+      const res = await this.storage.refresh();
+      if (!res || res.gone) return false;
+      res.orderedAtNotes = (res.rest.orderedAt && res.rest.orderedAt.notes) || '';
+      res.cachedOrderedAt = this.orderedAtAtOpen;
+      const out = this.applyRefresh(res);
+      this.lastRefreshMs = performance.now() - t0;
+      return out;
+    })().catch(() => false).finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  applyRefresh(res) {
+    const before = this.store.data.notes.length;
+    const { conflicts, changed, touched } = applyRefresh(this.store.data, res, {
+      edited: this.journal, device: this.store.device, now: this.now(),
+    });
+    this.lastStamp = res.stamp;
+    if (changed) {
+      this.store.reindex();
+      this.store.version += 1;
+    }
+    // A base passa a ser a pasta: notas não mudadas aqui ficam iguais ao disco.
+    for (const n of this.store.data.notes) if (!this.journal.has(n.id)) this.base.set(n.id, n.updatedAt);
+    for (const a of this.store.data.annotations || []) this.base.set(a.id, a.updatedAt);
+    // Algo a gravar: cópias de conflito, ou notas mudadas aqui, ou a contagem não bate com a pasta.
+    if (conflicts.length || this.store.data.notes.length !== res.count) this.dirty = true;
+    this.lastRefreshConflicts = conflicts.length;
+    if (changed) {
+      this.store.emit({ type: 'external', fromFile: true, ids: touched, lanes: [], conflicts, refresh: true, removedCount: Math.max(0, before - this.store.data.notes.length) });
+      if (conflicts.length && this.hooks.onExternal) this.hooks.onExternal({ conflicts });
+    }
+    return changed;
   }
 
   /** Prepara o texto de cada nota aos poucos, para a primeira gravação não travar a tela. */
@@ -280,7 +335,7 @@ export class Persistence {
 
   /** Confere se o arquivo mudou fora daqui e, se mudou, mescla. */
   async checkExternal() {
-    if (this.saving || this.storage.kind === 'local') return false;
+    if (this.saving || this.refreshing || this.fromCache || this.storage.kind === 'local') return false;
     let s;
     try { s = await this.storage.stat(); } catch { return false; }
     if (!this.lastStamp || !s.exists) return false;
@@ -376,6 +431,10 @@ export class Persistence {
   /** Grava agora (Ctrl+S, sair da nota, fechar a aba). */
   async save({ force = false } = {}) {
     if (this.hooks.beforeSave) this.hooks.beforeSave();
+    // Abriu pelo cache: grava só depois de conferir a pasta (para não gravar por cima de
+    // mudanças feitas por fora enquanto a ferramenta estava fechada).
+    if (this.fromCache) this.refresh();
+    if (this.refreshing) await this.refreshing;
     if (this.saving) {
       await this.saving;
       if (!this.dirty && !force) return true;
