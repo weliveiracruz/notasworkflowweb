@@ -76,6 +76,31 @@ Abrir uma pessoa leva a `#/pessoas/<id>`, com o nome no título da tela e três 
 
 O texto usa o mesmo editor das notas: marcação leve, tabelas, colar do Word e do Excel, verificação ortográfica e limite de 1 MB. Anotações não têm status e não aparecem na Home nem na tela Notas.
 
+## Requisitos: squads e cargos
+
+Pedido de 17/12/2026. Decisões: os campos da pessoa continuam texto livre, com sugestões filtradas; squads e cargos têm telas próprias.
+
+| ID | Requisito |
+| --- | --- |
+| SC-01 | Os botões **Novo squad** e **Novo cargo** ficam ao lado de **Nova pessoa**, na tela Pessoas. Abaixo deles, os links **Squads (N)** e **Cargos (N)** levam às telas próprias, `#/pessoas/squads` e `#/pessoas/cargos`. |
+| SC-02 | **Novo squad**: Nome (obrigatório) e os papéis do squad. Em **Papéis já criados**, caixas de seleção com todos os papéis criados em outros squads, cada uma dizendo em quais squads já é usada. Em **Novo papel**, digita e pressiona Enter (ou **Adicionar papel**) para criar; os novos aparecem numa lista com **Remover**. Um novo com o mesmo nome de um existente (sem diferenciar maiúsculas e acentos) não é duplicado: o existente é marcado e o anúncio diz "QA já existe: marcado". |
+| SC-03 | **Novo cargo**: Nome (obrigatório) e os níveis do cargo, do mesmo jeito: **Níveis já criados** em outros cargos e **Novo nível**. Os níveis ficam na ordem em que foram criados (Júnior, Pleno, Sênior). |
+| SC-04 | Telas **Squads** e **Cargos**: tabela em ordem alfabética (Nome, Papéis ou Níveis, Pessoas, Empresas, Ações) com **Alterar** (também `F2` na linha) e **Excluir**. Renomear um squad ou cargo muda também nas pessoas que o têm (sem diferenciar maiúsculas e acentos), com o anúncio de quantas foram atualizadas. Excluir não pergunta, mostra Desfazer e não mexe nas pessoas (o texto do campo continua) nem nos papéis e níveis, que seguem disponíveis para outros squads e cargos. |
+| SC-05 | No cadastro da pessoa, os campos continuam texto livre, mas sugerem: **Squad** e **Cargo**, os cadastrados; **Papel**, os papéis do squad digitado; **Nível**, os níveis do cargo digitado. Sem squad ou cargo cadastrado, sugerem todos os papéis ou níveis e os valores já usados no time. |
+| SC-06 | Um arquivo `.md` para cada lista, na pasta `pessoas`: `_squads.md` (cada `## Nome` é um squad e cada `- Papel` embaixo dele, um papel dele), `_papeis.md` (um `- Nome` por papel), `_cargos.md` (cada `## Nome` é um cargo e cada `- Nível` embaixo, em ordem) e `_niveis.md`. Cada item leva no fim da linha um comentário, que não aparece na visualização do Markdown, com id, data de alteração e verificação. Vão para os outros computadores pela mesma mesclagem: fica a alteração mais recente, item por item, e a exclusão vale. Ficam fora da exportação de notas. |
+| SC-07 | Os quatro arquivos podem ser editados num editor de texto. Uma linha nova vira item novo, com o mesmo id em todos os computadores, porque o id vem do nome. Uma linha mudada ganha data nova e vale na mesclagem. Uma linha apagada vira exclusão. Um papel ou nível citado num squad ou cargo e ausente da lista é criado. Um arquivo que sumiu inteiro não apaga nada. |
+
+## Requisitos: empresa
+
+| ID | Requisito |
+| --- | --- |
+| EM-01 | Na pessoa (Nova pessoa e Alterar), o campo **Empresa**, depois de Squad. Texto livre, com sugestão das empresas já cadastradas. Uma empresa nova entra na lista sozinha; a mesma empresa escrita de outro jeito (maiúsculas, acentos) reaproveita a existente. |
+| EM-02 | A lista de empresas fica em `pessoas/_empresas.md` (um `- Nome` por empresa), como a de níveis, e é mesclada entre computadores item por item. A empresa da pessoa fica no `_pessoa.md`. Os arquivos de pessoa gravados antes do campo não contam como mudados por fora. |
+| EM-03 | Na tela Pessoas, a tabela ganha a coluna **Empresa**. Ao escolher um squad no filtro, aparece e é anunciado o resumo: "CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1." O resumo conta as pessoas que a tabela mostra (Ativas, Arquivadas ou Todas), da empresa com mais pessoas para a com menos, e "Sem empresa" por último. O filtro também lista os squads cadastrados ainda sem ninguém. |
+| EM-05 | **Nova empresa** fica ao lado de Novo cargo, e o link **Empresas (N)** junto de Squads e Cargos. A janela tem só o Nome (obrigatório). Uma empresa com o mesmo nome de uma existente (maiúsculas e acentos à parte) não é criada de novo: o anúncio diz "A empresa Itaú já existe". |
+| EM-06 | Tela **Empresas** (`#/pessoas/empresas`): tabela com Nome, Pessoas (ativas), Squads (as squads dessas pessoas, com quantas em cada) e Ações. **Alterar** (também `F2`) renomeia a empresa e as pessoas dela, anunciando quantas foram atualizadas; o nome de outra empresa existente é recusado. **Excluir** não pergunta, mostra Desfazer e não mexe nas pessoas. |
+| EM-04 | Nas telas Squads e Cargos, a coluna **Empresas** mostra a mesma contagem das pessoas ativas de cada squad ou cargo. |
+
 ## Dados e armazenamento
 
 Cada pessoa é uma pasta e cada anotação é um arquivo `.md`, seguindo o modelo atual das notas. Os arquivos ficam em `pessoas/`, ao lado de `notas/`: dentro de `notas/`, a ferramenta os leria como notas comuns.
@@ -142,6 +167,10 @@ A funcionalidade está pronta quando todos os itens abaixo passam em teste autom
 15. As telas novas não têm falhas na verificação automática de acessibilidade, e o fluxo completo funciona só com o teclado.
 
 ## Pontos a confirmar (decisões aplicadas)
+
+- [x] **Squads e cargos na pessoa:** sugerir e filtrar, com texto livre (não lista fechada).
+- [x] **Onde gerenciar:** telas próprias, Squads e Cargos, a partir da tela Pessoas.
+- [x] **Arquivos:** um `.md` para cada lista (squads, papéis, cargos e níveis), e não um por item nem um `.json`.
 
 Sem outra resposta, valeu a opção indicada em cada item. Qualquer uma pode ser mudada depois.
 

@@ -498,3 +498,48 @@ test('ACE-22 Pessoas só com o teclado: Alt+Shift+P, cadastrar, abrir, anotar e 
   await expect(page.locator('dialog[open] h2')).toHaveText('Alterar Ana Souza');
   await page.keyboard.press('Escape');
 });
+
+// ---- Squads e cargos ---------------------------------------------------------------------------
+
+test('ACE-23 Squads e cargos: axe WCAG 2.2 A/AA nas telas e janelas, alvos de 24 px e refluxo em 320 px', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    s.createSquad({ name: 'CX Analytics', newChildren: ['Tech Lead', 'QA'] });
+    s.createCargo({ name: 'Engenheiro de software', newChildren: ['Júnior', 'Pleno', 'Sênior'] });
+    s.createCompany({ name: 'Accenture' });
+    s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics', cargo: 'Engenheiro de software', empresa: 'Itaú' });
+  });
+  await axe(page, 'Pessoas com Novo squad e Novo cargo');
+  expect(await smallTargets(page), 'pessoas').toEqual([]);
+  await page.locator('#nova-empresa').click();
+  await axe(page, 'Nova empresa');
+  expect(await smallTargets(page), 'Nova empresa').toEqual([]);
+  await page.keyboard.press('Escape');
+  for (const [btn, label] of [['#novo-squad', 'Novo squad'], ['#novo-cargo', 'Novo cargo']]) {
+    await page.locator(btn).click();
+    const novo = label === 'Novo squad' ? 'Novo papel' : 'Novo nível';
+    await page.locator('dialog[open]').getByLabel(novo, { exact: true }).fill('Item novo');
+    await page.locator('dialog[open]').getByLabel(novo, { exact: true }).press('Enter');
+    await axe(page, label);
+    expect(await smallTargets(page), label).toEqual([]);
+    await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click();
+    await axe(page, `${label} com erro`);
+    await page.keyboard.press('Escape');
+  }
+  for (const route of ['#/pessoas/squads', '#/pessoas/cargos', '#/pessoas/empresas']) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await axe(page, route);
+    expect(await smallTargets(page), route).toEqual([]);
+    const levels = await page.locator('main :is(h1, h2, h3)').evaluateAll((els) => els.map((e) => Number(e.tagName[1])));
+    expect(levels[0]).toBe(1);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const route of ['#/pessoas', '#/pessoas/squads', '#/pessoas/cargos', '#/pessoas/empresas']) {
+    await page.goto(`/${route}`);
+    await page.waitForSelector('body.pronto');
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(320);
+  }
+});

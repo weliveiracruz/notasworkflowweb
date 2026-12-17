@@ -76,7 +76,7 @@ test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome;
   expect(await names(page)).toEqual(['Ana Souza', 'Bruno Lima']);
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 2');
   const heads = await page.locator('.tabela-pessoas thead th').allTextContents();
-  expect(heads).toEqual(['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Cadernos', 'Ações']);
+  expect(heads).toEqual(['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações']);
 
   // Nome repetido: salva e avisa.
   await newPerson(page, { Nome: 'ana souza' });
@@ -111,7 +111,7 @@ test('FUN-PES-02 alterar mantém anotações e cadernos; arquivar, desfazer, arq
   await fillPerson(page, { 'Nome': 'Ana Souza', 'Cargo': 'Engenheira', 'Nível': 'Sênior', 'Papel': 'QA', 'Squad': 'Pesquisa' });
   await expect(page.locator('.tabela-pessoas a', { hasText: 'Ana Souza' })).toBeFocused();
   const row = page.locator('.tabela-pessoas tbody tr', { hasText: 'Ana Souza' });
-  await expect(row.locator('td')).toHaveText(['Engenheira', 'Sênior', 'QA', 'Pesquisa', '1', /Alterar/]);
+  await expect(row.locator('td')).toHaveText(['Engenheira', 'Sênior', 'QA', 'Pesquisa', '', '1', /Alterar/]);
   const kept = await page.evaluate((id) => ({ nb: window.__nww.store.getPerson(id).notebookIds, an: window.__nww.store.annotationsOf(id).length }), ana);
   expect(kept).toEqual({ nb: ['nb1'], an: 1 });
 

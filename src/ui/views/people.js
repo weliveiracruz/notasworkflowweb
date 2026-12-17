@@ -8,6 +8,8 @@ import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { safeFragment } from '../safeHtml.js';
 import { attachRichPaste, attachFormatKeys } from '../richText.js';
+import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
+import { companyCounts, companyText } from '../../core/catalogs.js';
 import { textToHtml, htmlToText } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { formatDateTime } from '../../core/dates.js';
@@ -28,6 +30,7 @@ export function personDialog(ctx, person = null) {
     className: 'janela-pessoa',
     build(close) {
       const inputs = {};
+      const lists = {};
       const errId = nextId('erro');
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const fields = ['name', ...PERSON_FIELDS].map((key) => {
@@ -42,11 +45,19 @@ export function personDialog(ctx, person = null) {
         const label = h('label', { for: id }, PERSON_FIELD_NAMES[key], key === 'name' ? ' (obrigatório)' : '');
         const parts = [label, input];
         if (key === 'name') parts.push(err);
-        // Sugere os valores já usados no time, para manter o mesmo nome em todas as pessoas.
-        if (listId) parts.push(h('datalist', { id: listId }, ...fieldValues(store.people, key).map((v) => h('option', { value: v }))));
+        // Sugere os squads e cargos cadastrados (o Papel, os papéis do squad; o Nível, os
+        // níveis do cargo) e os valores já usados no time. Dá para digitar outro valor.
+        if (listId) { const dl = h('datalist', { id: listId }); lists[key] = dl; parts.push(dl); }
         if (key === 'nivel') parts.push(h('p', { class: 'dica' }, 'Número ou nome, por exemplo 3 ou Sênior.'));
         return h('div', { class: 'campo' }, ...parts);
       });
+      const fill = (key) => {
+        const values = store.suggestionsFor(key, { squad: inputs.squad.value, cargo: inputs.cargo.value });
+        lists[key].replaceChildren(...values.map((v) => h('option', { value: v })));
+      };
+      for (const key of PERSON_FIELDS) fill(key);
+      inputs.squad.addEventListener('input', () => fill('papel'));
+      inputs.cargo.addEventListener('input', () => fill('nivel'));
       const form = h('form', {
         onsubmit: (e) => {
           e.preventDefault();
@@ -248,6 +259,9 @@ function refocus(root, key) {
 }
 
 export function renderPeople(ctx, main, params, arg) {
+  if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
+  if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
+  if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
   const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '' };
@@ -260,19 +274,32 @@ export function renderPeople(ctx, main, params, arg) {
   const squadSel = h('select', { id: squadId });
   const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-pessoa' }, icon('plus'), ' Nova pessoa');
   const area = h('div', { class: 'area-pessoas' });
+  const summary = h('p', { class: 'resumo-squad', id: 'resumo-squad', hidden: true });
 
   function fillSquads() {
     const cur = squadSel.value || state.squad;
     squadSel.replaceChildren(h('option', { value: '' }, 'Todas'),
-      ...fieldValues(store.people, 'squad').map((s) => h('option', { value: s }, s)),
+      // Os squads cadastrados (mesmo sem ninguém ainda) e os escritos nas pessoas.
+      ...fieldValues([...store.squads.map((s) => ({ squad: s.name })), ...store.people], 'squad').map((s) => h('option', { value: s }, s)),
       h('option', { value: NO_SQUAD }, 'Sem squad'));
     squadSel.value = cur;
     if (squadSel.value !== cur) squadSel.value = '';
   }
 
+  /** Com um squad escolhido: quantas pessoas e de quais empresas (das que a tabela mostra). */
+  function squadSummary(list) {
+    if (!squadSel.value) return '';
+    const who = squadSel.value === NO_SQUAD ? 'Sem squad' : squadSel.value;
+    const n = list.length;
+    if (!n) return `${who}: nenhuma pessoa.`;
+    return `${who}: ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Empresas: ${companyText(companyCounts(list))}.`;
+  }
+
   function paint(focus = null) {
     fillSquads();
     const list = listPeople(store.people, { show: showSel.value, squad: squadSel.value });
+    summary.textContent = squadSummary(list);
+    summary.hidden = !summary.textContent;
     if (!list.length) {
       area.replaceChildren(h('p', { class: 'vazio' }, store.people.length ? 'Nenhuma pessoa com estes filtros.' : 'Nenhuma pessoa cadastrada. Use Nova pessoa.'));
     } else {
@@ -285,7 +312,7 @@ export function renderPeople(ctx, main, params, arg) {
           : h('button', { type: 'button', class: 'botao texto', 'aria-label': `Arquivar ${p.name}`, onclick: () => archive(p) }, 'Arquivar');
         const tr = h('tr', { dataset: { personId: p.id } },
           h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta' }, ' arquivada') : ''),
-          h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad),
+          h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
           h('td', {}, String(count)),
           h('td', { class: 'col-acoes' }, edit, ' ', toggle));
         tr.addEventListener('keydown', (e) => {
@@ -296,7 +323,7 @@ export function renderPeople(ctx, main, params, arg) {
       const caption = `${SHOW_LABEL[showSel.value]}, ${list.length}`;
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, caption),
-        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, ...rows))));
     }
     if (focus) {
@@ -342,20 +369,52 @@ export function renderPeople(ctx, main, params, arg) {
     focusAfterDialog(() => linkOf(saved.id));
   });
   showSel.addEventListener('change', () => paint());
-  squadSel.addEventListener('change', () => paint());
+  squadSel.addEventListener('change', () => {
+    paint();
+    // Escolheu um squad: diz na hora quantas pessoas e de quais empresas.
+    if (summary.textContent) announce(summary.textContent);
+  });
+
+  // Novo squad e Novo cargo, ao lado de Nova pessoa; as telas Squads e Cargos pelos links.
+  const squadsLink = h('a', { href: '#/pessoas/squads' });
+  const cargosLink = h('a', { href: '#/pessoas/cargos' });
+  const companiesLink = h('a', { href: '#/pessoas/empresas' });
+  const paintLinks = () => {
+    squadsLink.textContent = `Squads (${store.squads.length})`;
+    cargosLink.textContent = `Cargos (${store.cargos.length})`;
+    companiesLink.textContent = `Empresas (${store.companies.length})`;
+  };
+  paintLinks();
+  const catalogButton = (kind, id, text) => {
+    const btn = h('button', { type: 'button', class: 'botao secundario', id }, icon('plus'), ` ${text}`);
+    btn.addEventListener('click', async () => {
+      const saved = await catalogDialog(ctx, kind);
+      if (!saved) return;
+      paintLinks();
+      // A janela da empresa já anunciou (criada, ou já existia).
+      if (kind !== 'company') announce(savedMessage(ctx, kind, saved, true));
+    });
+    return btn;
+  };
+  const newSquadBtn = catalogButton('squad', 'novo-squad', 'Novo squad');
+  const newCargoBtn = catalogButton('cargo', 'novo-cargo', 'Novo cargo');
+  const newCompanyBtn = catalogButton('company', 'nova-empresa', 'Nova empresa');
 
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
-    h('div', { class: 'linha-botoes' }, newBtn),
+    h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
+    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink),
     h('div', { class: 'filtros-busca' },
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
       h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
+    summary,
     area);
   paint();
   return {
     title: 'Pessoas',
     update(change) {
       const key = focusKey(main);
+      paintLinks();
       paint();
       refocus(main, key);
     },

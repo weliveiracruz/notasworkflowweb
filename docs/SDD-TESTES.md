@@ -29,6 +29,10 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | UNI-50, 51, 52 | Planilha: modelo legível; linhas do Excel (textos compartilhados, texto rico, quebras de linha, zip comprimido) viram notas sem perder texto; pastas e cadernos existentes usados e os que faltam criados; título longo, status desconhecido, colunas extras e .json em lista |
 | PES-01 a 08 | Pessoas: cadastro só com o nome, nome repetido, ordem alfabética, alterar mantém vínculos e anotações, arquivar/reativar/desfazer, cadernos em várias pessoas, caderno excluído e restaurado, ordem das anotações (critério 11), mesclagem, arquivos em `pessoas/` (criada só no primeiro cadastro, nada em `notas/`), mudanças feitas por fora e validação de caminhos do servidor |
 | CAC-01 a 05 | Abrir rápido: diferenças entre o cache e a pasta (a pasta vale, menos o que mudou aqui desde a abertura; conflito vira cópia; excluída aqui não volta), pastas, cadernos, pessoas e ordem pela conferência, cache de outra pasta ignorado, segunda abertura sem ler arquivo nenhum, conferência lendo só os arquivos mudados, gravar logo ao abrir espera a conferência |
+| SQ-09 | Renomear squad ou cargo muda nas pessoas (sem diferenciar maiúsculas), com data nova; salvar sem mudar o nome não mexe em ninguém |
+| SQ-08 | Empresas: criar sem duplicar, renomear leva as pessoas, nome de outra empresa recusado, squads da empresa, excluir sem mexer nas pessoas e Desfazer |
+| SQ-07 | Empresa: lista sem duplicar, contagem por empresa (Sem empresa por último), `_pessoa.md` de antes do campo não conta como mudado |
+| SQ-01 a 05 | Squads e cargos: papéis novos e reaproveitados (mesmo nome sem duplicar), níveis em ordem, alterar, excluir e Desfazer, sugestões da pessoa filtradas pelo squad e pelo cargo, mesclagem entre computadores, dados inválidos descartados, um `.md` por lista (`_squads.md`, `_papeis.md`, `_cargos.md`, `_niveis.md`), legível, e nada em `notas/`; edição por fora (linha nova, squad renomeado, nível apagado, papel citado e ausente da lista) |
 | UNI-49 | Atalhos padrão Ctrl+Shift+F e Ctrl+Shift+B, migração dos antigos e combinações do navegador recusadas |
 
 ### Funcional (FUN)
@@ -43,6 +47,11 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | ACE-20 a 22 | Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa, nas janelas e em Organizar; alvos de 24 px; refluxo em 320 px; títulos sem pular nível; fluxo completo só com o teclado, com ordem de Tab e foco conferidos (critério 15) |
 | FUN-CACHE-01 | Abrir de novo pelo cache (IndexedDB de verdade); nota editada, apagada e criada por fora com a ferramenta fechada aparecem depois da conferência, com aviso; a apagada não volta para a pasta |
 | FUN-CACHE-02 | Editar e gravar logo ao abrir pelo cache: a gravação espera a conferência; a mudança feita no outro computador e a edição daqui ficam nos arquivos |
+| FUN-SQ-01 | Novo squad ao lado de Nova pessoa; erro sem nome; papéis novos com Enter (sem fechar a janela) e Remover; outro squad marca papel existente e reaproveita pelo nome; tela Squads; F2 altera; Excluir e Desfazer; gravado na pasta |
+| FUN-SQ-02 | Novo cargo com níveis (o digitado sem Enter também entra); outro cargo reaproveita níveis; tela Cargos com os níveis em ordem; na pessoa, Nível sugere os níveis do cargo e Papel os do squad, com texto livre |
+| FUN-SQ-03 | Empresa em Nova pessoa e Alterar; empresa nova entra na lista e é sugerida; escrita diferente não duplica; escolher o squad mostra e anuncia o total de pessoas e as empresas; coluna Empresas na tela Squads; gravado no `_pessoa.md` e em `_empresas.md` |
+| FUN-SQ-04 | Nova empresa ao lado de Novo cargo; erro sem nome; mesmo nome não duplica; sugerida na pessoa; tela Empresas (Pessoas, Squads); renomear leva as pessoas e recusa nome existente; Excluir e Desfazer; gravado |
+| ACE-23 | Squads e cargos: axe WCAG 2.2 A/AA na tela Pessoas, nas janelas (também com erro) e nas telas Squads e Cargos; alvos de 24 px; refluxo em 320 px |
 | ACE-19 | Campo Buscar notas: nome “Buscar notas” sem descrição (conferido na árvore de acessibilidade do Chrome); região de pesquisa sem nome repetido; resultados continuam anunciados |
 | ACE-18 | Campo Conteúdo: nome acessível só “Conteúdo”, sem descrição; dica de marcação visível abaixo do campo |
 | FUN-IM-01 | Configurações: baixar o modelo (.xlsx legível), importar planilha e .json com notas nas pastas e cadernos certos e texto igual; arquivo errado dá erro claro sem importar nada |
