@@ -5,7 +5,7 @@
 export const FORMAT = 'notas-workflow';
 export const FORMAT_VERSION = 1;
 export const APP_NAME = 'notas-workflow-web';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '2.0.0';
 
 export const LANES = Object.freeze([
   { id: 'todo', name: 'Backlog', color: '#007AFF' },
