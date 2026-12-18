@@ -34,7 +34,7 @@ export function renderNotes(ctx, main, params) {
   function notebookNode(nb) {
     const f = { kind: 'notebook', id: nb.id };
     return {
-      id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno ${nb.name}`, filter: f,
+      id: `nb:${nb.id}`, icon: 'notebook', label: `Caderno ${nb.name}`, filter: f, current: isCurrent(f),
       description: desc(f, count(store.notes.filter((n) => n.notebookId === nb.id).length)),
       kind: 'notebook', ref: nb.id, reorder: { kind: 'notebook', id: nb.id },
     };
@@ -45,14 +45,14 @@ export function renderNotes(ctx, main, params) {
       ['all', 'Todas as notas', { kind: 'all', id: null }],
       ['loose', 'Notas soltas', { kind: 'loose', id: null }],
       ['recent', 'Notas recentes', { kind: 'recent', id: null }],
-    ].map(([id, text, f]) => ({ id, label: text, filter: f, description: desc(f, count(store.filtered(f).length)) }));
+    ].map(([id, text, f]) => ({ id, label: text, filter: f, current: isCurrent(f), description: desc(f, count(store.filtered(f).length)) }));
     const out = [...special];
     for (const folder of store.folders) {
       const f = { kind: 'folder', id: folder.id };
       const c = store.folderContents(folder.id);
       const nbs = store.notebooksIn(folder.id);
       out.push({
-        id: `f:${folder.id}`, icon: 'folder', label: `Pasta ${folder.name}`, filter: f,
+        id: `f:${folder.id}`, icon: 'folder', label: `Pasta ${folder.name}`, filter: f, current: isCurrent(f),
         description: desc(f, `${c.notebooks} ${c.notebooks === 1 ? 'caderno' : 'cadernos'}, ${count(c.notes)}`),
         kind: 'folder', ref: folder.id, reorder: { kind: 'folder', id: folder.id },
         hasChildren: nbs.length > 0, children: () => store.notebooksIn(folder.id).map(notebookNode),
@@ -206,7 +206,7 @@ export function renderNotes(ctx, main, params) {
         renderLane(laneId);
         document.getElementById(btnId).focus();
       },
-    }, h('span', { class: 'seta', 'aria-hidden': 'true' }, open ? '▾' : '▸'), icon(LANE_ICON[laneId]), `${lane.name}, ${count(all.length)}`);
+    }, icon(LANE_ICON[laneId]), h('span', { class: 'raia-nome' }, `${lane.name}, ${count(all.length)}`), h('span', { class: 'seta', 'aria-hidden': 'true' }, icon(open ? 'up' : 'down')));
     const section = h('section', { class: `raia raia-${laneId}`, 'aria-labelledby': btnId }, h('h2', { class: 'raia-titulo' }, toggle));
     const body = h('div', { id: listId, hidden: !open });
     if (open) {

@@ -382,54 +382,7 @@ Regras adicionais: o foco nunca se perde após criar, mover, excluir ou fechar (
 
 ## 11. Design system e tokens Itaú
 
-As cores partem do laranja Itaú `#EC7000` e do azul profundo `#1C2B6B`, organizadas em tokens semânticos num único `tokens.css`. O laranja puro tem contraste 3,05:1 sobre branco: serve para fundos, bordas, ícones e texto grande, nunca para texto comum; para texto laranja há um tom escurecido.
-
-**A validar:** os valores oficiais estão no Itaú Design Language (Figma interno), que não é público. Os valores abaixo são os públicos da marca mais ajustes de contraste; basta trocar o `tokens.css` pelos oficiais, e o teste de contraste (seção 14) recusa qualquer par que fique abaixo da WCAG.
-
-### 11.1 Cores (tema claro)
-
-| Token | Valor | Uso | Contraste |
-| --- | --- | --- | --- |
-| `--itau-laranja` | `#EC7000` | Marca, botão primário (com texto branco em 18,5 px negrito ou mais), barra do topo, destaque da coluna Em andamento | 3,05:1 com branco (só texto grande e elementos gráficos) |
-| `--itau-laranja-texto` | `#A84A00` | Links e texto laranja de tamanho normal | 5,76:1 com branco |
-| `--itau-laranja-suave` | `#FDEBDC` | Fundo de destaques e da nota selecionada | Texto `#1C2B6B` sobre ele: 11,26:1 |
-| `--itau-azul` | `#1C2B6B` | Títulos, texto forte, botão secundário | 13,07:1 com branco |
-| `--cor-texto` | `#1C2B6B` | Texto principal | 13,07:1 |
-| `--cor-texto-suave` | `#5C5C5C` | Datas, locais, trechos | 6,69:1 |
-| `--cor-borda-campo` | `#767676` | Bordas de campos e controles | 4,54:1 |
-| `--cor-fundo` | `#FFFFFF` | Fundo | — |
-| `--cor-erro` | `#D0021B` | Erros, coluna Bloqueado | 5,67:1 |
-| `--cor-sucesso` | `#007A3D` | Salvo, coluna Concluído | 5,45:1 |
-| `--cor-info` | `#0B6BCB` | Coluna Backlog, avisos | 5,28:1 |
-| `--cor-foco` | `#1C2B6B` com contorno externo `#EC7000` | Indicador de foco de 3 px | ≥ 3:1 em qualquer fundo da ferramenta |
-
-### 11.2 Tema escuro
-
-| Token | Valor | Contraste com `#121212` |
-| --- | --- | --- |
-| `--cor-fundo` | `#121212` | — |
-| `--cor-texto` | `#F2F2F2` | 16,73:1 |
-| `--cor-texto-suave` | `#B3B3B3` | 8,93:1 |
-| `--itau-laranja` | `#FF8A1F` | 7,95:1 |
-
-No alto contraste do sistema (`forced-colors: active`), as cores do sistema substituem os tokens, e bordas e foco continuam visíveis.
-
-### 11.3 Tipografia, espaço e forma
-
-| Token | Valor |
-| --- | --- |
-| Fonte | `"Itau Text"` local se instalada, senão `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; títulos com `"Itau Display"` local, se houver |
-| Escala | 14 / 16 (corpo) / 18 / 20 / 24 / 32 px, em `rem`; altura de linha 1,5 no corpo |
-| Espaçamento | Base 4 px: 4, 8, 12, 16, 24, 32, 48 |
-| Raios | 8 px (campos, cartões), 12 px (janelas), 999 px (etiquetas de status) |
-| Alvos | Botões com 44 px de altura; mínimo absoluto 24 × 24 px |
-| Sombras | Uma elevação para cartões e uma para janelas; nunca única pista de estado |
-
-### 11.4 Componentes
-
-Botão (primário, secundário, texto, perigo), campo de texto, área de texto, seleção, árvore, cartão de nota, coluna do board, etiqueta de status (ícone + texto), janela modal, aviso (sucesso, erro, informação), barra de ferramentas, menu de ações, aviso “Desfazer”, cabeçalho com busca. Cada um documentado numa página de catálogo (`/catalogo.html`) usada pelos testes visuais e de acessibilidade.
-
-Fontes públicas das cores: laranja `#EC7000` e azul `#1C2B6B` em [madegooddesigns.com](https://madegooddesigns.com/?p=100835); existência do Itaú Design Language no [estudo de caso do Figma](https://www.figma.com/pt-br/customers/itau-unibanco-launched-45-digital-products-with-figma/).
+Substituída por [`LAYOUT-ITAU.md`](LAYOUT-ITAU.md), que vale para **todas as telas atuais e para toda tela nova**: cores (laranja `#FF6200`, azul `#000066`), tipografia, espaços, ícones de contorno, cabeçalho em duas faixas, cartões, tabela, botões, campos, janelas, foco e os critérios LAY-01 a LAY-12. Os valores ficam em `src/css/tokens.css`, e o teste ACE-04 recusa qualquer par de tokens abaixo da WCAG 2.2 AA.
 
 ## 12. Segurança e privacidade
 

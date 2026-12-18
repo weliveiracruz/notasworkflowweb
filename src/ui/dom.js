@@ -68,31 +68,55 @@ export function focusEl(el, { preventScroll = false } = {}) {
   el.focus({ preventScroll });
 }
 
-/** Ícone decorativo (SVG inline, aria-hidden). */
+/** Ícones de contorno, 24 × 24, traço de 2 px, uma cor (docs/LAYOUT-ITAU.md, seção 6).
+ *  Desenhos próprios no estilo dos ícones do Itaú; o nome do ícone oficial está ao lado. */
+const ICONS = {
+  home: 'M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5', // home_outline
+  note: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5', // documento_outline
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0', // usuario_outline
+  trash: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5', // excluir_outline
+  settings: 'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.5 7.5 0 0 1-2 1.2L14.8 21h-3.6l-.3-2.4a7.5 7.5 0 0 1-2-1.2l-1.9.7-2-3.4 1.6-1.2a7.6 7.6 0 0 1 0-3L5 9.3l2-3.4 1.9.7a7.5 7.5 0 0 1 2-1.2L11.2 3h3.6l.3 2.4a7.5 7.5 0 0 1 2 1.2l1.9-.7 2 3.4-1.6 1.2a7.6 7.6 0 0 1 0 3z', // configuracao_outline
+  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.2 15.2 20 20', // busca_outline
+  plus: 'M12 5v14M5 12h14', // mais
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17h.01', // ajuda_outline
+  filter: 'M4 5h16l-6 7.5V19l-4-2v-4.5z', // filtro_outline
+  backlog: 'M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21zM10 8h4M10 12h4', // comprovante_outline
+  inprogress: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', // relogio_outline
+  blocked: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2.5', // cadeado_outline
+  done: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.2l2.8 2.8L16 9.6', // confirmacao_outline
+  check: 'M5 12.5 9.5 17 19 7.5', // check
+  warn: 'M12 3.5 2.5 20h19zM12 10v4.5M12 17.2h.01', // aviso_outline
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', // editar_outline
+  close: 'M6 6l12 12M18 6 6 18', // fechar
+  back: 'M15 5l-7 7 7 7', // seta_esquerda
+  next: 'M9 5l7 7-7 7', // seta_direita
+  down: 'M5 9l7 7 7-7', // seta_baixo
+  up: 'M5 15l7-7 7 7', // seta_cima
+  sort: 'M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5', // ordenar_outline
+  upload: 'M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v5h16v-5', // upload_outline
+  download: 'M12 4v12M7.5 11.5 12 16l4.5-4.5M4 15v5h16v-5', // download_outline
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3.5v4M16 3.5v4', // calendario_outline
+  folder: 'M3 6.5h6.5l2 2H21V19H3z', // sem nome no Itaú
+  notebook: 'M6 3h12v18H6zM9.5 3v18M12.5 8h3', // sem nome no Itaú
+  more: { fill: 'M6 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z' },
+};
+
+/** Ícone decorativo (SVG inline, aria-hidden). Contorno por padrão; { fill } para preenchido. */
 export function icon(name) {
-  const paths = {
-    plus: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
-    search: 'M10 4a6 6 0 0 1 4.8 9.6l4.3 4.3-1.4 1.4-4.3-4.3A6 6 0 1 1 10 4zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
-    backlog: 'M5 6h14v2H5zm0 5h14v2H5zm0 5h9v2H5z',
-    inprogress: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 2v7l5 3 1-1.7-4-2.4V5z',
-    blocked: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM7.8 6.4l9.8 9.8A7 7 0 0 0 7.8 6.4zm-1.4 1.4a7 7 0 0 0 9.8 9.8z',
-    done: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm4.3 5.3L10.5 14l-2.8-2.8-1.4 1.4 4.2 4.2 7.2-7.1z',
-    more: 'M6 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm6 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm6 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
-    back: 'M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3z',
-    check: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z',
-    warn: 'M12 2 1 21h22zm0 5 1 8h-2zm-1 10h2v2h-2z',
-    folder: 'M3 5h7l2 2h9v12H3z',
-    notebook: 'M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5zm2 2v14h10V5z',
-    note: 'M6 2h9l5 5v15H6zm8 1.5V8h4.5z',
-  };
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', 'icone');
+  const def = ICONS[name] || ICONS.note;
   const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', paths[name] || paths.note);
+  if (typeof def === 'string') {
+    p.setAttribute('d', def);
+  } else {
+    p.setAttribute('d', def.fill);
+    p.setAttribute('class', 'icone-cheio');
+  }
   svg.append(p);
   return svg;
 }

@@ -1,7 +1,7 @@
 // Notas Workflow Web - aplicação: escolha do armazenamento, rotas, atalhos e salvamento.
 
 import { NotesStore } from '../core/store.js';
-import { sanitizeData, byLane, parseIso } from '../core/model.js';
+import { sanitizeData, byLane, parseIso, APP_VERSION } from '../core/model.js';
 import { importInto } from '../core/merge.js';
 import { buildExport } from '../core/exporter.js';
 import { buildTemplateXlsx, readXlsxRows, rowsFromJson, rowsToImport, importSummary } from '../core/planilha.js';
@@ -889,6 +889,7 @@ function boot() {
   initAnnouncer($('anuncio'), $('anuncio-alerta'));
   ctx.applyTheme();
   $('topo-acoes').prepend(createMenu());
+  $('versao-rodape').textContent = `versão ${APP_VERSION}`;
   $('botao-atalhos').addEventListener('click', () => shortcutsDialog());
   wireSearch();
   window.addEventListener('hashchange', () => {

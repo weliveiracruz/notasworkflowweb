@@ -85,7 +85,15 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | ID | Caso |
 | --- | --- |
 | ACE-01 a 03 | axe em todas as telas, janelas e menus, tema escuro, alto contraste e 320 px |
-| ACE-04 | Contraste de todos os pares de tokens nos dois temas (1.4.3, 1.4.11) |
+| ACE-04 | Contraste de todos os pares de tokens nos dois temas (1.4.3, 1.4.11), com os pares do layout Itaú (LAY-03): etiquetas, desativado, aviso, secundário, ícones e rodapé |
+| LAY-01, 02 | Texto da faixa laranja e dos botões principais com pelo menos 20 px em negrito (branco sobre `#FF6200` tem 3:1) |
+| LAY-04 | Nenhuma cor antiga (`#EC7000`, `#1C2B6B`, `#A84A00`, `#FDEBDC`) em `src/` ou `static/` |
+| LAY-05, 06 | Ordem de tabulação e nomes do cabeçalho iguais aos da 2.0.0 |
+| LAY-07 | Cartões de resumo da Home: "Backlog, 2 notas" e foco no título da raia |
+| LAY-08 | Sem rolagem horizontal em 320 px e 640 px (zoom de 400% e 200%) em todas as telas |
+| LAY-09 | Foco visível no cabeçalho, nos cartões, na tabela e no rodapé, nos temas claro e escuro |
+| LAY-10 | Alto contraste: cartões, etiquetas e botões com borda |
+| LAY-11 | Pilha de fontes cai na fonte do sistema sem as fontes Itaú; nenhuma fonte carregada de fora |
 | ACE-05 | Alvos de pelo menos 24 × 24 px (2.5.8) |
 | ACE-06, 07 | Refluxo em 320 px, zoom de 200% e espaçamento de texto (1.4.10, 1.4.4, 1.4.12) |
 | ACE-08 | Idioma, título da página, marcos, um h1, link Pular para o conteúdo |
