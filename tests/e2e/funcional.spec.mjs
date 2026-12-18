@@ -20,7 +20,7 @@ test('FUN-01 primeiro uso cria a pasta notas e mostra a Home vazia', async ({ pa
 
 test('FUN-SC-01 atalho de nova nota em cada tela e dentro de campos', async ({ page }) => {
   await openApp(page);
-  for (const route of ['#/', '#/notas', '#/organizar', '#/lixeira', '#/configuracoes']) {
+  for (const route of ['#/', '#/notas', '#/lixeira', '#/configuracoes']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await page.keyboard.press(NEW_NOTE);
@@ -373,11 +373,11 @@ test('FUN-10 filtro Mostrar e ordem de pastas com Ctrl+Shift+Setas', async ({ pa
   expect(readData().folders.map((f) => f.name)).toEqual(['Beta', 'Alfa']);
 });
 
-test('FUN-14 Organizar: criar, renomear com F2, excluir pasta em cascata com contagem e restaurar', async ({ page }) => {
+test('FUN-14 Pastas e cadernos em Notas: renomear com F2, mostrar nas raias, excluir pasta em cascata com contagem e restaurar', async ({ page }) => {
   seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [{ title: 'A', notebookId: 'nb1' }, { title: 'B', folderId: 'f1' }, { title: 'Fora' }] });
-  await openApp(page, '/#/organizar');
+  await openApp(page, '/#/notas');
   const tree = page.getByRole('tree');
-  await tree.locator('[role="treeitem"]').first().focus();
+  await tree.locator('[role="treeitem"][data-id="f:f1"]').focus();
   await page.keyboard.press('F2');
   await page.keyboard.press('Control+A');
   await page.keyboard.type('Projetos 2026');
@@ -386,9 +386,13 @@ test('FUN-14 Organizar: criar, renomear com F2, excluir pasta em cascata com con
   await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Pasta Projetos 2026');
   await expect(page.locator('[role="treeitem"][tabindex="0"]')).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  // Na árvore, só o caderno; as notas da pasta ficam na tabela abaixo dela
+  // Na árvore, só o caderno; Enter na pasta mostra as notas dela nas raias de status.
   await expect(page.locator('[role="treeitem"][aria-level="2"]')).toHaveCount(1);
-  await expect(page.getByRole('table', { name: 'Notas da pasta Projetos 2026: 2 notas' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Mostrando: Pasta: Projetos 2026, 2 notas');
+  await expect(page.locator('#notas-rotulo')).toHaveText('Mostrando: Pasta: Projetos 2026 (2 notas)');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toBeFocused();
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('mostrando');
   await page.keyboard.press('Delete');
   await expect(page.locator('dialog[open]')).toContainText('1 caderno e 2 notas');
   await page.locator('dialog[open]').getByRole('button', { name: 'Excluir', exact: true }).click();
@@ -479,7 +483,7 @@ test('FUN-19 exportar como documento: Word de um caderno e Markdown de uma nota'
 });
 
 test('FUN-20 nota a partir de documento (.docx gerado) e inserir documento (.eml)', async ({ page }) => {
-  await openApp(page, '/#/organizar');
+  await openApp(page, '/#/notas');
   const docx = await page.evaluate(async () => {
     // usa o próprio exportador para gerar um .docx de teste
     return null;
@@ -718,19 +722,26 @@ test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota,
   await expect(page.getByRole('table', { name: 'Backlog: 2 notas' }).getByRole('rowheader')).toHaveText(['Um', 'Dois']);
 });
 
-test('FUN-TAB-02 Organizar: a árvore tem só pastas e cadernos; as notas do item escolhido ficam numa tabela', async ({ page }) => {
+test('FUN-TAB-02 Notas: a árvore tem só pastas e cadernos; Enter mostra as notas do item nas raias de status', async ({ page }) => {
   seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [
     { title: 'A', notebookId: 'nb1' }, { title: 'B', folderId: 'f1' }, { title: 'Fora' },
   ] });
-  await openApp(page, '/#/organizar');
+  await openApp(page, '/#/notas');
   await expect(page.locator('[role="treeitem"]', { hasText: /^A$/ })).toHaveCount(0);
-  await expect(page.getByRole('table', { name: 'Notas da pasta Projetos: 2 notas' }).getByRole('rowheader')).toHaveText(['A', 'B']);
+  await expect(page.locator('main h2').first()).toHaveText('Pastas e cadernos');
+  expect(await page.locator('[role="tree"] > [role="treeitem"]').evaluateAll((els) => els.map((e) => e.dataset.id))).toEqual(['all', 'loose', 'recent', 'f:f1']);
+  await expect(page.getByRole('treeitem', { name: /^Todas as notas · 3 notas, mostrando$/ })).toHaveCount(1);
   const tree = page.getByRole('tree');
-  await tree.locator('[role="treeitem"]').first().focus();
+  await tree.locator('[role="treeitem"][data-id="f:f1"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('table', { name: 'Backlog: 2 notas' }).getByRole('rowheader')).toHaveText(['A', 'B']);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('table', { name: 'Notas do caderno Site: 1 nota' }).getByRole('rowheader')).toHaveText(['A']);
   await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Mostrando: Caderno: Site, 1 nota');
+  await expect(page.getByRole('table', { name: 'Backlog: 1 nota' }).getByRole('rowheader')).toHaveText(['A']);
+  // Da árvore, Tab segue para as raias; F2 na nota renomeia.
+  await page.getByRole('table', { name: 'Backlog: 1 nota' }).locator('a.cartao-titulo').focus();
   await expectFocusText(page, 'A');
   await page.keyboard.press('F2');
   await page.keyboard.press('Control+A');
@@ -738,9 +749,8 @@ test('FUN-TAB-02 Organizar: a árvore tem só pastas e cadernos; as notas do ite
   await page.keyboard.press('Enter');
   await waitAnnouncement(page, 'Renomeado para A renomeada');
   await expectFocusText(page, 'A renomeada');
-  await page.keyboard.press('End');
   await page.locator('[role="treeitem"]', { hasText: 'Notas soltas' }).click();
-  await expect(page.getByRole('table', { name: 'Notas soltas: 1 nota' }).getByRole('rowheader')).toHaveText(['Fora']);
+  await expect(page.getByRole('table', { name: 'Backlog: 1 nota' }).getByRole('rowheader')).toHaveText(['Fora']);
 });
 
 test('FUN-SC-04 atalhos padrão: Ctrl+Shift+F abre a Nova nota e Ctrl+Shift+B a busca; quem tinha os antigos passa para os novos', async ({ page }) => {
@@ -767,7 +777,7 @@ test('FUN-SC-04 atalhos padrão: Ctrl+Shift+F abre a Nova nota e Ctrl+Shift+B a 
 test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pasta e nota a partir de documento', async ({ page }) => {
   seed({ folders: [{ id: 'f1', name: 'Projetos' }], notes: [{ title: 'Uma' }] });
   await openApp(page);
-  for (const route of ['#/', '#/notas', '#/organizar', '#/lixeira', '#/configuracoes', '#/busca?q=uma']) {
+  for (const route of ['#/', '#/notas', '#/lixeira', '#/configuracoes', '#/busca?q=uma']) {
     await page.goto(`/${route}`);
     const btn = page.locator('header').getByRole('button', { name: 'Criar…' });
     await expect(btn, route).toHaveCount(1);
@@ -780,8 +790,9 @@ test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pas
   await page.goto('/#/');
   await page.locator('a.cartao-titulo').first().click();
   await expect(page.locator('header').getByRole('button', { name: 'Criar…' })).toHaveCount(1);
-  // Pasta e caderno pelo cabeçalho; no Organizar, o caderno nasce na pasta escolhida
-  await page.goto('/#/organizar');
+  // Pasta e caderno pelo cabeçalho; em Notas, o caderno nasce na pasta escolhida na árvore
+  await page.goto('/#/notas');
+  await page.locator('[role="treeitem"][data-id="f:f1"]').focus();
   await page.locator('header').getByRole('button', { name: 'Criar…' }).click();
   await page.getByRole('menuitem', { name: 'Caderno…' }).click();
   await expect(page.locator('dialog[open] input[type="text"]').first()).toBeFocused();
@@ -909,7 +920,7 @@ test('FUN-CT-01 na Home, ao lado de "Salvo em", a quantidade de notas mostradas,
   await expect(ct).toHaveText('· 1 nota nesta visualização');
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.janela-nota')).toHaveCount(0);
-  await page.goto('/#/organizar');
+  await page.goto('/#/notas');
   await expect(ct).toBeHidden();
   await page.goto('/#/');
   await expect(ct).toBeVisible();
@@ -944,8 +955,9 @@ test('FUN-IM-01 Configurações: baixar o modelo e importar notas de uma planilh
   expect(htmlToText(revisar.content)).toBe('Linha 1\nLinha 2\n---\n## não é título\nResponsável: Wellington');
   expect(d.folders.map((f) => f.name)).toEqual(['Projetos', 'Clientes', '2026']);
   // As notas importadas aparecem nas tabelas
-  await page.goto('/#/organizar');
-  await expect(page.getByRole('table', { name: /Notas da pasta Projetos/ }).getByRole('rowheader')).toHaveText(['Revisar relatório']);
+  await page.goto('/#/notas');
+  await page.getByRole('treeitem', { name: /^Pasta Projetos/ }).click();
+  await expect(page.getByRole('table', { name: 'Em andamento: 1 nota' }).getByRole('rowheader')).toHaveText(['Revisar relatório']);
   // 3. Importar um .json com uma lista de notas
   await page.goto('/#/configuracoes');
   fs.writeFileSync('tests/.dados/importar.json', JSON.stringify([{ Título: 'Do JSON', Status: 'Bloqueado', Pasta: 'Projetos', Caderno: 'Site', Conteúdo: 'linha 1\nlinha 2' }]));
@@ -1048,4 +1060,37 @@ test('FUN-WORKER a gravação dos .md roda num processo separado (Web Worker), t
   await page.locator('textarea.campo-conteudo').fill('texto');
   await flushSave(page);
   expect(readData().notes.map((n) => n.title)).toContain('Gravada pelo Worker');
+});
+
+test('FUN-NT-01 Notas com pastas e cadernos: Alt+Shift+O leva à árvore, pastas abertas são lembradas, Ctrl+Shift+Seta muda a ordem', async ({ page }) => {
+  seed({
+    folders: [{ id: 'f1', name: 'Alfa' }, { id: 'f2', name: 'Beta' }],
+    notebooks: [{ id: 'nb1', name: 'Caderno A', folderId: 'f1' }],
+    notes: [{ title: 'No caderno', notebookId: 'nb1' }, { title: 'Solta' }],
+  });
+  await openApp(page);
+  // Não há mais Organizar no menu; o atalho abre Notas com o foco na árvore.
+  await expect(page.locator('#navegacao a[data-rota="organizar"]')).toHaveCount(0);
+  await page.keyboard.press('Alt+Shift+KeyO');
+  await expect(page).toHaveTitle('Notas — Notas Workflow');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toBeFocused();
+  // Abrir a pasta Alfa e recarregar: continua aberta.
+  await page.locator('[role="treeitem"][data-id="f:f1"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[role="treeitem"][data-id="f:f1"]')).toHaveAttribute('aria-expanded', 'true');
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('[role="treeitem"][data-id="f:f1"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[role="treeitem"][data-id="nb:nb1"]')).toBeVisible();
+  // Ordem das pastas: Beta sobe para a posição 1.
+  await page.locator('[role="treeitem"][data-id="f:f2"]').focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 1 de 2');
+  await flushSave(page);
+  expect(readData().folders.map((f) => f.name)).toEqual(['Beta', 'Alfa']);
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('data-id', 'f:f2');
+  // Com o foco em outro lugar da tela Notas, o atalho volta para a árvore.
+  await page.locator('a.cartao-titulo').first().focus();
+  await page.keyboard.press('Alt+Shift+KeyO');
+  await expect(page.locator('[role="treeitem"][data-id="f:f2"]')).toBeFocused();
 });

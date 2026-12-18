@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Próxima versão
+
+- **Organizar dentro de Notas**: a tela Organizar saiu do menu e virou a seção **Pastas e cadernos** no alto da tela Notas. A árvore tem Todas as notas, Notas soltas, Notas recentes, as pastas com os cadernos e os cadernos sem pasta; `Enter` num item mostra as notas dele nas raias de status (no lugar do botão Mostrar… desta tela), com o anúncio "Mostrando: …, N notas". Na árvore continuam `F2` para renomear, `Delete` para excluir, `Ctrl+Shift+Seta` para a ordem e os botões Renomear…, Mover para… e Excluir…. As pastas abertas ficam lembradas. Com um caderno mostrado, as **Pessoas vinculadas** aparecem acima das raias. `Alt+Shift+O` e o endereço antigo `#/organizar` levam à árvore. Na tela estreita, a árvore fica acima das raias. A Home continua com o botão Mostrar….
+
 ## 2.0.0 — 17/12/2026
 
 As notas passam a ser um arquivo `.md` por nota (antes, um único `notas-workflow-web.json`), por isso a versão nova principal: na primeira abertura, as notas do `.json` viram arquivos `.md` sozinhas, e o `.json` fica como estava. Uma ferramenta 1.0.0 não lê a pasta `notas`.

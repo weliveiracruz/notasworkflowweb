@@ -19,7 +19,7 @@ Documento de projeto de software da versão 2.0.0. Descreve **o que** a ferramen
 ```
 index.html (um arquivo só: HTML + CSS + JS, gerado por build.mjs)
  ├─ src/ui/main.js           escolha do armazenamento, rotas (#/…), atalhos, salvamento, anúncios
- ├─ src/ui/views/*.js        Home, Notas, nota, busca, Organizar, Pessoas, Lixeira, Configurações
+ ├─ src/ui/views/*.js        Home, Notas (com pastas e cadernos), nota, busca, Pessoas, Lixeira, Configurações
  ├─ src/ui/tree.js           árvore acessível (padrão Treeview do ARIA APG)
  ├─ src/ui/dialogs.js        janelas <dialog> e menus de ações
  ├─ src/app/persistence.js   relógio de 5 s, diário de mudanças, mesclagem
@@ -86,6 +86,7 @@ Diferenças em relação à especificação, decididas na construção:
 | Lista Notas | Árvore por status | Seções com botão de abrir e fechar (`aria-expanded`) e uma tabela por status | Mais simples para leitores de tela na web; mesma função |
 | Busca | Lista com trecho, relevância e data | Tabela com Título, Status, Local e Ações, na ordem de relevância | Pedido do usuário: mesmas colunas em todas as tabelas |
 | Organizar | Notas dentro da árvore | Árvore só com pastas e cadernos; as notas do item escolhido numa tabela abaixo | Pedido do usuário |
+| Organizar e Notas | Duas telas com árvore de filtro e raias parecidas | Organizar entra na tela Notas: árvore Pastas e cadernos acima das raias, Enter filtra as raias; sai do menu; `#/organizar` e Alt+Shift+O levam à árvore (2.1.0) | Pedido do usuário |
 | Data da última atualização | Em todo cartão, item e resultado | Só na tela da nota | Pedido do usuário: tabelas com Título, Status, Local e Ações |
 | Exportar um arquivo por nota | Pasta nova | Um `.zip` baixado com a pasta dentro | O navegador não cria pastas fora da escolhida |
 | Desempenho | p95 de 20 execuções | Mediana de 3 execuções completas (cada uma com p95 de 50 buscas) | 20 execuções levariam cerca de 15 minutos por rodada |

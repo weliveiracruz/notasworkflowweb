@@ -18,7 +18,7 @@ Nas tabelas abaixo, **Pedido** é o que foi solicitado. **Proposto** é um compl
 
 ## Requisitos: pessoas
 
-A tela **Pessoas** entra no menu principal, entre Organizar e Lixeira, no endereço `#/pessoas`.
+A tela **Pessoas** entra no menu principal, entre Notas e Lixeira (o Organizar entrou na tela Notas na 2.1.0), no endereço `#/pessoas`.
 
 | ID | Requisito | Como funciona | Origem |
 | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Cada pessoa pode ter um ou mais cadernos vinculados, e o mesmo caderno pode esta
 | CV-03 | Abrir um caderno | O nome do caderno abre a tela Notas já filtrada por ele | Proposto |
 | CV-04 | Desvincular | Ação **Desvincular**, com aviso Desfazer. O caderno e as notas não são excluídos | Proposto |
 | CV-05 | Criar caderno ao vincular | Botão **Novo caderno** na janela de vínculo. O caderno criado já vem marcado | Proposto |
-| CV-06 | Ver as pessoas de um caderno | Em Organizar, o caderno escolhido mostra “Pessoas vinculadas”, com link para cada uma | Proposto |
+| CV-06 | Ver as pessoas de um caderno | Na tela Notas, o caderno escolhido na árvore mostra “Pessoas vinculadas”, com link para cada uma | Proposto |
 | CV-07 | Caderno excluído | Some da lista da pessoa. Se for restaurado da Lixeira, o vínculo volta | Proposto |
 
 Renomear um caderno ou mudá-lo de pasta mantém o vínculo.

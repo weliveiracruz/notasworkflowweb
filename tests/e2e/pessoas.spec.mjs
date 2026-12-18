@@ -41,14 +41,15 @@ async function openPerson(page, name) {
 
 test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome; nome repetido (critérios 1 a 4)', async ({ page }) => {
   await openApp(page);
-  for (const route of ['#/', '#/notas', '#/organizar', '#/lixeira', '#/configuracoes']) {
+  for (const route of ['#/', '#/notas', '#/lixeira', '#/configuracoes']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await expect(page.locator('nav a[data-rota="pessoas"]')).toHaveText('Pessoas');
   }
-  // Ordem do menu: Organizar, Pessoas, Lixeira.
+  // Ordem do menu: Notas, Pessoas, Lixeira (o Organizar entrou na tela Notas).
   const menu = await page.locator('nav a[data-rota]').evaluateAll((els) => els.map((e) => e.dataset.rota));
-  expect(menu.indexOf('pessoas')).toBe(menu.indexOf('organizar') + 1);
+  expect(menu).not.toContain('organizar');
+  expect(menu.indexOf('pessoas')).toBe(menu.indexOf('notas') + 1);
   expect(menu.indexOf('lixeira')).toBe(menu.indexOf('pessoas') + 1);
 
   await page.keyboard.press(PEOPLE);
@@ -186,13 +187,13 @@ test('FUN-PES-03 vincular três cadernos; caderno em duas pessoas; renomear, mov
   expect(await page.evaluate((id) => window.__nww.store.getPerson(id).notebookIds, ids['Bruno Lima'])).toEqual(['nb1']);
   expect(await page.evaluate(() => window.__nww.store.notebooks.length)).toBe(4);
 
-  // Organizar mostra as pessoas vinculadas do caderno escolhido.
-  await page.goto('/#/organizar');
+  // Em Notas, o caderno escolhido na árvore mostra as pessoas vinculadas.
+  await page.goto('/#/notas');
   await page.waitForSelector('body.pronto');
   await page.getByRole('treeitem', { name: /Pasta Time/ }).first().click();
   await page.keyboard.press('ArrowRight');
   await page.getByRole('treeitem', { name: /Caderno 1:1 Ana/ }).click();
-  await expect(page.locator('.pessoas-do-caderno h3')).toHaveText('Pessoas vinculadas');
+  await expect(page.locator('.pessoas-do-caderno h2')).toHaveText('Pessoas vinculadas');
   await expect(page.locator('.pessoas-do-caderno a')).toHaveText(['Bruno Lima']);
   await page.getByRole('treeitem', { name: /Caderno PDI Ana/ }).click();
   await expect(page.locator('.pessoas-do-caderno a')).toHaveText(['Ana Souza']);

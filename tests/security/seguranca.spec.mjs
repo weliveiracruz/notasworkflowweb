@@ -25,7 +25,7 @@ test('SEG-01 nenhuma requisição para fora do computador num uso completo', asy
   await expect(page.locator('h1')).toHaveText('Home');
   await page.locator('#campo-busca').fill('acao');
   await expect(page.locator('#resultados-titulo')).toHaveText(/Resultados: 1 nota/);
-  for (const r of ['#/notas', '#/organizar', '#/lixeira', '#/configuracoes']) await page.goto(`/${r}`);
+  for (const r of ['#/notas', '#/lixeira', '#/configuracoes']) await page.goto(`/${r}`);
   await page.goto('/manual.html');
   expect(external).toEqual([]);
 });
@@ -42,7 +42,7 @@ test('SEG-02 Content-Security-Policy: sem script inline genérico, sem eval, sem
   page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   await openApp(page);
   await createNote(page, 'CSP');
-  await page.goto('/#/organizar');
+  await page.goto('/#/notas');
   expect(errors).toEqual([]);
   // Um script colocado na página (como faria um conteúdo hostil) é recusado pela CSP.
   const blocked = await page.evaluate(() => new Promise((resolve) => {
@@ -195,8 +195,8 @@ test('SEG-09 excluir sempre pergunta com Não como padrão', async ({ page }) =>
   await page.keyboard.press('Delete');
   await expect(page.locator('dialog[open]').getByRole('button', { name: 'Não' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await page.goto('/#/organizar');
-  await page.getByRole('tree').locator('[role="treeitem"]').first().focus();
+  await page.goto('/#/notas');
+  await page.getByRole('tree').locator('[role="treeitem"][data-id="f:f"]').focus();
   await page.keyboard.press('Delete');
   await expect(page.locator('dialog[open]').getByRole('button', { name: 'Não' })).toBeFocused();
   await page.keyboard.press('Escape');
