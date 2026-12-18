@@ -6,6 +6,7 @@ import { laneName, LANE_IDS, NOTE_SORTS, sortName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, placeDialog, menuButton } from './dialogs.js';
 import { autoDismiss } from './notices.js';
+import { formatFullDateTime } from '../core/dates.js';
 
 const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
 
@@ -55,6 +56,16 @@ export function shiftLaneFlow(ctx, note, step) {
   }
   announce(`Status atualizado para ${laneName(next.laneId)}`);
   showUndo(ctx, `Status atualizado para ${laneName(next.laneId)}.`);
+  return next;
+}
+
+/** Menu Ações: leva a nota direto para qualquer status (o atual fica desativado). */
+export function setLaneFlow(ctx, note, laneId) {
+  if (note.laneId === laneId) { announce(`Já está em ${laneName(laneId)}`); return null; }
+  ctx.pendingFocus = { noteId: note.id };
+  const next = ctx.store.setLane(note.id, laneId);
+  announce(`Status atualizado para ${laneName(laneId)}`);
+  showUndo(ctx, `Status atualizado para ${laneName(laneId)}.`);
   return next;
 }
 
@@ -130,12 +141,13 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
     items: () => {
       const cur = ctx.store.getNote(note.id);
       if (!cur) return [];
-      const i = LANE_IDS.indexOf(cur.laneId);
       return [
         { label: 'Abrir', action: () => ctx.openNote(cur.id, { from }) },
         ...(extraItems ? extraItems(cur) : []),
-        i < LANE_IDS.length - 1 && { label: `Mover para ${laneName(LANE_IDS[i + 1])}`, action: () => shiftLaneFlow(ctx, cur, 1) },
-        i > 0 && { label: `Voltar para ${laneName(LANE_IDS[i - 1])}`, action: () => shiftLaneFlow(ctx, cur, -1) },
+        // Qualquer status de uma vez; o atual aparece desativado, com "(status atual)".
+        ...LANE_IDS.map((laneId) => (laneId === cur.laneId
+          ? { label: `Mover para ${laneName(laneId)} (status atual)`, disabled: true, action: () => {} }
+          : { label: `Mover para ${laneName(laneId)}`, action: () => setLaneFlow(ctx, cur, laneId) })),
         !recent && visibleIds && { label: 'Subir uma posição', action: () => reorderFlow(ctx, cur, -1, visibleIds()) },
         !recent && visibleIds && { label: 'Descer uma posição', action: () => reorderFlow(ctx, cur, 1, visibleIds()) },
         { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
@@ -145,13 +157,14 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
   });
 }
 
-/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Status, Local, Ações. */
+/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Status, Local, Alterada em, Ações. */
 export function noteRow(ctx, note, opts = {}) {
   const place = ctx.store.placeOf(note);
   return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts)),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
+    h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),
     h('td', { class: 'col-acoes' }, noteMenu(ctx, note, opts)));
 }
 
@@ -163,6 +176,7 @@ export function noteTable({ labelledBy, label, rows, className = '' }) {
       h('th', { scope: 'col', class: 'col-titulo' }, 'Título'),
       h('th', { scope: 'col', class: 'col-status' }, 'Status'),
       h('th', { scope: 'col', class: 'col-local' }, 'Local'),
+      h('th', { scope: 'col', class: 'col-data' }, 'Alterada em'),
       h('th', { scope: 'col', class: 'col-acoes' }, 'Ações'))),
     tbody);
   return h('div', { class: 'tabela-rolagem' }, table);

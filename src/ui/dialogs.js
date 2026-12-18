@@ -515,10 +515,36 @@ export function menuButton({ label, ariaLabel, items, className = 'botao secunda
   const menu = h('ul', { role: 'menu', id: menuId, class: 'menu', 'aria-labelledby': btnId, hidden: true });
   const wrap = h('div', { class: 'menu-envoltorio' }, btn, menu);
   let current = [];
+  // Dentro de uma tabela com rolagem, o menu sairia cortado: ali ele abre fixo na tela,
+  // abaixo do botão (ou acima, se não couber), e acompanha a rolagem.
+  const inScroller = () => Boolean(wrap.closest('.tabela-rolagem'));
+  const place = () => {
+    if (menu.hidden || !inScroller()) return;
+    const r = btn.getBoundingClientRect();
+    const gap = 4;
+    const below = window.innerHeight - r.bottom - gap * 2;
+    const above = r.top - gap * 2;
+    const height = menu.scrollHeight;
+    menu.classList.add('menu-fixo');
+    menu.style.setProperty('right', `${Math.max(gap, window.innerWidth - r.right)}px`);
+    menu.style.setProperty('left', 'auto');
+    if (height <= below || below >= above) {
+      menu.style.setProperty('top', `${r.bottom + gap}px`);
+      menu.style.setProperty('bottom', 'auto');
+      menu.style.setProperty('max-height', `${Math.max(120, below)}px`);
+    } else {
+      menu.style.setProperty('bottom', `${window.innerHeight - r.top + gap}px`);
+      menu.style.setProperty('top', 'auto');
+      menu.style.setProperty('max-height', `${Math.max(120, above)}px`);
+    }
+  };
+  const onScroll = () => place();
   const closeMenu = (refocus = true) => {
     menu.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', onScroll);
     if (refocus) btn.focus();
   };
   const outside = (e) => { if (!wrap.contains(e.target)) closeMenu(false); };
@@ -529,10 +555,12 @@ export function menuButton({ label, ariaLabel, items, className = 'botao secunda
       onclick: () => activate(i),
     }, it.label)));
     menu.hidden = false;
+    place();
     btn.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', outside, true);
+    if (inScroller()) { window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll); }
     const all = [...menu.querySelectorAll('[role="menuitem"]')];
-    (focusLast ? all[all.length - 1] : all[0]).focus();
+    (focusLast ? all[all.length - 1] : all[0]).focus({ preventScroll: true });
   };
   const activate = (i) => {
     const it = current[i];

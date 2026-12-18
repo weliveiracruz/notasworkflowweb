@@ -3,7 +3,7 @@
    .cartao-secao, .botao (primario, secundario, texto, perigo, icone-so), .tabela / .tabela-notas,
    .etiqueta-*, campos, janelas e menus. */
 *, *::before, *::after { box-sizing: border-box; }
-html { font-size: 100%; -webkit-text-size-adjust: 100%; scroll-padding-top: 1rem; }
+html { font-size: 100%; -webkit-text-size-adjust: 100%; scroll-padding-top: 1rem; scroll-padding-bottom: 1rem; }
 body {
   margin: 0; min-height: 100vh; display: flex; flex-direction: column;
   font-family: var(--fonte); font-size: var(--texto-base); line-height: var(--altura-linha);
@@ -228,11 +228,14 @@ input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; acc
 .tabela-notas tbody th { font-weight: 400; overflow-wrap: break-word; }
 .tabela-notas tbody tr:hover, .tabela-notas tbody tr:focus-within { background: var(--cor-fundo-alt); }
 .tabela-notas .col-local { overflow-wrap: break-word; color: var(--cor-texto-suave); }
+.tabela-notas .col-data { color: var(--cor-texto-suave); }
+.tabela-notas td.col-data { white-space: nowrap; }
 .tabela-notas .col-acoes { width: 5rem; text-align: center; }
 @media (min-width: 720px) {
   .tabela-notas { table-layout: fixed; }
-  .tabela-notas .col-titulo { width: 46%; }
+  .tabela-notas .col-titulo { width: 38%; }
   .tabela-notas .col-status { width: 12rem; white-space: nowrap; }
+  .tabela-notas .col-data { width: 11.5rem; }
 }
 @media (max-width: 719px) {
   .tabela-notas th, .tabela-notas td { padding: var(--esp-2) var(--esp-1); }
@@ -433,3 +436,5 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .linha-raias { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-3) var(--esp-6); margin-bottom: var(--esp-4); }
 .linha-raias #notas-rotulo { margin: 0; }
 @media (max-width: 47.99rem) { .ordem { flex-wrap: wrap; } .ordem select { min-width: 0; width: 100%; } }
+/* Menu Ações dentro das tabelas: fixo na tela para não sair cortado pela rolagem da tabela */
+.menu.menu-fixo { position: fixed; overflow-y: auto; }
