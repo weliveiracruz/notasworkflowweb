@@ -204,7 +204,7 @@ Todo requisito funcional do NotasWorkflowNVDA 1.13.0 tem um equivalente na web; 
 | RF-11 | Mover para caderno ou pasta (RF-08) | **Mover para…** com a árvore Local (Nota solta, pastas com seus cadernos, cadernos sem pasta), começando no lugar atual; “Agora em: Caderno Site (pasta Projetos)” |
 | RF-12 | Excluir nota (RF-09) | `Delete` ou botão, com confirmação e **Não** como padrão; vai para a Lixeira; foco na vizinha |
 | RF-13 | Filtrar (RF-10) | Filtro **Mostrar** em árvore: Todas, Soltas, Recentes (10 últimas), Pasta: nome (com seus cadernos), Caderno: nome |
-| RF-14 | Cadernos e pastas (RF-11, RF-31, RF-35) | Tela **Organizar**: árvore com pastas, cadernos, notas, “Sem pasta” e “Notas soltas”, carregadas ao abrir o ramo; Criar, Renomear (`F2`), Mover para, Excluir em cascata com contagem na pergunta |
+| RF-14 | Cadernos e pastas (RF-11, RF-31, RF-35) | Seção **Pastas e cadernos** na tela **Notas** (a antiga tela Organizar, fora do menu desde a 2.1.0; `#/organizar` abre Notas com o foco na árvore): árvore com Todas as notas, Notas soltas, Notas recentes, pastas com cadernos e cadernos sem pasta; `Enter` mostra as notas do item nas raias de status; Renomear (`F2`), Mover para, Excluir em cascata com contagem na pergunta, `Ctrl+Shift+Seta` para a ordem; pastas abertas lembradas; Pessoas vinculadas acima das raias quando um caderno é mostrado |
 | RF-15 | Buscar (RF-12) | Seção 8 |
 | RF-16 | Guardar os dados (RF-13, RF-14, RF-17) | Seção 3: `.json` na raiz, gravação segura, troca de pasta nas Configurações, releitura de mudanças externas |
 | RF-17 | Importar e exportar dados (RF-15) | Configurações: **Importar** junta por ID e fica com a versão alterada por último; aceita arquivos do complemento e do web original; **Exportar** baixa o `.json` completo |
@@ -312,7 +312,7 @@ O atalho de nova nota funciona em qualquer tela e em qualquer campo, inclusive n
 | Buscar | `Alt+Shift+B` | `Option+Shift+B` |
 | Ir para a Home | `Alt+Shift+H` | `Option+Shift+H` |
 | Ir para Notas (lista por status) | `Alt+Shift+L` | `Option+Shift+L` |
-| Ir para Organizar (cadernos e pastas) | `Alt+Shift+O` | `Option+Shift+O` |
+| Ir para pastas e cadernos (em Notas) | `Alt+Shift+O` | `Option+Shift+O` |
 | Ir para Pessoas (time e anotações) | `Alt+Shift+P` | `Option+Shift+P` |
 | Anunciar o resumo dos status | `Alt+Shift+R` | `Option+Shift+R` |
 | Lista de atalhos | `Alt+Shift+K` | `Option+Shift+K` |
@@ -331,9 +331,9 @@ O atalho de nova nota funciona em qualquer tela e em qualquer campo, inclusive n
 | --- | --- | --- |
 | `Enter` | Cartão, item, resultado | Abrir a nota |
 | `Alt+Shift+Seta para a direita/esquerda` | Cartão, item | Status seguinte / anterior |
-| `Ctrl+Shift+Seta para cima/baixo` (`Cmd+Shift` no Mac) | Cartão, item, Mostrar, Organizar | Subir / descer uma posição |
-| `Delete` | Cartão, item, Organizar | Excluir, com confirmação |
-| `F2` | Organizar | Renomear |
+| `Ctrl+Shift+Seta para cima/baixo` (`Cmd+Shift` no Mac) | Cartão, item, Mostrar, Pastas e cadernos | Subir / descer uma posição |
+| `Delete` | Cartão, item, Pastas e cadernos | Excluir, com confirmação |
+| `F2` | Pastas e cadernos, nota nas raias | Renomear |
 | `Setas` | Árvores e barra Formatação | Navegar; direita/esquerda abre e fecha ramos |
 | `Ctrl+B`, `Ctrl+I` (`Cmd` no Mac) | Conteúdo | Negrito, itálico |
 | `Esc` | Nota, janelas | Voltar ou fechar (a nota grava antes) |
@@ -364,7 +364,7 @@ Todos os 55 critérios de sucesso A e AA da WCAG 2.2 são requisito de aceite; a
 | 2.2.1 Ajustável por tempo / 2.2.2 Pausar | A | Nenhum limite de tempo; o salvamento de 5 s não interrompe nada; o aviso “Desfazer” de 10 s tem alternativa permanente (`Ctrl+Z` e Lixeira) | Revisão |
 | 2.4.1 Pular blocos / 2.4.2 Título da página | A | Link “Pular para o conteúdo”; `title` muda a cada tela (“Relatório mensal — Notas Workflow”) | E2E |
 | 2.4.4 Propósito do link / 2.4.6 Cabeçalhos e rótulos | A / AA | Links com o título da nota; rótulos dizem o que mostram e quantos itens (RA-08) | axe, revisão |
-| 2.4.5 Várias formas | AA | Home, lista por status, Organizar e busca chegam à mesma nota | Revisão |
+| 2.4.5 Várias formas | AA | Home, Notas (raias e árvore de pastas e cadernos) e busca chegam à mesma nota | Revisão |
 | 2.4.7 Foco visível / **2.4.11 Foco não encoberto** | AA | Contorno de 3 px com contraste ≥ 3:1; cabeçalho fixo não cobre o item em foco (`scroll-padding-top`) | E2E com captura do foco |
 | 2.5.1 a 2.5.4 Gestos, cancelamento, rótulo no nome, movimento | A | Ações no `click`; nome acessível contém o texto visível | axe |
 | **2.5.7 Movimentos de arrastar** | AA | Arrastar é opcional; mover sempre tem botão e teclado | E2E |
@@ -542,7 +542,7 @@ notas-workflow-web/
 3. Tokens, componentes e catálogo, com testes de contraste e axe.
 4. Home, lista por status, nota com salvamento de 5 s, data de atualização e ortografia.
 5. Busca com Worker e testes de desempenho.
-6. Organizar, Lixeira, importar, exportar como documento, nota a partir de documento.
+6. Pastas e cadernos em Notas, Lixeira, importar, exportar como documento, nota a partir de documento.
 7. Configurações, atalhos configuráveis, manual, relatório de testes da versão 1.0.0.
 
 Cada entrega passa pelo gate da seção 14 antes da seguinte.

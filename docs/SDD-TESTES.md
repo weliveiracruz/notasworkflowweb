@@ -39,12 +39,12 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 
 | ID | Caso |
 | --- | --- |
-| FUN-PES-01 | Pessoas no menu de todas as telas, entre Organizar e Lixeira; Alt+Shift+P; salvar sem nome mostra o erro e mantém os outros campos; cadastro só com o nome; ordem alfabética; colunas; nome repetido salva e avisa; Esc cancela (critérios 1 a 4) |
+| FUN-PES-01 | Pessoas no menu de todas as telas, entre Notas e Lixeira (sem Organizar); Alt+Shift+P; salvar sem nome mostra o erro e mantém os outros campos; cadastro só com o nome; ordem alfabética; colunas; nome repetido salva e avisa; Esc cancela (critérios 1 a 4) |
 | FUN-PES-02 | F2 abre Alterar preenchido; alterar mantém cadernos e anotações; Arquivar sem pergunta, foco na próxima, Desfazer; Arquivadas com tudo completo e “Pessoa arquivada”; Reativar; filtro Squad e Sem squad (critérios 5 e 6) |
-| FUN-PES-03 | Vincular três cadernos de uma vez (agrupados por pasta); notas no mesmo lugar; caderno em duas pessoas e desvincular de uma; Organizar mostra Pessoas vinculadas; renomear, mover, excluir e restaurar o caderno; nome do caderno abre Notas filtrada (critérios 7 a 9) |
+| FUN-PES-03 | Vincular três cadernos de uma vez (agrupados por pasta); notas no mesmo lugar; caderno em duas pessoas e desvincular de uma; Notas mostra Pessoas vinculadas do caderno escolhido na árvore; renomear, mover, excluir e restaurar o caderno; nome do caderno abre Notas filtrada (critérios 7 a 9) |
 | FUN-PES-04 | Nova anotação com foco no Texto e data de hoje; só naquela pessoa; 10/12, 01/12 e 15/12 mostradas em ordem; Mais recentes primeiro; trocar a data reposiciona sem tirar o foco; Delete com confirmação, Lixeira e restaurar (critérios 10 a 12) |
 | FUN-PES-05 | Reabrir mostra tudo; arquivos em `pessoas/`; nada em `notas/`, na Home, em Notas nem na busca (critérios 13 e 14) |
-| ACE-20 a 22 | Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa, nas janelas e em Organizar; alvos de 24 px; refluxo em 320 px; títulos sem pular nível; fluxo completo só com o teclado, com ordem de Tab e foco conferidos (critério 15) |
+| ACE-20 a 22 | Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa, nas janelas e em Notas com pastas e cadernos; alvos de 24 px; refluxo em 320 px; títulos sem pular nível; fluxo completo só com o teclado, com ordem de Tab e foco conferidos (critério 15) |
 | FUN-CACHE-01 | Abrir de novo pelo cache (IndexedDB de verdade); nota editada, apagada e criada por fora com a ferramenta fechada aparecem depois da conferência, com aviso; a apagada não volta para a pasta |
 | FUN-CACHE-02 | Editar e gravar logo ao abrir pelo cache: a gravação espera a conferência; a mudança feita no outro computador e a edição daqui ficam nos arquivos |
 | FUN-SQ-01 | Novo squad ao lado de Nova pessoa; erro sem nome; papéis novos com Enter (sem fechar a janela) e Remover; outro squad marca papel existente e reaproveita pelo nome; tela Squads; F2 altera; Excluir e Desfazer; gravado na pasta |
@@ -58,7 +58,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-CT-01 | Na Home, “N notas nesta visualização” ao lado de “Salvo em”: sem as concluídas há mais de 15 dias, segue exclusões e o filtro Mostrar, continua com a nota aberta, some nas outras telas |
 | FUN-MD-01 | Nota em janela modal com o nome da nota; Tab preso na janela; Esc no Conteúdo grava e fecha; foco volta uma vez só à linha; Fechar e Voltar do navegador também fecham |
 | FUN-MD-02 | Com a nota aberta, Ctrl+Shift+B fecha e vai para a busca; endereço da nota abre a janela sobre a Home |
-| FUN-CR-01 | Botão Criar… no topo de todas as telas (e na nota) com Nota, Caderno, Pasta e Nota a partir de documento; no Organizar cria no item escolhido |
+| FUN-CR-01 | Botão Criar… no topo de todas as telas (e na nota) com Nota, Caderno, Pasta e Nota a partir de documento; em Notas, o caderno nasce na pasta escolhida na árvore |
 | FUN-ST-01 | Topo com só “Salvo em DD/MM/AAAA às HH:MM”, sem nome do arquivo; nota com “Salva em …” |
 | FUN-01 | Primeiro uso cria o arquivo e mostra a Home vazia |
 | FUN-SC-04 | Ctrl+Shift+F abre a Nova nota e Ctrl+Shift+B a busca; preferências com os atalhos antigos passam para os novos, sem mexer nos trocados pela pessoa |
@@ -67,11 +67,12 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-AS-01 a 03 | Salvamento a cada 5 s por 30 s de digitação sem mexer no foco, no cursor nem anunciar; fechar a aba logo após digitar; falha de gravação |
 | FUN-DT-01 | Data da última atualização na tela da nota; mudar a ordem não muda a data |
 | FUN-TAB-01 | Home e Notas: uma tabela por raia, raias uma embaixo da outra, colunas Título, Status, Local e Ações, título como cabeçalho da linha |
-| FUN-TAB-02 | Organizar: árvore só com pastas e cadernos; tabela com as notas do item escolhido; Enter leva à tabela; F2 renomeia a nota |
+| FUN-TAB-02 | Notas: árvore Pastas e cadernos só com pastas e cadernos; Enter mostra as notas do item nas raias; F2 renomeia a nota |
+| FUN-NT-01 | Sem Organizar no menu; Alt+Shift+O leva à árvore em Notas; pastas abertas lembradas ao recarregar; Ctrl+Shift+Seta muda a ordem das pastas |
 | FUN-SP-01 | Verificação ortográfica em todos os campos e configurável |
 | FUN-HM-01 | Concluído só dos últimos 15 dias; resumo e atalho de resumo |
 | FUN-07, RF09, 09, 08, 27 | Status, ordem, excluir, trabalhar a pilha, desfazer |
-| FUN-05, 11, 10, 14 | Formatação, mover, filtro Mostrar com ordem das pastas, Organizar em cascata |
+| FUN-05, 11, 10, 14 | Formatação, mover, filtro Mostrar com ordem das pastas, excluir pasta em cascata pela árvore de Notas |
 | FUN-15 | Busca enquanto digita, foco no campo, setas, Esc, frase, filtros; resultados numa tabela com Título, Status, Local e Ações |
 | FUN-17, 19, 20 | Importar e exportar dados, exportar como documento, ler .docx e .eml |
 | FUN-SY-01/02/03 | Dois computadores: mescla, cópia de conflito, exclusão que não volta |

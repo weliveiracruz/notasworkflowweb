@@ -31,10 +31,9 @@ import {
   newNoteDialog, isConfirmOpen, modal, filterLabel, menuButton, newNotebookDialog, newFolderFlow,
 } from './dialogs.js';
 import { renderHome, summaryText } from './views/home.js';
-import { renderNotes } from './views/notes.js';
+import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
-import { renderOrganize } from './views/organize.js';
 import { renderTrash } from './views/trash.js';
 import { renderPeople } from './views/people.js';
 import { renderSettings } from './views/settings.js';
@@ -69,7 +68,6 @@ function syncWorker(storage) {
 const ROUTES = [
   ['', 'Home'],
   ['notas', 'Notas'],
-  ['organizar', 'Organizar'],
   ['pessoas', 'Pessoas'],
   ['lixeira', 'Lixeira'],
   ['configuracoes', 'Configurações'],
@@ -331,7 +329,8 @@ function renderBase(route, main) {
   switch (route.name) {
     case 'notas': return renderNotes(ctx, main, route.params);
     case 'busca': return renderSearch(ctx, main, route.params);
-    case 'organizar': return renderOrganize(ctx, main, route.params);
+    // O antigo Organizar agora é a árvore de pastas e cadernos dentro de Notas.
+    case 'organizar': return renderNotes(ctx, main, new URLSearchParams('foco=pastas'));
     case 'pessoas': return renderPeople(ctx, main, route.params, route.arg);
     case 'lixeira': return renderTrash(ctx, main, route.params);
     case 'configuracoes': return renderSettings(ctx, main, route.params);
@@ -422,7 +421,7 @@ function render() {
       ctx.baseView = view;
       ctx.baseHash = hash;
     }
-    setNav(route.name === 'busca' ? null : route.name);
+    setNav(route.name === 'busca' ? null : route.name === 'organizar' ? 'notas' : route.name);
   }
   ctx.view = view;
   ctx.route = route;
@@ -783,7 +782,7 @@ async function runAction(action) {
     input.select();
   } else if (action === 'home') ctx.navigate('#/');
   else if (action === 'notes') ctx.navigate('#/notas');
-  else if (action === 'organize') ctx.navigate('#/organizar');
+  else if (action === 'organize') { if (!focusNotesTree(ctx)) ctx.navigate('#/notas?foco=pastas'); }
   else if (action === 'people') ctx.navigate('#/pessoas');
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
@@ -852,7 +851,7 @@ function wireSearch() {
 
 // ---- botão Criar do cabeçalho (todas as telas) -----------------------------------------------
 
-/** Lugar sugerido para o que for criado: o item escolhido no Organizar ou o filtro Mostrar. */
+/** Lugar sugerido para o que for criado: o item da árvore de Notas ou o filtro Mostrar. */
 function createPlace() {
   if (ctx.view && ctx.view.createPlace) return ctx.view.createPlace();
   const f = ctx.prefs.filter;

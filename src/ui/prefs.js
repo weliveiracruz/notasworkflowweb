@@ -24,6 +24,7 @@ export const DEFAULTS = {
   theme: 'system',
   shortcuts: { ...DEFAULT_SHORTCUTS },
   openLanes: { todo: true, inprogress: true, blocked: true, done: false },
+  notesTreeOpen: [], // pastas abertas na árvore da tela Notas
   filter: { kind: 'all', id: null },
   lastLane: 'todo',
   lastPlace: { notebookId: null, folderId: null },

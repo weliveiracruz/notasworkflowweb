@@ -31,7 +31,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#nota">A janela da nota</a></li>
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
-<li><a href="#organizar">Organizar pastas, cadernos e notas</a></li>
+<li><a href="#organizar">Pastas e cadernos (na tela Notas)</a></li>
 <li><a href="#pessoas">Pessoas: o time, cadernos e anotações</a></li>
 <li><a href="#busca">Buscar</a></li>
 <li><a href="#lixeira">Lixeira e desfazer</a></li>
@@ -147,15 +147,23 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <p>Em <strong>Visualizar</strong> e ao exportar (Word, Markdown e HTML), a tabela é uma tabela de verdade, com o cabeçalho marcado: o leitor de tela anuncia a linha e a coluna de cada célula.</p>
 <p>A barra <strong>Formatação</strong> tem os dez formatos; as setas passam pelos botões. Um botão pressionado indica o formato onde está o cursor. Aplicar de novo remove. <kbd>Ctrl+B</kbd> e <kbd>Ctrl+I</kbd> funcionam no Conteúdo.</p>
 
-<h2 id="organizar">Organizar pastas, cadernos e notas</h2>
-<p>A tela <strong>Organizar</strong> tem uma árvore com as pastas, os cadernos, “Sem pasta” e “Notas soltas”. Logo abaixo da árvore, uma tabela mostra as notas do item escolhido, uma por linha (numa pasta, também as dos cadernos dela). Na árvore, Enter abre o ramo ou, num caderno, leva o foco à primeira nota da tabela; <kbd>F2</kbd> renomeia; <kbd>Delete</kbd> exclui; <kbd>Ctrl+Shift+Setas</kbd> muda a ordem de pastas e cadernos (o caderno muda de lugar só dentro da pasta dele). Os botões Renomear…, Mover para… e Excluir… fazem o mesmo; para criar, use o botão Criar… do topo. Excluir uma pasta ou um caderno exclui o que está dentro, e a pergunta diz quantos cadernos e notas. Na tabela, <kbd>F2</kbd> renomeia a nota, <kbd>Delete</kbd> a exclui, e o botão Ações tem também Renomear….</p>
+<h2 id="organizar">Pastas e cadernos (na tela Notas)</h2>
+<p>A antiga tela Organizar agora faz parte da tela <strong>Notas</strong>. No alto dela, a seção <strong>Pastas e cadernos</strong> tem uma árvore com Todas as notas, Notas soltas, Notas recentes, as pastas (com os cadernos dentro) e os cadernos sem pasta. <kbd>Alt+Shift+O</kbd> (no Mac <kbd>Option+Shift+O</kbd>) leva o foco para a árvore de qualquer tela.</p>
+<ul>
+<li><kbd>Enter</kbd> (ou um clique) num item mostra as notas dele nas raias de status logo abaixo, e a ferramenta anuncia, por exemplo, “Mostrando: Caderno: Site, 12 notas”. O item mostrado tem “mostrando” na descrição. O filtro é o mesmo do botão Mostrar… da Home.</li>
+<li>Seta para a direita abre a pasta e seta para a esquerda fecha; as pastas abertas ficam lembradas.</li>
+<li><kbd>F2</kbd> renomeia, <kbd>Delete</kbd> exclui e <kbd>Ctrl+Shift+Setas</kbd> muda a ordem de pastas e cadernos (o caderno muda de lugar só dentro da pasta dele). Os botões Renomear…, Mover para… e Excluir… fazem o mesmo. Excluir uma pasta ou um caderno exclui o que está dentro, e a pergunta diz quantos cadernos e notas.</li>
+<li>Para criar, use o botão Criar… do topo: o caderno nasce na pasta escolhida na árvore.</li>
+<li>Quando um caderno está sendo mostrado, a seção <strong>Pessoas vinculadas</strong> aparece acima das raias, com um link para cada pessoa.</li>
+<li>Nas raias, <kbd>F2</kbd> numa nota renomeia, e o botão Ações tem também Renomear….</li>
+</ul>
 
 <h2 id="pessoas">Pessoas: o time, cadernos e anotações</h2>
 <p>A tela <strong>Pessoas</strong> (<kbd>Alt+Shift+P</kbd>, no Mac <kbd>Option+Shift+P</kbd>) guarda o cadastro de cada pessoa do time, os cadernos ligados a ela e um histórico de anotações com data, para conversas de acompanhamento.</p>
 <ul>
 <li><strong>Nova pessoa</strong>: só o Nome é obrigatório. Cargo, Nível (número ou nome), Papel e Squad sugerem os valores já usados. Nome repetido é salvo, com o aviso “Já existe outra pessoa com este nome”.</li>
 <li>Na tabela, <kbd>Enter</kbd> no nome abre a pessoa e <kbd>F2</kbd> na linha altera o cadastro. <strong>Arquivar</strong> tira a pessoa das ativas sem apagar nada (aparece o Desfazer); em <strong>Mostrar: Arquivadas</strong>, <strong>Reativar</strong> devolve. O filtro <strong>Squad</strong> mostra uma squad ou quem está sem squad.</li>
-<li>Na pessoa: <strong>Vincular cadernos…</strong> abre os cadernos agrupados por pasta; marque quantos quiser (ou crie um com Novo caderno…, que já vem marcado). O vínculo é só uma referência: o caderno e as notas continuam onde estão. O nome do caderno abre a tela Notas filtrada por ele. Em Organizar, o caderno escolhido mostra as Pessoas vinculadas.</li>
+<li>Na pessoa: <strong>Vincular cadernos…</strong> abre os cadernos agrupados por pasta; marque quantos quiser (ou crie um com Novo caderno…, que já vem marcado). O vínculo é só uma referência: o caderno e as notas continuam onde estão. O nome do caderno abre a tela Notas filtrada por ele. Na tela Notas, o caderno escolhido na árvore mostra as Pessoas vinculadas.</li>
 <li><strong>Nova anotação</strong> abre o editor com o foco no Texto e a Data de hoje (troque para registrar uma conversa que já aconteceu). O texto aceita a mesma marcação das notas, tabelas e colar do Word e do Excel, e é salvo sozinho. <kbd>Esc</kbd> salva e fecha. Cada anotação tem um título com a data por extenso, então a tecla de títulos do leitor de tela salta de uma a outra. <strong>Mais recentes primeiro</strong> inverte a ordem e fica lembrado. <kbd>Delete</kbd> numa anotação exclui, com confirmação, e ela fica 30 dias na Lixeira.</li>
 <li>As anotações não aparecem na Home, em Notas, na busca nem na exportação de notas. Ficam na pasta <code>pessoas</code>, ao lado de <code>notas</code>, uma pasta por pessoa com um arquivo <code>.md</code> por anotação, e vão para os outros computadores pelo OneDrive como as notas.</li>
 </ul>
@@ -259,7 +267,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Buscar</td><td><kbd>Ctrl+Shift+B</kbd></td><td><kbd>Control+Shift+B</kbd></td></tr>
 <tr><td>Ir para a Home</td><td><kbd>Alt+Shift+H</kbd></td><td><kbd>Option+Shift+H</kbd></td></tr>
 <tr><td>Ir para Notas</td><td><kbd>Alt+Shift+L</kbd></td><td><kbd>Option+Shift+L</kbd></td></tr>
-<tr><td>Ir para Organizar</td><td><kbd>Alt+Shift+O</kbd></td><td><kbd>Option+Shift+O</kbd></td></tr>
+<tr><td>Ir para pastas e cadernos (em Notas)</td><td><kbd>Alt+Shift+O</kbd></td><td><kbd>Option+Shift+O</kbd></td></tr>
 <tr><td>Ir para Pessoas</td><td><kbd>Alt+Shift+P</kbd></td><td><kbd>Option+Shift+P</kbd></td></tr>
 <tr><td>Anunciar o resumo dos status</td><td><kbd>Alt+Shift+R</kbd></td><td><kbd>Option+Shift+R</kbd></td></tr>
 <tr><td>Lista de atalhos</td><td><kbd>Alt+Shift+K</kbd></td><td><kbd>Option+Shift+K</kbd></td></tr>

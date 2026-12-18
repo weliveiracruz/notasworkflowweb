@@ -46,10 +46,10 @@ test('ACE-01 axe WCAG 2.2 A/AA em todas as telas', async ({ page }) => {
   await page.goto('/#/busca?q=or%C3%A7amento');
   await expect(page.locator('#resultados-titulo')).toHaveText(/Resultados: 1 nota/);
   await axe(page, 'Busca');
-  await page.goto('/#/organizar');
-  await page.getByRole('tree').locator('[role="treeitem"]').first().focus();
+  await page.goto('/#/notas');
+  await page.getByRole('tree').locator('[role="treeitem"][aria-expanded]').first().focus();
   await page.keyboard.press('ArrowRight');
-  await axe(page, 'Organizar');
+  await axe(page, 'Notas com pastas e cadernos');
   await page.goto('/#/');
   await page.locator('a.cartao-titulo', { hasText: 'Comprar café' }).focus();
   await page.keyboard.press('Delete');
@@ -161,7 +161,7 @@ async function smallTargets(page) {
 test('ACE-05 alvos de pelo menos 24 × 24 px (2.5.8)', async ({ page }) => {
   richSeed();
   await openApp(page);
-  for (const route of ['#/', '#/notas', '#/organizar', '#/configuracoes', '#/busca?q=a']) {
+  for (const route of ['#/', '#/notas', '#/configuracoes', '#/busca?q=a']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await page.waitForTimeout(200);
@@ -178,7 +178,7 @@ test('ACE-06 refluxo em 320 px sem rolagem horizontal (1.4.10) e zoom de 200% (1
   richSeed();
   await page.setViewportSize({ width: 320, height: 700 });
   await openApp(page);
-  for (const route of ['#/', '#/notas', '#/organizar', '#/configuracoes', '#/lixeira', '#/busca?q=or']) {
+  for (const route of ['#/', '#/notas', '#/configuracoes', '#/lixeira', '#/busca?q=or']) {
     await page.goto(`/${route}`);
     await page.waitForSelector('body.pronto');
     await page.waitForTimeout(150);
@@ -224,12 +224,17 @@ test('ACE-08 estrutura: idioma, título da página, marcos, um h1, link Pular pa
   await expect(page.locator('.pular')).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await activeInfo(page)).id).toBe('conteudo');
-  for (const [route, title] of [['#/notas', 'Notas'], ['#/organizar', 'Organizar'], ['#/lixeira', 'Lixeira'], ['#/configuracoes', 'Configurações']]) {
+  for (const [route, title] of [['#/notas', 'Notas'], ['#/lixeira', 'Lixeira'], ['#/configuracoes', 'Configurações']]) {
     await page.goto(`/${route}`);
     await expect(page).toHaveTitle(`${title} — Notas Workflow`);
     await expect(page.locator(`#navegacao a[aria-current="page"]`)).toHaveText(title);
     await expect(page.locator('h1')).toBeFocused();
   }
+  // O endereço antigo do Organizar abre Notas com o foco na árvore de pastas e cadernos.
+  await page.goto('/#/organizar');
+  await expect(page).toHaveTitle('Notas — Notas Workflow');
+  await expect(page.locator('#navegacao a[aria-current="page"]')).toHaveText('Notas');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toBeFocused();
 });
 
 test('ACE-09 regiões de anúncio e mensagens de status sem mover o foco (4.1.3)', async ({ page }) => {
@@ -300,25 +305,28 @@ test('ACE-13 janelas: foco preso dentro, Esc fecha e devolve o foco (2.1.2, 2.4.
 
 test('ACE-14 árvores seguem o padrão Treeview: níveis, posições, expandido e um item na tabulação', async ({ page }) => {
   richSeed();
-  await openApp(page, '/#/organizar');
-  const items = page.getByRole('tree').locator('[role="treeitem"]');
-  await items.first().focus();
+  await openApp(page, '/#/notas');
+  // O primeiro item com ramo (uma pasta com cadernos).
+  const folder = page.getByRole('tree').locator('[role="treeitem"][aria-expanded]').first();
+  await folder.focus();
   await page.keyboard.press('ArrowRight');
   const info = await page.evaluate(() => [...document.querySelectorAll('[role="tree"] [role="treeitem"]')].map((li) => ({
     level: li.getAttribute('aria-level'), set: li.getAttribute('aria-setsize'), pos: li.getAttribute('aria-posinset'), exp: li.getAttribute('aria-expanded'), tab: li.getAttribute('tabindex'),
   })));
   expect(info.every((x) => x.level && x.set && x.pos)).toBe(true);
   expect(info.filter((x) => x.tab === '0').length).toBe(1);
-  expect(info[0].exp).toBe('true');
+  await expect(folder).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('aria-level', '2');
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('aria-level', '1');
-  await page.keyboard.press('End');
-  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Notas soltas');
   await page.keyboard.press('Home');
-  await page.keyboard.press('s');
-  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Sem pasta');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Todas as notas');
+  await page.keyboard.press('n');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toContainText('Notas soltas');
+  await page.keyboard.press('End');
+  const last = await page.locator('[role="tree"] > [role="treeitem"]').last().getAttribute('data-id');
+  await expect(page.locator('[role="treeitem"][tabindex="0"]')).toHaveAttribute('data-id', last);
 });
 
 test('ACE-15 status nunca só por cor (1.4.1) e ajuda consistente (3.2.6)', async ({ page }) => {
@@ -430,12 +438,12 @@ test('ACE-20 Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa e nas janelas', asyn
   await page.locator('#nova-anotacao').click();
   await axe(page, 'Nova anotação');
   await page.keyboard.press('Escape');
-  await page.goto('/#/organizar');
+  await page.goto('/#/notas');
   await page.getByRole('treeitem', { name: /Pasta Projetos/ }).first().click();
   await page.keyboard.press('ArrowRight');
   await page.getByRole('treeitem', { name: /Caderno Site/ }).click();
   await expect(page.locator('.pessoas-do-caderno a')).toHaveText('Ana Souza');
-  await axe(page, 'Organizar com pessoas vinculadas');
+  await axe(page, 'Notas com pessoas vinculadas');
 });
 
 test('ACE-21 Pessoas: alvos de 24 px, refluxo em 320 px e títulos em ordem', async ({ page }) => {
