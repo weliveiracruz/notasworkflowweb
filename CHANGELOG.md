@@ -1,6 +1,8 @@
 # Histórico de versões
 
-## Próxima versão (em preparação)
+## 2.0.0 — 17/12/2026
+
+As notas passam a ser um arquivo `.md` por nota (antes, um único `notas-workflow-web.json`), por isso a versão nova principal: na primeira abertura, as notas do `.json` viram arquivos `.md` sozinhas, e o `.json` fica como estava. Uma ferramenta 1.0.0 não lê a pasta `notas`.
 
 - **Renomear squad, cargo ou empresa muda também nas pessoas** que o têm, com o anúncio de quantas foram atualizadas.
 - **Empresas**: botão **Nova empresa** ao lado de Novo cargo e tela **Empresas** (Nome, Pessoas, Squads), com Alterar (`F2`), que renomeia também nas pessoas, e Excluir com Desfazer. Uma empresa já existente não é criada de novo.

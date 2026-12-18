@@ -1,6 +1,6 @@
 {
   "name": "notas-workflow-web",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Notas e tarefas em status, cadernos e pastas, um arquivo .md por nota numa pasta local (OneDrive), acessível (WCAG 2.2 AA).",
   "scripts": {
     "build": "node build.mjs",

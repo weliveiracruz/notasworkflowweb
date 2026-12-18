@@ -3,7 +3,7 @@
 
 import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso,
+  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION,
 } from './model.js';
 import { installPeople } from './people.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
@@ -449,7 +449,7 @@ export class NotesStore {
     return {
       format: 'notas-workflow',
       version: 1,
-      app: { name: 'notas-workflow-web', version: '1.0.0' },
+      app: { name: 'notas-workflow-web', version: APP_VERSION },
       savedAt: this.now(),
       folders: this.data.folders,
       notebooks: this.data.notebooks,

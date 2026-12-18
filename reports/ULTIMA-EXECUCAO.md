@@ -1,12 +1,15 @@
 # Última execução dos testes
 
-Versão 1.0.0 · 05/12/2026, 16:58:39 · 93 s · **todas as suítes passaram**
+Versão 2.0.0 · 17/12/2026, 21:15:23 · 441 s · **todas as suítes passaram**
+
+O que mudou: release 2.0.0
 
 | Suíte | Resultado | Passaram | Falharam | Tempo | Observação
 | --- | --- | --- | --- | --- | --- |
-| Unidade (UNI) | OK | 47 | 0 | 0.4 s | cobertura 97.54%
 | Build | OK | — | 0 | 0.1 s |
-| Funcional (FUN) | OK | 40 | 0 | 64.3 s |
-| Acessibilidade (ACE) | OK | 19 | 0 | 22 s |
-| Segurança (SEG) | OK | 9 | 0 | 5.4 s |
+| Unidade (UNI) | OK | 94 | 0 | 3.7 s | cobertura 98.55%
+| Funcional (FUN) | OK | 54 | 0 | 74.7 s |
+| Acessibilidade (ACE) | OK | 23 | 0 | 30.7 s |
+| Segurança (SEG) | OK | 9 | 0 | 4.5 s |
+| Desempenho (PERF) | OK | 3 | 0 | 327.1 s |
 | Dependências (npm audit) | OK | — | 0 | 0.4 s | found 0 vulnerabilities

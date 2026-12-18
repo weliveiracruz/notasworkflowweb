@@ -1,10 +1,12 @@
-NOTAS WORKFLOW WEB 1.0.0
+NOTAS WORKFLOW WEB 2.0.0
 ========================
 
 Notas e tarefas em status (Backlog, Em andamento, Bloqueado, Concluído), cadernos e pastas.
 Cada nota é um arquivo .md na pasta "notas", dentro desta pasta. As pastas e os cadernos
 são pastas do computador. Dá para abrir e editar as notas em qualquer editor de texto.
 Com esta pasta dentro do OneDrive, as notas ficam iguais em todos os computadores.
+A tela Pessoas guarda o time (cadastro, cadernos vinculados e anotações), com squads,
+cargos e empresas, na pasta "pessoas".
 
 COMO ABRIR
 1. Chrome ou Edge: abra o arquivo index.html. Na primeira vez, escolha esta pasta
@@ -18,6 +20,7 @@ COMO ABRIR
 ATALHOS PRINCIPAIS (Windows / Mac)
 - Nova nota de qualquer lugar: Ctrl+Shift+F / Control+Shift+F
 - Buscar: Ctrl+Shift+B / Control+Shift+B
+- Pessoas: Alt+Shift+P / Option+Shift+P
 - Lista de atalhos: Alt+Shift+K / Option+Shift+K
 
 ARQUIVOS DESTA PASTA
@@ -28,6 +31,11 @@ ARQUIVOS DESTA PASTA
     _controle.json ........ ordem das listas, Lixeira e exclusões (não apague)
     _pasta.md, _caderno.md  dados de cada pasta e caderno (não apague)
     _copia-de-seguranca.json  cópia de tudo, a cada 10 minutos
+- pessoas/ ................ o time (criada no primeiro cadastro)
+    Nome da Pessoa/ ....... _pessoa.md (cadastro) e um .md por anotação
+    _squads.md _papeis.md _cargos.md _niveis.md _empresas.md
+                            os cadastros, um item por linha (dá para editar)
+    _controle.json ........ Lixeira das anotações e exclusões (não apague)
 - notas-workflow-web.json . notas da versão anterior: na primeira abertura viram
                             arquivos .md (o .json fica como está)
 - fonte/ .................. código-fonte, testes e relatórios
@@ -35,3 +43,7 @@ ARQUIVOS DESTA PASTA
 ONEDRIVE
 No OneDrive, clique com o botão direito na pasta NotasWorkflowWeb e escolha
 "Sempre manter neste dispositivo".
+
+ABRIR RÁPIDO
+Da segunda abertura em diante, a ferramenta abre por uma cópia guardada no navegador e
+confere a pasta logo depois. A primeira abertura em cada navegador lê todos os arquivos.

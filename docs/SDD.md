@@ -1,6 +1,6 @@
 # SDD do Notas Workflow Web
 
-Documento de projeto de software da versão 1.0.0. Descreve **o que** a ferramenta faz, **como** é construída, **como** é testada e **como** uma versão é liberada. A especificação aprovada está no doc “Especificação — Notas Workflow Web (local, JSON, WCAG 2.2 AA)”; este documento registra como ela foi implementada e as decisões tomadas na construção.
+Documento de projeto de software da versão 2.0.0. Descreve **o que** a ferramenta faz, **como** é construída, **como** é testada e **como** uma versão é liberada. A especificação aprovada está no doc “Especificação — Notas Workflow Web (local, JSON, WCAG 2.2 AA)”; este documento registra como ela foi implementada e as decisões tomadas na construção.
 
 ## 1. Decisões aplicadas
 
