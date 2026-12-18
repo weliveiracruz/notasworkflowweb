@@ -1204,3 +1204,46 @@ test('FUN-OR-01 Ordem das raias: alteradas recentemente, mais novas, mais antiga
   await page.keyboard.press('Control+Shift+ArrowUp');
   await waitAnnouncement(page, 'Posição 2 de 3');
 });
+
+test('FUN-AV-01 avisos somem sozinhos (20 s; aqui encurtado) e esperam enquanto o foco está neles', async ({ page }) => {
+  await page.addInitScript(() => { window.__nwwAvisoMs = 1500; });
+  seed({ notes: [{ title: 'Uma' }, { title: 'Duas' }] });
+  await openApp(page);
+  // Desfazer: some sozinho, sem tirar o foco de onde está.
+  await page.locator('a.cartao-titulo', { hasText: 'Uma' }).focus();
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await expect(page.locator('.aviso-desfazer')).toBeVisible();
+  await expectFocusText(page, 'Uma');
+  await expect(page.locator('.aviso-desfazer')).toHaveCount(0, { timeout: 5000 });
+  await expectFocusText(page, 'Uma');
+  // Com o foco no botão Desfazer, o aviso espera; quando o foco sai, ele some.
+  await page.locator('a.cartao-titulo', { hasText: 'Duas' }).focus();
+  await page.keyboard.press('Alt+Shift+ArrowRight');
+  await page.locator('.aviso-desfazer button').focus();
+  await page.waitForTimeout(3000);
+  await expect(page.locator('.aviso-desfazer')).toBeVisible();
+  await page.locator('a.cartao-titulo', { hasText: 'Duas' }).focus();
+  await expect(page.locator('.aviso-desfazer')).toHaveCount(0, { timeout: 5000 });
+});
+
+test('FUN-AV-02 alerta do topo some sozinho; sem o tempo encurtado, continua na tela nos primeiros segundos', async ({ page }) => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync('dist/index.html', 'utf8');
+  await page.route('http://localhost:4999/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
+  await page.addInitScript(() => { delete window.showDirectoryPicker; });
+  await page.goto('http://localhost:4999/');
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('#avisos-topo .aviso')).toHaveCount(1);
+  await page.waitForTimeout(3000);
+  await expect(page.locator('#avisos-topo .aviso')).toHaveCount(1); // 20 s por padrão
+  // Outra aba com o tempo encurtado: o alerta some e a faixa vazia não ocupa espaço.
+  const p2 = await page.context().newPage();
+  await p2.route('http://localhost:4999/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
+  await p2.addInitScript(() => { delete window.showDirectoryPicker; window.__nwwAvisoMs = 1000; });
+  await p2.goto('http://localhost:4999/');
+  await p2.waitForSelector('body.pronto');
+  await expect(p2.locator('#avisos-topo')).toContainText('só neste navegador');
+  await expect(p2.locator('#avisos-topo .aviso')).toHaveCount(0, { timeout: 5000 });
+  await expect(p2.locator('#avisos-topo')).toBeHidden();
+  await p2.close();
+});

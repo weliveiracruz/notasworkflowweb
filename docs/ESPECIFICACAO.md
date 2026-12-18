@@ -218,7 +218,8 @@ Todo requisito funcional do NotasWorkflowNVDA 1.13.0 tem um equivalente na web; 
 | RF-24 | **Novo** — Verificação ortográfica | Seção 7.4 |
 | RF-25 | **Novo** — Nova nota de qualquer lugar | Atalho global (seção 9) |
 | RF-26 | **Novo** — Lixeira | Itens excluídos restauráveis por 30 dias, com o que estava dentro; esvaziar pede confirmação |
-| RF-27 | **Novo** — Desfazer a última ação | Após mover, excluir ou mudar status, um aviso “Desfazer” de 10 segundos que não recebe o foco, e o atalho `Ctrl+Z` fora de campos de texto |
+| RF-27 | **Novo** — Desfazer a última ação | Após mover, excluir ou mudar status, um aviso “Desfazer” de 20 segundos que não recebe o foco, e o atalho `Ctrl+Z` fora de campos de texto |
+| RF-27b | Avisos somem em 20 s | O Desfazer e os alertas abaixo do cabeçalho (`#avisos-topo`) são removidos depois de 20 s (`src/ui/notices.js`), esperando enquanto o foco ou o ponteiro estão no aviso. Os alertas continuam anunciados quando aparecem |
 | RF-28 | **Novo** — Tema claro, escuro e alto contraste | Segue o sistema (`prefers-color-scheme`, `forced-colors`), com escolha manual nas Configurações |
 
 As mensagens faladas do complemento (manual, capítulo “Mensagens faladas”) viram anúncios na região `aria-live` com o mesmo texto, trocando “folha” por “nota”.
@@ -362,7 +363,7 @@ Todos os 55 critérios de sucesso A e AA da WCAG 2.2 são requisito de aceite; a
 | 1.4.13 Conteúdo em foco ou passar o mouse | AA | Dicas fecham com `Esc`, não somem ao passar o mouse sobre elas | E2E |
 | 2.1.1 Teclado / 2.1.2 Sem bloqueio | A | Tudo pelo teclado; janelas modais com `dialog` nativo, `Esc` sempre fecha | E2E só com teclado |
 | 2.1.4 Atalhos de uma tecla | A | Nenhum; todos com modificador e configuráveis | Unidade do módulo de atalhos |
-| 2.2.1 Ajustável por tempo / 2.2.2 Pausar | A | Nenhum limite de tempo; o salvamento de 5 s não interrompe nada; o aviso “Desfazer” de 10 s tem alternativa permanente (`Ctrl+Z` e Lixeira) | Revisão |
+| 2.2.1 Ajustável por tempo / 2.2.2 Pausar | A | Nenhum limite de tempo; o salvamento de 5 s não interrompe nada; os avisos (Desfazer e alertas do topo) somem em 20 s, esperam enquanto o foco ou o ponteiro estão neles e são anunciados; o Desfazer tem alternativa permanente (`Ctrl+Z` e Lixeira) | Revisão |
 | 2.4.1 Pular blocos / 2.4.2 Título da página | A | Link “Pular para o conteúdo”; `title` muda a cada tela (“Relatório mensal — Notas Workflow”) | E2E |
 | 2.4.4 Propósito do link / 2.4.6 Cabeçalhos e rótulos | A / AA | Links com o título da nota; rótulos dizem o que mostram e quantos itens (RA-08) | axe, revisão |
 | 2.4.5 Várias formas | AA | Home, Notas (raias e árvore de pastas e cadernos) e busca chegam à mesma nota | Revisão |

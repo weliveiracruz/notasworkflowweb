@@ -70,6 +70,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-TAB-02 | Notas: árvore Pastas e cadernos só com pastas e cadernos; Enter mostra as notas do item nas raias; F2 renomeia a nota |
 | FUN-HC-01, 02 | Home: Mostrar vários cadernos (marcar todos, deixar um de fora, erro sem nenhum, lembrado ao recarregar e em Notas, um só vira Caderno); caderno excluído sai do filtro. UNI-HC-01 no núcleo |
 | FUN-OR-01 | Ordem das raias: Mais novas, Mais antigas, Alteradas recentemente e Manual; foco fica no campo; Ctrl+Shift+Seta avisa numa ordem automática e o menu não tem Subir/Descer; lembrada ao recarregar e igual em Notas. UNI-OR-01 no núcleo |
+| FUN-AV-01, 02 | Desfazer e alerta do topo somem sozinhos (tempo encurtado no teste), sem mexer no foco; esperam com o foco no botão; sem o encurtamento, continuam visíveis nos primeiros segundos; faixa vazia some. UNI-AV-01: 20 s por padrão |
 | FUN-NT-01 | Sem Organizar no menu; Alt+Shift+O leva à árvore em Notas; pastas abertas lembradas ao recarregar; Ctrl+Shift+Seta muda a ordem das pastas |
 | FUN-SP-01 | Verificação ortográfica em todos os campos e configurável |
 | FUN-HM-01 | Concluído só dos últimos 15 dias; resumo e atalho de resumo |
