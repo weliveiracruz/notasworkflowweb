@@ -2,6 +2,8 @@
 
 ## Próxima versão
 
+- **Mover para qualquer status**: o menu Ações da nota tem “Mover para Backlog”, “Em andamento”, “Bloqueado” e “Concluído”, para ir direto de um status a qualquer outro (antes, só o próximo ou o anterior). O status atual aparece desativado, com “(status atual)”. Dentro das tabelas, o menu agora abre fixo na tela, sem ser cortado.
+- **Coluna Alterada em**: as tabelas de notas da Home, de Notas e da Busca mostram a data e a hora da última alteração de cada nota, sem precisar abri-la.
 - **Avisos somem em 20 segundos**: o Desfazer (antes 10 s) e os alertas abaixo do cabeçalho (antes ficavam até recarregar) somem sozinhos depois de 20 s. Enquanto o foco ou o mouse estiver no aviso, ele espera. Os alertas continuam falados pelo leitor de tela quando aparecem.
 - **Ordem das notas nas raias**: campo **Ordem** na Home e em Notas, com Ordem manual (a de sempre), Alteradas recentemente, Mais novas primeiro e Mais antigas primeiro. A escolha fica lembrada e vale para as duas telas. Numa ordem automática, `Ctrl+Shift+Setas` avisa para escolher Ordem manual, e a ordem manual continua guardada.
 - **Vários cadernos na Home**: na janela Mostrar…, a parte “Vários cadernos” tem uma caixa por caderno, agrupadas por pasta, com Marcar todos e Desmarcar todos. **Mostrar os cadernos marcados** mostra só as notas desses cadernos (“Mostrando: Cadernos: Site e App”), deixando de fora os que não importam no momento. A escolha fica lembrada, vale também para a tela Notas, e um caderno excluído sai dela sozinho.

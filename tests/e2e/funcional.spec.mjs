@@ -423,7 +423,7 @@ test('FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para bai
   await expect(page.locator('#campo-busca')).toBeFocused();
   await expect(page.locator('.resultado a.cartao-titulo').first()).toHaveText('Reunião');
   const tabela = page.getByRole('table', { name: 'Resultados: 2 notas' });
-  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Ações']);
+  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Alterada em', 'Ações']);
   await expect(tabela.locator('tbody tr').first().getByRole('cell').first()).toHaveText('Concluído');
   await waitAnnouncement(page, '2 notas encontradas');
   const n = (await announcements(page)).filter((t) => /encontrad/.test(t)).length;
@@ -701,16 +701,16 @@ test('FUN-MODO-A pasta escolhida pelo navegador (File System Access) grava os .m
   await expect(again.locator('a.cartao-titulo')).toHaveText(['Na pasta']);
 });
 
-test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota, com Título, Status, Local e Ações', async ({ page }) => {
+test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota, com Título, Status, Local, Alterada em e Ações', async ({ page }) => {
   seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }], notes: [
     { title: 'Um' }, { title: 'Dois', notebookId: 'nb1' }, { title: 'Três', laneId: 'blocked', folderId: 'f1' },
   ] });
   await openApp(page);
   const backlog = page.getByRole('table', { name: /Backlog, 2 notas/ });
-  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Ações']);
+  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Alterada em', 'Ações']);
   await expect(backlog.getByRole('rowheader')).toHaveText(['Um', 'Dois']);
   const dois = backlog.getByRole('row', { name: /Dois/ });
-  await expect(dois.getByRole('cell')).toHaveText(['Backlog', 'Caderno Site (pasta Projetos)', '']);
+  await expect(dois.getByRole('cell')).toHaveText(['Backlog', 'Caderno Site (pasta Projetos)', /^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/, '']);
   await expect(dois.getByRole('button', { name: 'Ações da nota Dois' })).toBeVisible();
   await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
   await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
@@ -1246,4 +1246,62 @@ test('FUN-AV-02 alerta do topo some sozinho; sem o tempo encurtado, continua na 
   await expect(p2.locator('#avisos-topo .aviso')).toHaveCount(0, { timeout: 5000 });
   await expect(p2.locator('#avisos-topo')).toBeHidden();
   await p2.close();
+});
+
+test('FUN-ST-02 menu Ações move para qualquer status; o status atual fica desativado', async ({ page }) => {
+  seed({ notes: [{ title: 'Pular etapas' }, { title: 'Outra' }] });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Ações da nota Pular etapas' }).click();
+  await expect(page.getByRole('menuitem', { name: /^Mover para (Backlog|Em andamento|Bloqueado|Concluído)/ })).toHaveText([
+    'Mover para Backlog (status atual)', 'Mover para Em andamento', 'Mover para Bloqueado', 'Mover para Concluído',
+  ]);
+  await expect(page.getByRole('menuitem', { name: 'Mover para Backlog (status atual)' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menuitem', { name: /^Voltar para/ })).toHaveCount(0);
+  // Item desativado: Enter não faz nada e o menu continua aberto.
+  await page.getByRole('menuitem', { name: 'Mover para Backlog (status atual)' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  // Direto de Backlog para Concluído, sem passar pelos outros.
+  await page.getByRole('menuitem', { name: 'Mover para Concluído', exact: true }).click();
+  await waitAnnouncement(page, 'Status atualizado para Concluído');
+  await expect(page.locator('section.coluna-done a.cartao-titulo')).toHaveText(['Pular etapas']);
+  await expect(page.locator('.aviso-desfazer')).toContainText('Status atualizado para Concluído.');
+  await expectFocusText(page, 'Pular etapas');
+  // Do Concluído direto para Bloqueado; o atual agora é Concluído.
+  await page.getByRole('button', { name: 'Ações da nota Pular etapas' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Mover para Concluído (status atual)' })).toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('menuitem', { name: 'Mover para Bloqueado', exact: true }).click();
+  await expect(page.locator('section.coluna-blocked a.cartao-titulo')).toHaveText(['Pular etapas']);
+  // Ctrl+Z desfaz voltando para Concluído.
+  await page.locator('h1').focus();
+  await page.keyboard.press('Control+KeyZ');
+  await waitAnnouncement(page, 'Status voltou para Concluído');
+  await flushSave(page);
+  expect(readData().notes.find((n) => n.title === 'Pular etapas').laneId).toBe('done');
+});
+
+test('FUN-DT-02 coluna Alterada em na Home, em Notas e na Busca, atualizada ao mudar a nota', async ({ page }) => {
+  const at = Date.parse('2026-12-01T13:05:00');
+  seed({ notes: [{ title: 'Antiga' }], now: at + 1000 });
+  await openApp(page);
+  const row = () => page.getByRole('row', { name: /Antiga/ });
+  const cell = () => row().locator('td.col-data time');
+  await expect(cell()).toHaveText(/^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/);
+  const before = await cell().textContent();
+  expect(before.startsWith('01/12/2026')).toBe(true);
+  expect(await cell().getAttribute('datetime')).toMatch(/^2026-12-01T/);
+  for (const r of ['#/notas', '#/busca?q=antiga']) {
+    await page.goto(`/${r}`);
+    await expect(page.getByRole('columnheader', { name: 'Alterada em' }).first()).toBeVisible();
+    await expect(cell()).toHaveText(before);
+  }
+  // Mudar a nota atualiza a data na linha.
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Ações da nota Antiga' }).click();
+  await page.getByRole('menuitem', { name: 'Mover para Em andamento', exact: true }).click();
+  await expect(cell()).not.toHaveText(before);
+  const today = new Date();
+  const dd = String(today.getDate()).padStart(2, '0');
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  await expect(cell()).toHaveText(new RegExp(`^${dd}/${mm}/${today.getFullYear()} às`));
 });
