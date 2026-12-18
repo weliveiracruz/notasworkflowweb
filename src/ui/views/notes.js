@@ -8,7 +8,7 @@ import { LANES, byLane } from '../../core/model.js';
 import { Tree } from '../tree.js';
 import { noteRow, noteTable, focusNoteCard, showUndo } from '../actions.js';
 import {
-  filterLabel, filterKey, promptDialog, confirmDialog, folderDialog, handlePlaceReorder,
+  filterLabel, filterKey, cleanFilter, promptDialog, confirmDialog, folderDialog, handlePlaceReorder,
 } from '../dialogs.js';
 import { announce } from '../announce.js';
 
@@ -295,6 +295,8 @@ export function renderNotes(ctx, main, params) {
         // Pasta ou caderno mostrado que sumiu (excluído em outro computador): volta para Todas.
         const f = filter();
         if ((f.kind === 'folder' && !store.getFolder(f.id)) || (f.kind === 'notebook' && !store.getNotebook(f.id))) ctx.savePrefs({ filter: { kind: 'all', id: null } });
+        const clean = cleanFilter(store, filter());
+        if (clean !== filter()) ctx.savePrefs({ filter: clean });
         const hadFocus = tree.el.contains(document.activeElement);
         rebuild();
         if (hadFocus) tree.focus();

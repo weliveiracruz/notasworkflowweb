@@ -273,7 +273,8 @@ export function updatedKey(note) {
   return parseIso(note.updatedAt) || 0;
 }
 
-/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id}. */
+/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id} ou
+ *  {kind: 'notebooks', ids: [...]} para vários cadernos de uma vez. */
 export function filterNotes(notes, notebooks, filter) {
   const kind = filter ? filter.kind : 'all';
   const id = filter ? filter.id : null;
@@ -282,6 +283,10 @@ export function filterNotes(notes, notebooks, filter) {
     return [...notes].sort((a, b) => updatedKey(b) - updatedKey(a)).slice(0, RECENT_COUNT);
   }
   if (kind === 'notebook') return notes.filter((n) => n.notebookId === id);
+  if (kind === 'notebooks') {
+    const ids = new Set(filter.ids || []);
+    return notes.filter((n) => n.notebookId && ids.has(n.notebookId));
+  }
   if (kind === 'folder') {
     const inFolder = new Set(notebooks.filter((nb) => nb.folderId === id).map((nb) => nb.id));
     return notes.filter((n) => n.folderId === id || inFolder.has(n.notebookId));

@@ -322,3 +322,14 @@ test('UNI-52 planilha gravada por outro programa (openpyxl: zip comprimido e tex
   assert.equal(htmlToText(incoming.notes[0].content), 'Linha 1\nLinha 2\n---\n## não é título\nResponsável: Wellington');
   assert.equal(incoming.notes[0].notebookId, 'n1');
 });
+
+test('UNI-HC-01 filtro com vários cadernos: só as notas desses cadernos, nenhuma solta nem de pasta', () => {
+  const notes = [
+    { id: 'a', notebookId: 'nb1' }, { id: 'b', notebookId: 'nb2' }, { id: 'c', notebookId: 'nb3' },
+    { id: 'd', folderId: 'f1' }, { id: 'e' },
+  ];
+  const nbs = [{ id: 'nb1', folderId: 'f1' }, { id: 'nb2', folderId: null }, { id: 'nb3', folderId: null }];
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null, ids: ['nb1', 'nb3'] }).map((n) => n.id), ['a', 'c']);
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null, ids: [] }).map((n) => n.id), []);
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null }).map((n) => n.id), []);
+});

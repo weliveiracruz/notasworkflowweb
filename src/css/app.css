@@ -422,3 +422,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
   .cartao-resumo { padding: var(--esp-4); }
 }
 .filtros-linha { background: transparent; border: 0; padding: 0; }
+/* Janela Mostrar: vários cadernos de uma vez */
+.varios-cadernos { border-top: 1px solid var(--cor-borda); margin-top: var(--esp-6); padding-top: var(--esp-4); }
+.varios-cadernos .linha-botoes { margin-bottom: 0; }
+.erro-campo[hidden] { display: none; }

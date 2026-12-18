@@ -5,7 +5,7 @@ import { h, icon } from '../dom.js';
 import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS } from '../../core/model.js';
 
 import { noteRow, noteTable, focusNoteCard } from '../actions.js';
-import { filterDialog, filterLabel } from '../dialogs.js';
+import { filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
 import { announce } from '../announce.js';
 
 const PAGE = 50;
@@ -133,6 +133,9 @@ export function renderHome(ctx, main) {
   }
 
   function renderAll() {
+    // Cadernos marcados que foram excluídos saem do filtro.
+    const clean = cleanFilter(store, ctx.prefs.filter);
+    if (clean !== ctx.prefs.filter) ctx.savePrefs({ filter: clean });
     fresh();
     paintSummary();
     filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;

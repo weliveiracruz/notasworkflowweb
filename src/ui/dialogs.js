@@ -376,7 +376,23 @@ export function filterKey(filter) {
   if (!filter || filter.kind === 'all') return 'all';
   if (filter.kind === 'folder') return `f:${filter.id}`;
   if (filter.kind === 'notebook') return `nb:${filter.id}`;
+  if (filter.kind === 'notebooks') return `nbs:${(filter.ids || []).join(',')}`;
   return filter.kind;
+}
+
+/** Junta nomes em português: "A", "A e B", "A, B e C". */
+function joinNames(names) {
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
+/** Filtro com vários cadernos: só os que ainda existem; nenhum vira Todas as notas, um vira Caderno. */
+export function cleanFilter(store, filter) {
+  if (!filter || filter.kind !== 'notebooks') return filter;
+  const ids = (filter.ids || []).filter((id) => store.getNotebook(id));
+  if (!ids.length) return { kind: 'all', id: null };
+  if (ids.length === 1) return { kind: 'notebook', id: ids[0] };
+  return ids.length === filter.ids.length ? filter : { kind: 'notebooks', id: null, ids };
 }
 
 export function filterLabel(store, filter) {
@@ -385,6 +401,13 @@ export function filterLabel(store, filter) {
   if (filter.kind === 'recent') return 'Notas recentes';
   if (filter.kind === 'folder') { const f = store.getFolder(filter.id); return f ? `Pasta: ${f.name}` : 'Todas as notas'; }
   if (filter.kind === 'notebook') { const nb = store.getNotebook(filter.id); return nb ? `Caderno: ${nb.name}` : 'Todas as notas'; }
+  if (filter.kind === 'notebooks') {
+    const names = (filter.ids || []).map((id) => store.getNotebook(id)).filter(Boolean).map((nb) => nb.name);
+    if (!names.length) return 'Todas as notas';
+    if (names.length === 1) return `Caderno: ${names[0]}`;
+    if (names.length <= 4) return `Cadernos: ${joinNames(names)}`;
+    return `${names.length} cadernos: ${names.slice(0, 3).join(', ')} e mais ${names.length - 3}`;
+  }
   return 'Todas as notas';
 }
 
@@ -405,8 +428,60 @@ export function filterDialog(ctx, current) {
   const { store } = ctx;
   return modal({
     title: 'Mostrar',
+    className: 'janela-larga',
     build(close) {
       const labelId = nextId('rot');
+      // Vários cadernos de uma vez: caixas agrupadas por pasta (deixe de fora os que não importam agora).
+      const marked = new Set(current && current.kind === 'notebooks' ? current.ids : current && current.kind === 'notebook' ? [current.id] : []);
+      const severalId = nextId('rot');
+      const errorId = nextId('erro');
+      const error = h('p', { id: errorId, class: 'erro-campo', hidden: true });
+      const countText = () => `Mostrar os cadernos marcados (${marked.size})`;
+      const showMarked = h('button', { type: 'button', class: 'botao secundario' }, countText());
+      const boxes = [];
+      const groups = [
+        ...store.folders.map((f) => [`Pasta ${f.name}`, store.notebooksIn(f.id)]),
+        ['Cadernos sem pasta', store.notebooksIn(null)],
+      ].filter(([, list]) => list.length);
+      const sync = () => {
+        showMarked.textContent = countText();
+        if (marked.size) { error.hidden = true; for (const b of boxes) b.removeAttribute('aria-invalid'); }
+      };
+      const groupEls = groups.map(([legend, list]) => h('fieldset', { class: 'grupo-cadernos' },
+        h('legend', {}, legend),
+        ...list.map((nb) => {
+          const id = nextId('caderno');
+          const box = h('input', { type: 'checkbox', id, checked: marked.has(nb.id), dataset: { notebookId: nb.id } });
+          box.addEventListener('change', () => { if (box.checked) marked.add(nb.id); else marked.delete(nb.id); sync(); });
+          boxes.push(box);
+          return h('div', { class: 'caixa' }, box, h('label', { for: id }, nb.name));
+        })));
+      const setAll = (on) => {
+        for (const b of boxes) { b.checked = on; if (on) marked.add(b.dataset.notebookId); else marked.delete(b.dataset.notebookId); }
+        sync();
+        announce(on ? `${boxes.length} ${boxes.length === 1 ? 'caderno marcado' : 'cadernos marcados'}` : 'Nenhum caderno marcado');
+      };
+      showMarked.addEventListener('click', () => {
+        // Na ordem dos cadernos na ferramenta, não na ordem em que foram marcados.
+        const ids = boxes.map((b) => b.dataset.notebookId).filter((id) => marked.has(id));
+        if (!ids.length) {
+          error.replaceChildren(icon('warn'), 'Marque pelo menos um caderno.');
+          error.hidden = false;
+          if (boxes[0]) { boxes[0].setAttribute('aria-invalid', 'true'); boxes[0].setAttribute('aria-describedby', errorId); boxes[0].focus(); }
+          announce('Marque pelo menos um caderno.');
+          return;
+        }
+        close(ids.length === 1 ? { kind: 'notebook', id: ids[0] } : { kind: 'notebooks', id: null, ids });
+      });
+      const several = boxes.length || groups.length ? h('section', { class: 'varios-cadernos', 'aria-labelledby': severalId },
+        h('h3', { id: severalId }, 'Vários cadernos'),
+        h('p', { class: 'dica' }, 'Marque os cadernos que quer ver juntos e deixe de fora os que não importam agora.'),
+        ...groupEls,
+        error,
+        h('div', { class: 'linha-botoes' },
+          h('button', { type: 'button', class: 'botao texto', onclick: () => setAll(true) }, 'Marcar todos'),
+          h('button', { type: 'button', class: 'botao texto', onclick: () => setAll(false) }, 'Desmarcar todos'),
+          showMarked)) : null;
       const tree = new Tree({
         labelledBy: labelId,
         onActivate: (n) => close(n.filter),
@@ -418,6 +493,7 @@ export function filterDialog(ctx, current) {
         h('p', { id: labelId, class: 'rotulo' }, 'Mostrar quais notas'),
         tree.el,
         h('p', { class: 'dica' }, 'Enter escolhe. Ctrl+Shift+Seta para cima ou para baixo muda a ordem de pastas e cadernos.'),
+        several,
         buttons(
           h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
           h('button', { type: 'button', class: 'botao primario', onclick: () => close(tree.active && tree.active.filter) }, 'Mostrar'),

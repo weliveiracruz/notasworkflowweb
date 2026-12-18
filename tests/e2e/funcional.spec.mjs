@@ -1094,3 +1094,72 @@ test('FUN-NT-01 Notas com pastas e cadernos: Alt+Shift+O leva à árvore, pastas
   await page.keyboard.press('Alt+Shift+KeyO');
   await expect(page.locator('[role="treeitem"][data-id="f:f2"]')).toBeFocused();
 });
+
+test('FUN-HC-01 Home: Mostrar vários cadernos de uma vez, deixando outros de fora; lembrado ao reabrir', async ({ page }) => {
+  seed({
+    folders: [{ id: 'f1', name: 'Projetos' }],
+    notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }, { id: 'nb2', name: 'App', folderId: 'f1' }, { id: 'nb3', name: 'Pessoal' }],
+    notes: [
+      { title: 'Do site', notebookId: 'nb1' }, { title: 'Do app', notebookId: 'nb2', laneId: 'inprogress' },
+      { title: 'Do pessoal', notebookId: 'nb3', laneId: 'blocked' }, { title: 'Solta' },
+    ],
+  });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  const dlg = page.locator('dialog[open]');
+  await expect(dlg.getByRole('heading', { name: 'Vários cadernos' })).toBeVisible();
+  await expect(dlg.getByRole('group', { name: 'Pasta Projetos' }).getByRole('checkbox')).toHaveCount(2);
+  await expect(dlg.getByRole('group', { name: 'Cadernos sem pasta' }).getByRole('checkbox', { name: 'Pessoal' })).toBeVisible();
+  // Sem nada marcado: erro ligado ao campo, a janela continua aberta.
+  await dlg.getByRole('button', { name: 'Mostrar os cadernos marcados (0)' }).click();
+  await expect(dlg.locator('.erro-campo')).toHaveText('Marque pelo menos um caderno.');
+  await expect(dlg.getByRole('checkbox', { name: 'Site' })).toBeFocused();
+  // Marcar todos e deixar o Pessoal de fora.
+  await dlg.getByRole('button', { name: 'Marcar todos', exact: true }).click();
+  await waitAnnouncement(page, '3 cadernos marcados');
+  await dlg.getByRole('checkbox', { name: 'Pessoal' }).uncheck();
+  await expect(dlg.locator('.erro-campo')).toBeHidden();
+  await dlg.getByRole('button', { name: 'Mostrar os cadernos marcados (2)' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mostrar…' })).toBeFocused();
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Cadernos: Site e App');
+  await waitAnnouncement(page, 'Mostrando: Cadernos: Site e App. Backlog 1, Em andamento 1, Bloqueado 0, Concluído nos últimos 15 dias 0');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['Do site', 'Do app']);
+  // Lembrado ao recarregar e na tela Notas.
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Cadernos: Site e App');
+  await page.goto('/#/notas');
+  await expect(page.locator('#notas-rotulo')).toHaveText('Mostrando: Cadernos: Site e App (2 notas)');
+  // Reabrir: as marcas estão lá; um só caderno vira o filtro de um caderno.
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await expect(dlg.getByRole('checkbox', { name: 'Site' })).toBeChecked();
+  await expect(dlg.getByRole('checkbox', { name: 'App' })).toBeChecked();
+  await expect(dlg.getByRole('checkbox', { name: 'Pessoal' })).not.toBeChecked();
+  await dlg.getByRole('button', { name: 'Desmarcar todos' }).click();
+  await dlg.getByRole('checkbox', { name: 'Pessoal' }).check();
+  await dlg.getByRole('button', { name: 'Mostrar os cadernos marcados (1)' }).click();
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Caderno: Pessoal');
+  await expect(page.locator('a.cartao-titulo')).toHaveText(['Do pessoal']);
+  // Cancelar não muda nada; a árvore continua escolhendo um item só.
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await dlg.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Caderno: Pessoal');
+});
+
+test('FUN-HC-02 caderno excluído sai do filtro de vários cadernos', async ({ page }) => {
+  seed({
+    notebooks: [{ id: 'nb1', name: 'Site' }, { id: 'nb2', name: 'App' }, { id: 'nb3', name: 'Pessoal' }],
+    notes: [{ title: 'Do site', notebookId: 'nb1' }, { title: 'Do app', notebookId: 'nb2' }, { title: 'Do pessoal', notebookId: 'nb3' }],
+  });
+  await openApp(page);
+  await page.evaluate(() => localStorage.setItem('notas-workflow-web:prefs', JSON.stringify({ filter: { kind: 'notebooks', id: null, ids: ['nb1', 'nb2', 'nb3'] } })));
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Cadernos: Site, App e Pessoal');
+  await page.evaluate(() => window.__nww.store.deleteNotebook('nb3'));
+  await page.goto('/#/notas');
+  await page.goto('/#/');
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Cadernos: Site e App');
+});
