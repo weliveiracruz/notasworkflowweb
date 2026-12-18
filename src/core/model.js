@@ -26,6 +26,18 @@ export const MAX_TAGS = 30;
 export const MAX_CONTENT = 1024 * 1024;
 export const MAX_ID = 64;
 export const RECENT_COUNT = 10;
+
+/** Ordens de apresentação das notas nas raias: a manual (Ctrl+Shift+Setas) e três automáticas. */
+export const NOTE_SORTS = [
+  { id: 'manual', name: 'Ordem manual' },
+  { id: 'updated', name: 'Alteradas recentemente' },
+  { id: 'newest', name: 'Mais novas primeiro' },
+  { id: 'oldest', name: 'Mais antigas primeiro' },
+];
+
+export function sortName(sort) {
+  return (NOTE_SORTS.find((s) => s.id === sort) || NOTE_SORTS[0]).name;
+}
 export const DONE_WINDOW_DAYS = 15;
 export const TRASH_DAYS = 30;
 export const TOMBSTONE_DAYS = 90;
@@ -273,7 +285,8 @@ export function updatedKey(note) {
   return parseIso(note.updatedAt) || 0;
 }
 
-/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id}. */
+/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id} ou
+ *  {kind: 'notebooks', ids: [...]} para vários cadernos de uma vez. */
 export function filterNotes(notes, notebooks, filter) {
   const kind = filter ? filter.kind : 'all';
   const id = filter ? filter.id : null;
@@ -282,11 +295,23 @@ export function filterNotes(notes, notebooks, filter) {
     return [...notes].sort((a, b) => updatedKey(b) - updatedKey(a)).slice(0, RECENT_COUNT);
   }
   if (kind === 'notebook') return notes.filter((n) => n.notebookId === id);
+  if (kind === 'notebooks') {
+    const ids = new Set(filter.ids || []);
+    return notes.filter((n) => n.notebookId && ids.has(n.notebookId));
+  }
   if (kind === 'folder') {
     const inFolder = new Set(notebooks.filter((nb) => nb.folderId === id).map((nb) => nb.id));
     return notes.filter((n) => n.folderId === id || inFolder.has(n.notebookId));
   }
   return notes; // só leitura: sem copiar 100 mil notas a cada desenho
+}
+
+/** Notas numa ordem automática (cópia); na ordem manual, a própria lista. Empate: ordem manual. */
+export function sortNotes(notes, sort) {
+  if (!sort || sort === 'manual' || !NOTE_SORTS.some((s) => s.id === sort)) return notes;
+  const key = sort === 'updated' ? (n) => parseIso(n.updatedAt) || 0 : (n) => parseIso(n.createdAt) || 0;
+  const dir = sort === 'oldest' ? 1 : -1;
+  return notes.map((n, i) => [n, key(n), i]).sort((a, b) => (a[1] - b[1]) * dir || a[2] - b[2]).map(([n]) => n);
 }
 
 export function byLane(notes) {

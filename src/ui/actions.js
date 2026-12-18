@@ -2,7 +2,7 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, placeDialog, menuButton } from './dialogs.js';
 
@@ -57,7 +57,8 @@ export function shiftLaneFlow(ctx, note, step) {
 
 export function reorderFlow(ctx, note, step, visibleIds, { recent = false } = {}) {
   if (recent) {
-    announce('Notas recentes ficam na ordem da última alteração; aqui a ordem não pode ser mudada');
+    // recent: true nas Notas recentes; um texto quando a raia está numa ordem automática.
+    announce(typeof recent === 'string' ? recent : 'Notas recentes ficam na ordem da última alteração; aqui a ordem não pode ser mudada');
     return;
   }
   ctx.pendingFocus = { noteId: note.id };
@@ -176,4 +177,24 @@ export function focusNoteCard(container, noteId) {
 
 export function reportError(err) {
   announceError(err && err.message ? err.message : 'Algo deu errado.');
+}
+
+/** Campo "Ordem" das raias (Home e Notas): ordem manual ou automática, lembrada nas preferências. */
+export function sortControl(ctx, onChange) {
+  const id = nextId('ordem');
+  const current = ctx.prefs.noteSort || 'manual';
+  const sel = h('select', { id, class: 'campo-ordem' },
+    ...NOTE_SORTS.map((s) => h('option', { value: s.id, selected: s.id === current }, s.name)));
+  sel.addEventListener('change', () => {
+    ctx.savePrefs({ noteSort: sel.value });
+    onChange();
+    announce(`Ordem: ${sortName(sel.value)}`);
+  });
+  return h('div', { class: 'ordem' }, h('label', { for: id }, 'Ordem'), sel);
+}
+
+/** Numa ordem automática, Ctrl+Shift+Setas e Subir/Descer não mudam a posição: devolve o aviso. */
+export function fixedOrderMessage(ctx) {
+  const s = ctx.prefs.noteSort;
+  return s && s !== 'manual' ? `As notas estão em ${sortName(s)}. Para mudar a posição, escolha Ordem manual` : false;
 }

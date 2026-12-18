@@ -322,3 +322,32 @@ test('UNI-52 planilha gravada por outro programa (openpyxl: zip comprimido e tex
   assert.equal(htmlToText(incoming.notes[0].content), 'Linha 1\nLinha 2\n---\n## não é título\nResponsável: Wellington');
   assert.equal(incoming.notes[0].notebookId, 'n1');
 });
+
+test('UNI-HC-01 filtro com vários cadernos: só as notas desses cadernos, nenhuma solta nem de pasta', () => {
+  const notes = [
+    { id: 'a', notebookId: 'nb1' }, { id: 'b', notebookId: 'nb2' }, { id: 'c', notebookId: 'nb3' },
+    { id: 'd', folderId: 'f1' }, { id: 'e' },
+  ];
+  const nbs = [{ id: 'nb1', folderId: 'f1' }, { id: 'nb2', folderId: null }, { id: 'nb3', folderId: null }];
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null, ids: ['nb1', 'nb3'] }).map((n) => n.id), ['a', 'c']);
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null, ids: [] }).map((n) => n.id), []);
+  assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null }).map((n) => n.id), []);
+});
+
+test('UNI-OR-01 ordem das notas: manual, alteradas recentemente, mais novas e mais antigas', () => {
+  const notes = [
+    { id: 'a', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-10T10:00:00.000Z' },
+    { id: 'b', createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-04T10:00:00.000Z' },
+    { id: 'c', createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z' },
+    { id: 'd', createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z' },
+  ];
+  const ids = (sort) => M.sortNotes(notes, sort).map((n) => n.id);
+  assert.equal(M.sortNotes(notes, 'manual'), notes);
+  assert.deepEqual(ids('updated'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(ids('newest'), ['b', 'c', 'd', 'a']); // empate c/d: ordem manual
+  assert.deepEqual(ids('oldest'), ['a', 'c', 'd', 'b']);
+  assert.deepEqual(ids('qualquer'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(notes.map((n) => n.id), ['a', 'b', 'c', 'd']); // não muda a lista original
+  assert.equal(M.sortName('newest'), 'Mais novas primeiro');
+  assert.equal(M.sortName('x'), 'Ordem manual');
+});

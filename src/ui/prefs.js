@@ -24,6 +24,7 @@ export const DEFAULTS = {
   theme: 'system',
   shortcuts: { ...DEFAULT_SHORTCUTS },
   openLanes: { todo: true, inprogress: true, blocked: true, done: false },
+  noteSort: 'manual', // ordem das notas nas raias da Home e de Notas
   notesTreeOpen: [], // pastas abertas na árvore da tela Notas
   filter: { kind: 'all', id: null },
   lastLane: 'todo',

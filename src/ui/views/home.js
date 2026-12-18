@@ -2,20 +2,25 @@
 // numa tabela com uma linha por nota (seção 5 da especificação).
 
 import { h, icon } from '../dom.js';
-import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS } from '../../core/model.js';
+import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes } from '../../core/model.js';
 
-import { noteRow, noteTable, focusNoteCard } from '../actions.js';
-import { filterDialog, filterLabel } from '../dialogs.js';
+import { noteRow, noteTable, focusNoteCard, sortControl, fixedOrderMessage } from '../actions.js';
+import { filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
 import { announce } from '../announce.js';
 
 const PAGE = 50;
 const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
 
 /** Filtro, colunas e concluídas calculados numa passada só (rápido com 100 mil notas). */
-export function boardData(store, filter) {
+export function boardData(store, filter, sort = 'manual') {
   const notes = store.filtered(filter);
   const lanes = byLane(notes);
-  return { notes, lanes, done: recentlyDone(lanes.done), allDone: lanes.done.length };
+  let done = recentlyDone(lanes.done);
+  if (sort !== 'manual') {
+    for (const id of ['todo', 'inprogress', 'blocked']) lanes[id] = sortNotes(lanes[id], sort);
+    done = sortNotes(done, sort);
+  }
+  return { notes, lanes, done, allDone: lanes.done.length };
 }
 
 export function summaryText(store, filter, data = boardData(store, filter)) {
@@ -49,7 +54,7 @@ export function renderHome(ctx, main) {
 
   const filter = () => ctx.prefs.filter;
   let data = null;
-  const fresh = () => { data = boardData(store, filter()); return data; };
+  const fresh = () => { data = boardData(store, filter(), ctx.prefs.noteSort || 'manual'); return data; };
 
   function columnNotes(laneId) {
     if (!data) fresh();
@@ -75,7 +80,7 @@ export function renderHome(ctx, main) {
     if (!all.length) {
       section.append(h('p', { class: 'vazio' }, laneId === 'done' ? `Nenhuma nota concluída nos últimos ${DONE_WINDOW_DAYS} dias` : `Nenhuma nota em ${lane.name}`));
     } else {
-      const recent = laneId === 'done' || filter().kind === 'recent';
+      const recent = laneId === 'done' || filter().kind === 'recent' || fixedOrderMessage(ctx);
       const key = (n) => `${laneId}:${n.id}`;
       const rows = [];
       for (const n of list) {
@@ -133,6 +138,9 @@ export function renderHome(ctx, main) {
   }
 
   function renderAll() {
+    // Cadernos marcados que foram excluídos saem do filtro.
+    const clean = cleanFilter(store, ctx.prefs.filter);
+    if (clean !== ctx.prefs.filter) ctx.savePrefs({ filter: clean });
     fresh();
     paintSummary();
     filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;
@@ -151,7 +159,7 @@ export function renderHome(ctx, main) {
   main.replaceChildren(
     h('div', { class: 'cabecalho-tela' },
       h('h1', { tabindex: '-1' }, 'Home'),
-      h('div', { class: 'filtro' }, filterNow, filterBtn)),
+      h('div', { class: 'filtro' }, filterNow, filterBtn, sortControl(ctx, () => { cards.clear(); renderAll(); }))),
     summary,
     summaryCards,
     board,
