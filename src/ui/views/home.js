@@ -26,7 +26,20 @@ export function summaryText(store, filter, data = boardData(store, filter)) {
 export function renderHome(ctx, main) {
   const { store } = ctx;
   const shown = { todo: PAGE, inprogress: PAGE, blocked: PAGE, done: PAGE };
-  const summary = h('p', { class: 'resumo', id: 'resumo-status' });
+  // O texto do resumo continua no HTML para o leitor de tela; na tela aparecem os cartões (seção 7.2).
+  const summary = h('p', { class: 'resumo visualmente-oculto', id: 'resumo-status' });
+  const summaryCards = h('ul', { class: 'cartoes-resumo', 'aria-label': 'Resumo das raias' });
+  const cardParts = {};
+  for (const l of LANES) {
+    const name = h('span', { class: 'cartao-resumo-nome' });
+    const qty = h('span', { class: 'cartao-resumo-qtd' });
+    const btn = h('button', {
+      type: 'button', class: `cartao-resumo cartao-resumo-${l.id}`,
+      onclick: () => { const t = document.getElementById(`coluna-${l.id}`); if (t) { t.scrollIntoView({ block: 'start' }); t.focus(); } },
+    }, icon(LANE_ICON[l.id]), name, qty);
+    cardParts[l.id] = { name, qty, btn };
+    summaryCards.append(h('li', {}, btn));
+  }
   const filterBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-describedby': 'filtro-atual' }, 'Mostrar…');
   const filterNow = h('span', { id: 'filtro-atual', class: 'filtro-atual' });
   const board = h('div', { class: 'board' });
@@ -89,7 +102,7 @@ export function renderHome(ctx, main) {
     }
     if (laneId === 'done') {
       const total = data.allDone;
-      section.append(h('p', {}, h('a', { href: '#/notas?status=done', class: 'link' }, `Ver todas as concluídas (${total})`)));
+      section.append(h('p', {}, h('a', { href: '#/notas?status=done', class: 'link-seta' }, `Ver todas as concluídas (${total})`, icon('next'))));
     }
     if (columns[laneId]) columns[laneId].replaceWith(section); else board.append(section);
     columns[laneId] = section;
@@ -102,9 +115,26 @@ export function renderHome(ctx, main) {
     return data.lanes.todo.length + data.lanes.inprogress.length + data.lanes.blocked.length + data.done.length;
   };
 
+  /** Cartões de resumo: nome do status e quantidade, sem anúncio extra. */
+  function paintCards() {
+    if (!data) fresh();
+    for (const l of LANES) {
+      const n = columnNotes(l.id).length;
+      const p = cardParts[l.id];
+      // Nome acessível "Backlog, 3 notas": a vírgula fica só para o leitor de tela.
+      p.name.replaceChildren(l.id === 'done' ? `Concluído (${DONE_WINDOW_DAYS} dias)` : l.name, h('span', { class: 'virgula-oculta' }, ','));
+      p.qty.textContent = `${n} ${n === 1 ? 'nota' : 'notas'}`;
+    }
+  }
+
+  function paintSummary() {
+    summary.textContent = summaryText(store, filter(), data);
+    paintCards();
+  }
+
   function renderAll() {
     fresh();
-    summary.textContent = summaryText(store, filter(), data);
+    paintSummary();
     filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;
     for (const l of LANES) renderColumn(l.id);
   }
@@ -123,6 +153,7 @@ export function renderHome(ctx, main) {
       h('h1', { tabindex: '-1' }, 'Home'),
       h('div', { class: 'filtro' }, filterNow, filterBtn)),
     summary,
+    summaryCards,
     board,
   );
   renderAll();
@@ -135,7 +166,7 @@ export function renderHome(ctx, main) {
       if (change && change.type === 'external') {
         // Mudanças de outro computador: uma coluna por tarefa, sem travar a tela.
         fresh();
-        summary.textContent = summaryText(store, filter(), data);
+        paintSummary();
         filterNow.textContent = `Mostrando: ${filterLabel(store, filter())}`;
         const lanes = LANES.map((l) => l.id);
         const next = () => { const l = lanes.shift(); if (!l) return; renderColumn(l); if (lanes.length) setTimeout(next, 0); };
@@ -145,7 +176,7 @@ export function renderHome(ctx, main) {
       if (!change || change.type === 'places-changed' || change.type === 'external' || change.type === 'restored' || change.type === 'loaded') { renderAll(); return; }
       const lanes = new Set(change.lanes && change.lanes.length ? change.lanes : LANES.map((l) => l.id));
       fresh();
-      summary.textContent = summaryText(store, filter(), data);
+      paintSummary();
       if (change.type === 'note-updated') lanes.add('done');
       for (const l of lanes) renderColumn(l);
     },

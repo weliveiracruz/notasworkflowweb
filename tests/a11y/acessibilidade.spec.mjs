@@ -126,9 +126,19 @@ test('ACE-04 contraste de todos os pares de tokens (claro e escuro), 1.4.3 e 1.4
     ['cor-texto-suave', 'cor-superficie', 4.5], ['cor-texto-suave', 'cor-fundo-alt', 4.5], ['cor-link', 'cor-superficie', 4.5],
     ['cor-erro', 'cor-superficie', 4.5], ['cor-sucesso', 'cor-superficie', 4.5], ['cor-info', 'cor-superficie', 4.5],
     ['status-todo', 'cor-superficie', 4.5], ['status-inprogress', 'cor-superficie', 4.5], ['status-blocked', 'cor-superficie', 4.5], ['status-done', 'cor-superficie', 4.5],
-    ['cor-topo-texto', 'cor-topo', 4.5], ['cor-texto', 'cor-marca-fundo', 4.5], ['cor-texto', 'cor-mark', 4.5],
-    ['cor-primario-texto', 'cor-primario', 3], // texto grande e negrito
-    ['cor-borda-campo', 'cor-superficie', 3], ['cor-foco', 'cor-superficie', 3], ['cor-foco-externo', 'cor-topo', 3],
+    // Faixa laranja: branco sobre #FF6200 tem 3:1, por isso só texto grande e negrito (LAY-01 confere no navegador).
+    ['cor-topo-texto', 'cor-topo', 3], ['cor-texto', 'cor-marca-fundo', 4.5], ['cor-texto', 'cor-mark', 4.5],
+    ['cor-primario-texto', 'cor-primario', 3], ['cor-primario-texto', 'cor-primario-hover', 3], // texto grande e negrito (LAY-02)
+    ['cor-borda-campo', 'cor-superficie', 3], ['cor-foco', 'cor-superficie', 3], ['cor-foco', 'cor-fundo-alt', 3],
+    ['cor-foco', 'cor-topo', 3], ['cor-foco-externo', 'cor-topo', 3],
+    // LAY-03: etiquetas de status, desativado, aviso Desfazer, botão secundário, ícones e rodapé
+    ['status-todo', 'status-todo-fundo', 4.5], ['status-inprogress', 'status-inprogress-fundo', 4.5],
+    ['status-blocked', 'status-blocked-fundo', 4.5], ['status-done', 'status-done-fundo', 4.5],
+    ['status-inprogress-icone', 'cor-superficie', 3], ['cor-erro', 'status-blocked-fundo', 4.5],
+    ['cor-desativado-texto', 'cor-desativado', 4.5], ['cor-aviso-texto', 'cor-aviso-fundo', 4.5],
+    ['cor-secundario', 'cor-superficie', 4.5], ['cor-secundario', 'cor-secundario-hover', 4.5], ['cor-secundario', 'cor-fundo-alt', 4.5],
+    ['cor-link', 'cor-fundo-alt', 4.5], ['cor-link-hover', 'cor-superficie', 4.5], ['cor-icone', 'cor-superficie', 3], ['cor-icone', 'cor-fundo-alt', 3],
+    ['cor-rodape-texto', 'cor-rodape', 4.5], ['cor-texto', 'cor-fundo-alt', 4.5], ['cor-texto-suave', 'cor-fundo', 4.5],
   ];
   const fails = [];
   for (const [name, theme] of [['claro', light], ['escuro', dark]]) {

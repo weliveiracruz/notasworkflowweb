@@ -9,6 +9,10 @@ A ferramenta pronta é a pasta `dist/` (gerada por `npm run build`): `index.html
 - **Chrome ou Edge**: abra o `index.html` e escolha a pasta da ferramenta.
 - **Safari, Firefox ou qualquer navegador**: `node servidor.mjs` (ou os atalhos Abrir Notas), que abre `http://127.0.0.1:4810/`.
 
+## Padrão visual
+
+Todas as telas, atuais e novas, seguem [`docs/LAYOUT-ITAU.md`](docs/LAYOUT-ITAU.md): tokens em `src/css/tokens.css`, componentes em `src/css/app.css` e ícones em `icon()` (`src/ui/dom.js`). Tela nova entra nos testes LAY e no axe (seção 14 do documento).
+
 ## Desenvolver
 
 ```

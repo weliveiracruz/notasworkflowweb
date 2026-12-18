@@ -92,9 +92,9 @@ export class Tree {
           'aria-selected': n.selected ? 'true' : undefined,
           tabindex: '-1',
           dataset: { id: n.id },
-          class: `arvore-item${n.selected ? ' selecionado' : ''}`,
+          class: `arvore-item${n.selected ? ' selecionado' : ''}${n.current ? ' atual' : ''}`,
         }, h('div', { class: 'arvore-linha' },
-          expandable ? h('span', { class: 'arvore-seta', 'aria-hidden': 'true' }, open ? '▾' : '▸') : h('span', { class: 'arvore-seta', 'aria-hidden': 'true' }),
+          expandable ? h('span', { class: 'arvore-seta', 'aria-hidden': 'true' }, icon(open ? 'down' : 'next')) : h('span', { class: 'arvore-seta', 'aria-hidden': 'true' }),
           label));
         li.firstChild.style.setProperty('--nivel', String(level - 1));
         this.items.set(n.id, li);

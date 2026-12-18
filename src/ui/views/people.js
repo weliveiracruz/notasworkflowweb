@@ -311,7 +311,7 @@ export function renderPeople(ctx, main, params, arg) {
           ? h('button', { type: 'button', class: 'botao texto', 'aria-label': `Reativar ${p.name}`, onclick: () => reactivate(p) }, 'Reativar')
           : h('button', { type: 'button', class: 'botao texto', 'aria-label': `Arquivar ${p.name}`, onclick: () => archive(p) }, 'Arquivar');
         const tr = h('tr', { dataset: { personId: p.id } },
-          h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta' }, ' arquivada') : ''),
+          h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta-pessoa' }, ' arquivada') : ''),
           h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
           h('td', {}, String(count)),
           h('td', { class: 'col-acoes' }, edit, ' ', toggle));
@@ -404,7 +404,7 @@ export function renderPeople(ctx, main, params, arg) {
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
     h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
     h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink),
-    h('div', { class: 'filtros-busca' },
+    h('div', { class: 'filtros-busca filtros-linha' },
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
       h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
     summary,
@@ -425,9 +425,9 @@ function renderPerson(ctx, main, id) {
   const { store } = ctx;
   const h1 = h('h1', { tabindex: '-1', id: 'pessoa-titulo' });
   const archivedNote = h('p', { class: 'aviso-arquivada' });
-  const cadastro = h('section', { 'aria-labelledby': 'pessoa-cadastro' });
-  const cadernos = h('section', { 'aria-labelledby': 'pessoa-cadernos' });
-  const anotacoes = h('section', { 'aria-labelledby': 'pessoa-anotacoes' });
+  const cadastro = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadastro' });
+  const cadernos = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadernos' });
+  const anotacoes = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-anotacoes' });
   let newestFirst = Boolean(ctx.prefs.annotationsNewestFirst);
 
   const person = () => store.getPerson(id);

@@ -1,37 +1,54 @@
-/* Notas Workflow Web - tokens (seção 11 da especificação).
-   Valores públicos da marca Itaú com ajustes de contraste. Para usar os tokens oficiais do
-   Itaú Design Language, troque só este arquivo: o teste de contraste recusa pares abaixo da WCAG. */
+/* Notas Workflow Web - tokens do layout Itaú (docs/LAYOUT-ITAU.md, seções 3 a 5).
+   Valores medidos em itau.com.br, com as adaptações de acessibilidade marcadas no documento.
+   Toda tela nova usa só estes tokens: nada de cor, tamanho ou raio escrito direto no CSS. */
 :root {
-  --itau-laranja: #EC7000;
-  --itau-laranja-texto: #A84A00;
-  --itau-laranja-suave: #FDEBDC;
-  --itau-azul: #1C2B6B;
+  --itau-laranja: #FF6200;
+  --itau-laranja-hover: #E55800;
+  --itau-laranja-suave: #FFEFE6;
+  --itau-azul: #000066;
+  --itau-azul-hover: #000D3C;
+  --itau-azul-suave: #E6E6F0;
 
   --cor-fundo: #FFFFFF;
-  --cor-fundo-alt: #F5F5F7;
+  --cor-fundo-alt: #F1F2F4;
   --cor-superficie: #FFFFFF;
-  --cor-texto: #1C2B6B;
-  --cor-texto-suave: #5C5C5C;
-  --cor-borda: #D0D0D6;
-  --cor-borda-campo: #767676;
-  --cor-erro: #D0021B;
-  --cor-sucesso: #007A3D;
-  --cor-info: #0B6BCB;
-  --cor-link: #A84A00;
-  --cor-topo: #1C2B6B;
+  --cor-texto: #000000;
+  --cor-texto-suave: #4C4C4C;
+  --cor-borda: #CFD1D3;
+  --cor-borda-campo: #5D636F;
+  --cor-erro: #CC0000;
+  --cor-sucesso: #0B5B38;
+  --cor-info: #001FBD;
+  --cor-link: #000066;
+  --cor-link-hover: #000D3C;
+  --cor-topo: #FF6200;
   --cor-topo-texto: #FFFFFF;
-  --cor-primario: #EC7000;
+  --cor-primario: #FF6200;
   --cor-primario-texto: #FFFFFF;
-  --cor-primario-hover: #D96600;
-  --cor-foco: #1C2B6B;
-  --cor-foco-externo: #EC7000;
-  --cor-marca-fundo: #FDEBDC;
-  --cor-mark: #FDEBDC;
+  --cor-primario-hover: #E55800;
+  --cor-secundario: #000066;
+  --cor-secundario-hover: #E6E6F0;
+  --cor-desativado: #CFD1D3;
+  --cor-desativado-texto: #4C4C4C;
+  --cor-foco: #000066;
+  --cor-foco-externo: #FFFFFF;
+  --cor-marca-fundo: #F1F2F4;
+  --cor-mark: #FFEFE6;
+  --cor-aviso-fundo: #3B3B3B;
+  --cor-aviso-texto: #FFFFFF;
+  --cor-icone: #3B3B3B;
+  --cor-rodape: #4C4C4C;
+  --cor-rodape-texto: #FFFFFF;
 
-  --status-todo: #0B6BCB;
-  --status-inprogress: #A84A00;
-  --status-blocked: #D0021B;
-  --status-done: #007A3D;
+  --status-todo: #001FBD;
+  --status-todo-fundo: #E6E9F8;
+  --status-inprogress: #3B3B3B;
+  --status-inprogress-icone: #FF6200;
+  --status-inprogress-fundo: #FFEFE6;
+  --status-blocked: #CC0000;
+  --status-blocked-fundo: #FAE6E6;
+  --status-done: #0B5B38;
+  --status-done-fundo: #E7EFEB;
 
   --fonte: "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --fonte-titulo: "Itau Display", "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -49,73 +66,126 @@
   --esp-2: 0.5rem;
   --esp-3: 0.75rem;
   --esp-4: 1rem;
+  --esp-5: 1.25rem;
   --esp-6: 1.5rem;
   --esp-8: 2rem;
+  --esp-10: 2.5rem;
   --esp-12: 3rem;
+  --esp-14: 3.5rem;
 
-  --raio: 8px;
-  --raio-janela: 12px;
+  --raio: 0.5rem;
+  --raio-botao: 0.75rem;
+  --raio-cartao: 1rem;
+  --raio-janela: 1rem;
+  --raio-etiqueta: 0.25rem;
   --raio-pilula: 999px;
   --alvo: 2.75rem;
-  --sombra-cartao: 0 1px 2px rgba(28, 43, 107, 0.12), 0 1px 3px rgba(28, 43, 107, 0.08);
-  --sombra-janela: 0 12px 32px rgba(28, 43, 107, 0.28);
+  --altura-botao: 3.125rem;
+  --largura-pagina: 80rem;
+
+  --tempo-rapido: 150ms;
+  --curva-padrao: cubic-bezier(0.4, 0, 0.6, 1);
+
+  --sombra-cartao: none;
+  --sombra-janela: 0 12px 32px rgba(0, 0, 0, 0.28);
   color-scheme: light;
 }
 
+/* Tema escuro (Proposto, seção 3.5): pelo sistema, salvo quando a pessoa escolheu o claro. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
+    --itau-laranja: #FF7824;
+    --itau-laranja-hover: #FF8A3D;
+    --itau-laranja-suave: #3D2113;
     --cor-fundo: #121212;
-    --cor-fundo-alt: #1C1C1E;
-    --cor-superficie: #1E1E20;
+    --cor-fundo-alt: #1E1E1E;
+    --cor-superficie: #1E1E1E;
     --cor-texto: #F2F2F2;
-    --cor-texto-suave: #B3B3B3;
-    --cor-borda: #4A4A50;
-    --cor-borda-campo: #9A9AA0;
-    --cor-erro: #FF6B6B;
-    --cor-sucesso: #4CD787;
-    --cor-info: #6CB4FF;
-    --cor-link: #FF8A1F;
-    --cor-topo: #0E1638;
-    --cor-primario: #FF8A1F;
+    --cor-texto-suave: #C4C4C4;
+    --cor-borda: #4A4A4A;
+    --cor-borda-campo: #9A9A9A;
+    --cor-erro: #FF8080;
+    --cor-sucesso: #5FD39A;
+    --cor-info: #9DB2FF;
+    --cor-link: #9DB2FF;
+    --cor-link-hover: #FFFFFF;
+    --cor-topo: #1E1E1E;
+    --cor-topo-texto: #FFFFFF;
+    --cor-primario: #FF7824;
     --cor-primario-texto: #121212;
-    --cor-primario-hover: #FFA04D;
+    --cor-primario-hover: #FF8A3D;
+    --cor-secundario: #9DB2FF;
+    --cor-secundario-hover: #2A2A2A;
+    --cor-desativado: #4A4A4A;
+    --cor-desativado-texto: #F2F2F2;
     --cor-foco: #FFFFFF;
-    --cor-foco-externo: #FF8A1F;
-    --cor-marca-fundo: #3A2410;
-    --cor-mark: #5A3510;
-    --status-todo: #6CB4FF;
-    --status-inprogress: #FF8A1F;
-    --status-blocked: #FF6B6B;
-    --status-done: #4CD787;
-    --sombra-cartao: 0 1px 2px rgba(0, 0, 0, 0.6);
+    --cor-foco-externo: #FF7824;
+    --cor-marca-fundo: #2A2A2A;
+    --cor-mark: #3D2113;
+    --status-todo: #9DB2FF;
+    --status-todo-fundo: #2A2A2A;
+    --status-inprogress: #FF8A3D;
+    --status-inprogress-icone: #FF8A3D;
+    --status-inprogress-fundo: #2A2A2A;
+    --status-blocked: #FF8080;
+    --status-blocked-fundo: #2A2A2A;
+    --status-done: #5FD39A;
+    --status-done-fundo: #2A2A2A;
+    --cor-aviso-fundo: #2A2A2A;
+    --cor-aviso-texto: #FFFFFF;
+    --cor-icone: #F2F2F2;
+  --cor-rodape: #1E1E1E;
+    --cor-rodape-texto: #F2F2F2;
+    --itau-azul-suave: #2A2A2A;
+    --sombra-janela: 0 12px 32px rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
 }
 
 :root[data-tema="escuro"] {
+  --itau-laranja: #FF7824;
+  --itau-laranja-hover: #FF8A3D;
+  --itau-laranja-suave: #3D2113;
   --cor-fundo: #121212;
-  --cor-fundo-alt: #1C1C1E;
-  --cor-superficie: #1E1E20;
+  --cor-fundo-alt: #1E1E1E;
+  --cor-superficie: #1E1E1E;
   --cor-texto: #F2F2F2;
-  --cor-texto-suave: #B3B3B3;
-  --cor-borda: #4A4A50;
-  --cor-borda-campo: #9A9AA0;
-  --cor-erro: #FF6B6B;
-  --cor-sucesso: #4CD787;
-  --cor-info: #6CB4FF;
-  --cor-link: #FF8A1F;
-  --cor-topo: #0E1638;
-  --cor-primario: #FF8A1F;
+  --cor-texto-suave: #C4C4C4;
+  --cor-borda: #4A4A4A;
+  --cor-borda-campo: #9A9A9A;
+  --cor-erro: #FF8080;
+  --cor-sucesso: #5FD39A;
+  --cor-info: #9DB2FF;
+  --cor-link: #9DB2FF;
+  --cor-link-hover: #FFFFFF;
+  --cor-topo: #1E1E1E;
+  --cor-topo-texto: #FFFFFF;
+  --cor-primario: #FF7824;
   --cor-primario-texto: #121212;
-  --cor-primario-hover: #FFA04D;
+  --cor-primario-hover: #FF8A3D;
+  --cor-secundario: #9DB2FF;
+  --cor-secundario-hover: #2A2A2A;
+  --cor-desativado: #4A4A4A;
+  --cor-desativado-texto: #F2F2F2;
   --cor-foco: #FFFFFF;
-  --cor-foco-externo: #FF8A1F;
-  --cor-marca-fundo: #3A2410;
-  --cor-mark: #5A3510;
-  --status-todo: #6CB4FF;
-  --status-inprogress: #FF8A1F;
-  --status-blocked: #FF6B6B;
-  --status-done: #4CD787;
-  --sombra-cartao: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --cor-foco-externo: #FF7824;
+  --cor-marca-fundo: #2A2A2A;
+  --cor-mark: #3D2113;
+  --status-todo: #9DB2FF;
+  --status-todo-fundo: #2A2A2A;
+  --status-inprogress: #FF8A3D;
+  --status-inprogress-icone: #FF8A3D;
+  --status-inprogress-fundo: #2A2A2A;
+  --status-blocked: #FF8080;
+  --status-blocked-fundo: #2A2A2A;
+  --status-done: #5FD39A;
+  --status-done-fundo: #2A2A2A;
+  --cor-aviso-fundo: #2A2A2A;
+  --cor-aviso-texto: #FFFFFF;
+  --cor-icone: #F2F2F2;
+  --cor-rodape: #1E1E1E;
+  --cor-rodape-texto: #F2F2F2;
+  --itau-azul-suave: #2A2A2A;
+  --sombra-janela: 0 12px 32px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
