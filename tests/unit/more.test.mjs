@@ -351,3 +351,15 @@ test('UNI-OR-01 ordem das notas: manual, alteradas recentemente, mais novas e ma
   assert.equal(M.sortName('newest'), 'Mais novas primeiro');
   assert.equal(M.sortName('x'), 'Ordem manual');
 });
+
+test('UNI-AV-01 avisos somem em 20 segundos por padrão', async () => {
+  const N = await import('../../src/ui/notices.js');
+  assert.equal(N.NOTICE_SECONDS, 20);
+  delete globalThis.__nwwAvisoMs;
+  assert.equal(N.noticeMs(), 20000);
+  globalThis.__nwwAvisoMs = 500;
+  assert.equal(N.noticeMs(), 500);
+  globalThis.__nwwAvisoMs = -1;
+  assert.equal(N.noticeMs(), 20000);
+  delete globalThis.__nwwAvisoMs;
+});

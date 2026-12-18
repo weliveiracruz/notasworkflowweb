@@ -5,6 +5,7 @@ import { h, icon, nextId } from './dom.js';
 import { laneName, LANE_IDS, NOTE_SORTS, sortName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, placeDialog, menuButton } from './dialogs.js';
+import { autoDismiss } from './notices.js';
 
 const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
 
@@ -12,19 +13,21 @@ export function laneBadge(laneId) {
   return h('span', { class: `etiqueta etiqueta-${laneId}` }, icon(LANE_ICON[laneId]), laneName(laneId));
 }
 
-/** Toast "Desfazer": não recebe o foco; some depois de 10 s; Ctrl+Z continua valendo. */
-let toastTimer = null;
+/** Aviso "Desfazer": não recebe o foco; some depois de 20 s (espera se o foco ou o mouse
+ *  estiver nele); Ctrl+Z continua valendo. */
+let toastCancel = null;
 export function showUndo(ctx, message) {
   const region = document.getElementById('avisos');
   if (!region) return;
-  clearTimeout(toastTimer);
+  if (toastCancel) toastCancel();
   const btn = h('button', {
     type: 'button',
     class: 'botao texto',
     onclick: () => { region.replaceChildren(); ctx.undo(); },
   }, 'Desfazer');
-  region.replaceChildren(h('div', { class: 'aviso-desfazer' }, h('span', {}, message), btn));
-  toastTimer = setTimeout(() => region.replaceChildren(), 10000);
+  const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, message), btn);
+  region.replaceChildren(toast);
+  toastCancel = autoDismiss(toast);
 }
 
 export async function deleteNoteFlow(ctx, note, { focusNext } = {}) {

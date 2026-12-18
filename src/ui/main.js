@@ -22,6 +22,7 @@ import { zipEntries, zipText } from '../core/zip.js';
 const fsVault = (dir) => new VaultWorkerClient({ kind: 'fs', label: dir.name, dir, code: VAULT_CODE });
 const serverVault = (token) => new VaultWorkerClient({ kind: 'server', label: 'servidor local', token, code: VAULT_CODE });
 import { h, icon, focusEl } from './dom.js';
+import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
 import { actionFor, SHORTCUT_ACTIONS, displayCombo } from './shortcuts.js';
@@ -232,9 +233,8 @@ async function chooseStorage() {
     }
     return startScreen(remembered);
   }
-  const notice = $('avisos-topo');
-  notice.replaceChildren(h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'),
-    h('p', {}, 'Este navegador não grava arquivos pela página. As notas ficam só neste navegador. Para gravar as notas como arquivos .md na pasta, abra a ferramenta pelo atalho Abrir Notas (servidor local) ou pelo Chrome ou Edge.')));
+  $('avisos-topo').replaceChildren();
+  showNotice('Este navegador não grava arquivos pela página. As notas ficam só neste navegador. Para gravar as notas como arquivos .md na pasta, abra a ferramenta pelo atalho Abrir Notas (servidor local) ou pelo Chrome ou Edge.');
   return start(new LocalStorageOnly());
 }
 
@@ -263,7 +263,7 @@ async function start(storage) {
   if (info.recovered) notices.push('Alterações que ainda não estavam no arquivo foram recuperadas deste navegador.');
   if (info.migrated) announce(`As notas do arquivo notas-workflow-web.json estão sendo gravadas como arquivos .md na pasta ${VAULT_DIR}. O arquivo .json continua na pasta, sem mudanças.`);
   if (notices.length) {
-    $('avisos-topo').append(...notices.map((t) => h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'), h('p', {}, t))));
+    for (const t of notices) showNotice(t);
     announceError(notices.join(' '));
   }
   ctx.search = new SearchClient(ctx.store, WORKER_CODE);
@@ -279,10 +279,10 @@ async function start(storage) {
     ctx.paintCount();
     if (ctx.pendingFocus) applyPendingFocus();
   });
-  // Só no navegador: o arquivo não está sendo gravado, então o aviso fica no topo o tempo todo.
+  // Só no navegador: o arquivo não está sendo gravado. O aviso some em 20 s, como os outros;
+  // a mesma informação continua em Configurações, em "Onde as notas ficam".
   if (storage.kind === 'local' && !$('avisos-topo').textContent.includes('só neste navegador')) {
-    $('avisos-topo').append(h('div', { class: 'aviso aviso-alerta', role: 'note' }, icon('warn'),
-      h('p', {}, 'As notas ficam só neste navegador: os arquivos .md não estão sendo gravados. Use Exportar dados, em Configurações, para guardar uma cópia.')));
+    showNotice('As notas ficam só neste navegador: os arquivos .md não estão sendo gravados. Use Exportar dados, em Configurações, para guardar uma cópia.');
   }
   onStatus({ state: ctx.persistence.dirty ? 'dirty' : 'saved', lastSavedAt: ctx.persistence.lastSavedAt });
   ctx.persistence.start();
