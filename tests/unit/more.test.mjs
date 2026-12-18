@@ -333,3 +333,21 @@ test('UNI-HC-01 filtro com vários cadernos: só as notas desses cadernos, nenhu
   assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null, ids: [] }).map((n) => n.id), []);
   assert.deepEqual(M.filterNotes(notes, nbs, { kind: 'notebooks', id: null }).map((n) => n.id), []);
 });
+
+test('UNI-OR-01 ordem das notas: manual, alteradas recentemente, mais novas e mais antigas', () => {
+  const notes = [
+    { id: 'a', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-10T10:00:00.000Z' },
+    { id: 'b', createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-04T10:00:00.000Z' },
+    { id: 'c', createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z' },
+    { id: 'd', createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z' },
+  ];
+  const ids = (sort) => M.sortNotes(notes, sort).map((n) => n.id);
+  assert.equal(M.sortNotes(notes, 'manual'), notes);
+  assert.deepEqual(ids('updated'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(ids('newest'), ['b', 'c', 'd', 'a']); // empate c/d: ordem manual
+  assert.deepEqual(ids('oldest'), ['a', 'c', 'd', 'b']);
+  assert.deepEqual(ids('qualquer'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(notes.map((n) => n.id), ['a', 'b', 'c', 'd']); // não muda a lista original
+  assert.equal(M.sortName('newest'), 'Mais novas primeiro');
+  assert.equal(M.sortName('x'), 'Ordem manual');
+});

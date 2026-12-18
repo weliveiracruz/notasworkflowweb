@@ -1163,3 +1163,44 @@ test('FUN-HC-02 caderno excluído sai do filtro de vários cadernos', async ({ p
   await page.goto('/#/');
   await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Cadernos: Site e App');
 });
+
+test('FUN-OR-01 Ordem das raias: alteradas recentemente, mais novas, mais antigas e manual; lembrada e igual em Notas', async ({ page }) => {
+  seed({ notes: [{ title: 'Antiga', daysAgo: 3 }, { title: 'Nova', daysAgo: 1 }, { title: 'Meio', daysAgo: 2 }] });
+  await openApp(page);
+  const titles = () => page.getByRole('table', { name: /^Backlog/ }).getByRole('rowheader');
+  const order = page.getByRole('combobox', { name: 'Ordem' });
+  await expect(order).toHaveValue('manual');
+  await expect(titles()).toHaveText(['Antiga', 'Nova', 'Meio']);
+  await order.focus();
+  await order.selectOption({ label: 'Mais novas primeiro' });
+  await waitAnnouncement(page, 'Ordem: Mais novas primeiro');
+  await expect(order).toBeFocused(); // o campo não é redesenhado: o foco fica nele
+  await expect(titles()).toHaveText(['Nova', 'Meio', 'Antiga']);
+  await order.selectOption({ label: 'Mais antigas primeiro' });
+  await expect(titles()).toHaveText(['Antiga', 'Meio', 'Nova']);
+  // Alterar a nota Meio a coloca no topo de Alteradas recentemente.
+  await page.evaluate(() => { const n = window.__nww.store.notes.find((x) => x.title === 'Meio'); window.__nww.store.updateNote(n.id, { content: 'mudou' }); });
+  await order.selectOption({ label: 'Alteradas recentemente' });
+  await expect(titles()).toHaveText(['Meio', 'Nova', 'Antiga']);
+  // Numa ordem automática, Ctrl+Shift+Seta avisa e não muda nada.
+  await page.locator('a.cartao-titulo', { hasText: 'Antiga' }).focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'As notas estão em Alteradas recentemente. Para mudar a posição, escolha Ordem manual');
+  await expect(titles()).toHaveText(['Meio', 'Nova', 'Antiga']);
+  await page.getByRole('button', { name: 'Ações da nota Antiga' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Subir uma posição' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Lembrada ao recarregar e usada também na tela Notas.
+  await page.reload();
+  await page.waitForSelector('body.pronto');
+  await expect(order).toHaveValue('updated');
+  await page.goto('/#/notas');
+  await expect(page.getByRole('combobox', { name: 'Ordem' })).toHaveValue('updated');
+  await expect(page.getByRole('table', { name: /^Backlog/ }).getByRole('rowheader')).toHaveText(['Meio', 'Nova', 'Antiga']);
+  // Voltar para a ordem manual devolve a ordem de antes e o Ctrl+Shift+Seta volta a funcionar.
+  await page.getByRole('combobox', { name: 'Ordem' }).selectOption({ label: 'Ordem manual' });
+  await expect(page.getByRole('table', { name: /^Backlog/ }).getByRole('rowheader')).toHaveText(['Antiga', 'Nova', 'Meio']);
+  await page.locator('a.cartao-titulo', { hasText: 'Meio' }).focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 2 de 3');
+});

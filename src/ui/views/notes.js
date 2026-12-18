@@ -4,9 +4,9 @@
 // renomeia, Delete exclui e Ctrl+Shift+Seta muda a ordem.
 
 import { h, icon, nextId } from '../dom.js';
-import { LANES, byLane } from '../../core/model.js';
+import { LANES, byLane, sortNotes } from '../../core/model.js';
 import { Tree } from '../tree.js';
-import { noteRow, noteTable, focusNoteCard, showUndo } from '../actions.js';
+import { noteRow, noteTable, focusNoteCard, showUndo, sortControl, fixedOrderMessage } from '../actions.js';
 import {
   filterLabel, filterKey, cleanFilter, promptDialog, confirmDialog, folderDialog, handlePlaceReorder,
 } from '../dialogs.js';
@@ -181,7 +181,7 @@ export function renderNotes(ctx, main, params) {
   // ---- raias de status ---------------------------------------------------------------------
 
   function laneNotes(laneId) {
-    return byLane(store.filtered(filter()))[laneId];
+    return sortNotes(byLane(store.filtered(filter()))[laneId], ctx.prefs.noteSort || 'manual');
   }
 
   async function renameNote(note) {
@@ -213,7 +213,7 @@ export function renderNotes(ctx, main, params) {
       if (!all.length) body.append(h('p', { class: 'vazio' }, `Nenhuma nota em ${lane.name}`));
       const rows = all.slice(0, shown[laneId]).map((n, i) => noteRow(ctx, n, {
         visibleIds: ids,
-        recent: filter().kind === 'recent',
+        recent: filter().kind === 'recent' || fixedOrderMessage(ctx),
         neighbours: () => { const cur = ids(); const nx = cur[i + 1] || cur[i - 1]; return nx ? { noteId: nx } : { selector: `#${btnId}` }; },
         from: 'notas',
         // F2 renomeia a nota, como fazia a tabela do antigo Organizar.
@@ -256,7 +256,7 @@ export function renderNotes(ctx, main, params) {
       h('p', { class: 'dica' }, 'Enter mostra as notas do item nas raias abaixo. Seta para a direita abre a pasta. F2 renomeia, Delete exclui, Ctrl+Shift+Seta para cima ou para baixo muda a ordem.'),
       tree.el,
       h('div', { class: 'linha-botoes' }, renameBtn, moveBtn, deleteBtn)),
-    label,
+    h('div', { class: 'linha-raias' }, label, sortControl(ctx, () => renderAll())),
     peopleArea,
     wrap,
   );

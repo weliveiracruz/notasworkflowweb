@@ -26,6 +26,18 @@ export const MAX_TAGS = 30;
 export const MAX_CONTENT = 1024 * 1024;
 export const MAX_ID = 64;
 export const RECENT_COUNT = 10;
+
+/** Ordens de apresentação das notas nas raias: a manual (Ctrl+Shift+Setas) e três automáticas. */
+export const NOTE_SORTS = [
+  { id: 'manual', name: 'Ordem manual' },
+  { id: 'updated', name: 'Alteradas recentemente' },
+  { id: 'newest', name: 'Mais novas primeiro' },
+  { id: 'oldest', name: 'Mais antigas primeiro' },
+];
+
+export function sortName(sort) {
+  return (NOTE_SORTS.find((s) => s.id === sort) || NOTE_SORTS[0]).name;
+}
 export const DONE_WINDOW_DAYS = 15;
 export const TRASH_DAYS = 30;
 export const TOMBSTONE_DAYS = 90;
@@ -292,6 +304,14 @@ export function filterNotes(notes, notebooks, filter) {
     return notes.filter((n) => n.folderId === id || inFolder.has(n.notebookId));
   }
   return notes; // só leitura: sem copiar 100 mil notas a cada desenho
+}
+
+/** Notas numa ordem automática (cópia); na ordem manual, a própria lista. Empate: ordem manual. */
+export function sortNotes(notes, sort) {
+  if (!sort || sort === 'manual' || !NOTE_SORTS.some((s) => s.id === sort)) return notes;
+  const key = sort === 'updated' ? (n) => parseIso(n.updatedAt) || 0 : (n) => parseIso(n.createdAt) || 0;
+  const dir = sort === 'oldest' ? 1 : -1;
+  return notes.map((n, i) => [n, key(n), i]).sort((a, b) => (a[1] - b[1]) * dir || a[2] - b[2]).map(([n]) => n);
 }
 
 export function byLane(notes) {
