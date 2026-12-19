@@ -418,10 +418,12 @@ test('UNI-TF-02 store: incluir, marcar, renomear, excluir, mover e concluir com 
   s.completeTasksAndSetLane(n.id, 'done');
   assert.equal(s.getNote(n.id).laneId, 'done');
   assert.ok(s.getNote(n.id).tasks.every((x) => x.done));
-  // Nota em Concluído: não desmarca e não recebe tarefa nova.
+  // Nota em Concluído: não desmarca, e a tarefa nova já entra marcada.
   assert.throws(() => s.toggleTask(n.id, 0, false), /Para desmarcar uma tarefa, mova a nota para outro status/);
-  assert.throws(() => s.addTask(n.id, 'Mais uma'), /Para incluir uma tarefa, mova a nota para outro status/);
-  s.undo();
+  s.addTask(n.id, 'Mais uma');
+  assert.deepEqual(s.getNote(n.id).tasks.at(-1), { text: 'Mais uma', done: true });
+  s.undo(); // tira a tarefa incluída
+  s.undo(); // volta o status e reabre as tarefas
   assert.equal(s.getNote(n.id).laneId, 'todo');
   assert.deepEqual(s.getNote(n.id).tasks.map((x) => x.done), [true, false, false]);
   // Fora do Concluído, desmarca normalmente.

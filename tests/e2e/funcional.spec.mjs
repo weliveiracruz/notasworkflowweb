@@ -1426,7 +1426,7 @@ test('FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro
   expect(n.laneId).toBe('done');
 });
 
-test('FUN-TF-03 nota em Concluído: não desmarca tarefa e o botão Nova tarefa fica desativado', async ({ page }) => {
+test('FUN-TF-03 nota em Concluído: não desmarca tarefa; tarefa nova já entra marcada', async ({ page }) => {
   seed({ notes: [{ title: 'Pronta', laneId: 'done', tasks: [{ text: 'Feita', done: true }] }] });
   await openApp(page);
   await page.locator('a.cartao-titulo', { hasText: 'Pronta' }).click();
@@ -1436,27 +1436,17 @@ test('FUN-TF-03 nota em Concluído: não desmarca tarefa e o botão Nova tarefa 
   await page.keyboard.press('Space');
   await waitAnnouncement(page, 'A nota está em Concluído. Para desmarcar uma tarefa, mova a nota para outro status.');
   await expect(box).toBeChecked();
-  const btn = dlg.getByRole('button', { name: 'Nova tarefa', exact: true });
-  await expect(btn).toHaveAttribute('aria-disabled', 'true');
-  await expect(btn).toHaveAccessibleDescription('Desativado: a nota está em Concluído.');
-  await btn.focus(); // desativado com aria-disabled: continua no Tab e explica o motivo
+  await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
+  await page.keyboard.type('Registrar a entrega');
   await page.keyboard.press('Enter');
-  await waitAnnouncement(page, 'Nova tarefa está desativada porque a nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.');
-  await expect(dlg.getByRole('textbox', { name: 'Nova tarefa' })).toHaveCount(0);
-  // Em outro status, o botão volta a funcionar e a tarefa desmarca normalmente.
+  await waitAnnouncement(page, 'Tarefa incluída já concluída, porque a nota está em Concluído: Registrar a entrega');
+  await expect(dlg.getByRole('checkbox', { name: 'Registrar a entrega' })).toBeChecked();
+  await expect(dlg.getByRole('heading', { name: 'Tarefas, 2 de 2 concluídas' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Em outro status, desmarca normalmente.
   await dlg.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Em andamento' });
-  await expect(dlg.getByRole('button', { name: 'Nova tarefa', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   await box.uncheck();
   await waitAnnouncement(page, 'Reaberta: Feita');
-  await dlg.getByRole('button', { name: 'Nova tarefa', exact: true }).click();
-  await page.keyboard.type('Revisar');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Escape');
-  // Voltar para Concluído com tarefas abertas segue o mesmo fluxo da pergunta, e o botão desativa de novo.
-  await dlg.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Concluído' });
-  await page.getByRole('button', { name: 'Concluir as tarefas e mover' }).click();
-  await expect(dlg.getByRole('heading', { name: 'Tarefas, 2 de 2 concluídas' })).toBeVisible();
-  await expect(btn).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('FUN-TF-04 tarefa marcada por fora no .md aparece na ferramenta; a busca acha a nota pela tarefa', async ({ page }) => {
