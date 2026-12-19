@@ -1426,7 +1426,7 @@ test('FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro
   expect(n.laneId).toBe('done');
 });
 
-test('FUN-TF-03 nota em Concluído: não desmarca tarefa nem inclui tarefa nova', async ({ page }) => {
+test('FUN-TF-03 nota em Concluído: não desmarca tarefa; tarefa nova já entra marcada', async ({ page }) => {
   seed({ notes: [{ title: 'Pronta', laneId: 'done', tasks: [{ text: 'Feita', done: true }] }] });
   await openApp(page);
   await page.locator('a.cartao-titulo', { hasText: 'Pronta' }).click();
@@ -1437,8 +1437,12 @@ test('FUN-TF-03 nota em Concluído: não desmarca tarefa nem inclui tarefa nova'
   await waitAnnouncement(page, 'A nota está em Concluído. Para desmarcar uma tarefa, mova a nota para outro status.');
   await expect(box).toBeChecked();
   await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
-  await waitAnnouncement(page, 'A nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.');
-  await expect(dlg.getByRole('textbox', { name: 'Nova tarefa' })).toHaveCount(0);
+  await page.keyboard.type('Registrar a entrega');
+  await page.keyboard.press('Enter');
+  await waitAnnouncement(page, 'Tarefa incluída já concluída, porque a nota está em Concluído: Registrar a entrega');
+  await expect(dlg.getByRole('checkbox', { name: 'Registrar a entrega' })).toBeChecked();
+  await expect(dlg.getByRole('heading', { name: 'Tarefas, 2 de 2 concluídas' })).toBeVisible();
+  await page.keyboard.press('Escape');
   // Em outro status, desmarca normalmente.
   await dlg.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Em andamento' });
   await box.uncheck();

@@ -73,7 +73,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-AV-01, 02 | Desfazer e alerta do topo somem sozinhos (tempo encurtado no teste), sem mexer no foco; esperam com o foco no botão; sem o encurtamento, continuam visíveis nos primeiros segundos; faixa vazia some. UNI-AV-01: 20 s por padrão |
 | FUN-ST-02 | Menu Ações: Mover para os quatro status, atual desativado com “(status atual)” e sem efeito; Backlog direto para Concluído e Concluído para Bloqueado; anúncio, Desfazer, foco na nota e Ctrl+Z |
 | FUN-DT-02 | Coluna Alterada em na Home, em Notas e na Busca; data e `datetime` certos; muda ao mudar a nota. FUN-TAB-01 confere a coluna nova |
-| FUN-TF-01 a 04 | Tarefas: incluir várias com Enter, marcar, F2, ordem, Delete e Ctrl+Z, gravação `## Tarefas`, progresso na tabela; Concluído com tarefas abertas pelos quatro caminhos (Cancelar, Esc, Concluir, Ctrl+Z); nota Concluída não desmarca nem inclui; tarefa marcada por fora e busca pela tarefa. UNI-TF-01 a 03 no núcleo; ACE-TF no axe |
+| FUN-TF-01 a 04 | Tarefas: incluir várias com Enter, marcar, F2, ordem, Delete e Ctrl+Z, gravação `## Tarefas`, progresso na tabela; Concluído com tarefas abertas pelos quatro caminhos (Cancelar, Esc, Concluir, Ctrl+Z); nota Concluída não desmarca e a tarefa nova entra marcada; tarefa marcada por fora e busca pela tarefa. UNI-TF-01 a 03 no núcleo; ACE-TF no axe |
 | FUN-NT-01 | Sem Organizar no menu; Alt+Shift+O leva à árvore em Notas; pastas abertas lembradas ao recarregar; Ctrl+Shift+Seta muda a ordem das pastas |
 | FUN-SP-01 | Verificação ortográfica em todos os campos e configurável |
 | FUN-HM-01 | Concluído só dos últimos 15 dias; resumo e atalho de resumo |

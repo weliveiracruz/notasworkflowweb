@@ -1,7 +1,8 @@
 // Notas Workflow Web - tarefas dentro da nota (seção Tarefas, abaixo do Conteúdo).
 // Cada tarefa é uma caixa de marcar com o texto como rótulo. Com o foco na caixa:
 // F2 edita, Delete exclui (com Desfazer) e Ctrl+Shift+Seta para cima/baixo muda a ordem.
-// Nova tarefa só pelo botão da nota (sem atalho). Nota em Concluído: não desmarca nem inclui.
+// Nova tarefa só pelo botão da nota (sem atalho). Nota em Concluído: não desmarca, e a tarefa
+// nova já entra marcada.
 
 import { h, nextId } from './dom.js';
 import { taskProgress, MAX_TASK } from '../core/model.js';
@@ -10,7 +11,6 @@ import { menuButton } from './dialogs.js';
 import { showUndo } from './actions.js';
 
 const DONE_RULE_UNCHECK = 'A nota está em Concluído. Para desmarcar uma tarefa, mova a nota para outro status.';
-const DONE_RULE_ADD = 'A nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.';
 
 export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
   const { store } = ctx;
@@ -91,7 +91,7 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
         try {
           beforeChange();
           store.addTask(noteId, text);
-          announce(`Tarefa incluída: ${text}`);
+          announce(isDone() ? `Tarefa incluída já concluída, porque a nota está em Concluído: ${text}` : `Tarefa incluída: ${text}`);
           render('novo'); // abre outro campo vazio para a próxima
         } catch (err) { announceError(err.message); }
       } else if (e.key === 'Escape') {
@@ -188,7 +188,6 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
   }
 
   newBtn.addEventListener('click', () => {
-    if (isDone()) { announceError(DONE_RULE_ADD); return; }
     adding = true;
     render('novo');
   });
