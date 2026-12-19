@@ -3,7 +3,7 @@
 
 import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS,
+  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue,
 } from './model.js';
 import { installPeople } from './people.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
@@ -156,6 +156,10 @@ export class NotesStore {
       const c = patch.content.slice(0, MAX_CONTENT);
       if (c !== note.content) { next.content = c; changed = true; }
     }
+    if ('dueDate' in patch) {
+      const d = cleanDue(patch.dueDate);
+      if (d !== (note.dueDate || null)) { next.dueDate = d; changed = true; }
+    }
     if ('tasks' in patch) {
       const t = cleanTasks(patch.tasks);
       if (JSON.stringify(t) !== JSON.stringify(note.tasks || [])) { next.tasks = t; changed = true; }
@@ -261,6 +265,19 @@ export class NotesStore {
     const before = { laneId: note.laneId, tasks: note.tasks || [] };
     const next = this.updateNote(id, { tasks: before.tasks.map((t) => ({ ...t, done: true })), laneId });
     this.pushUndo(`Status voltou para ${laneName(before.laneId)} e as tarefas foram reabertas`, () => this.updateNote(id, before));
+    return next;
+  }
+
+  /** Data de vencimento ("AAAA-MM-DD") ou null para remover, com Desfazer. */
+  setDue(id, date) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    const d = date ? cleanDue(date) : null;
+    if (date && !d) throw new StoreError('Data inválida. Use o formato dia, mês e ano.');
+    const before = note.dueDate || null;
+    if (before === d) return note;
+    const next = this.updateNote(id, { dueDate: d });
+    this.pushUndo(before ? 'Data de vencimento voltou' : 'Data de vencimento removida', () => this.updateNote(id, { dueDate: before }));
     return next;
   }
 

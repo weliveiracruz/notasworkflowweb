@@ -12,7 +12,7 @@ import { attachRichPaste } from '../richText.js';
 import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dates.js';
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
-import { deleteNoteFlow, checkOpenTasks, showUndo } from '../actions.js';
+import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine } from '../actions.js';
 import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
@@ -263,9 +263,51 @@ export function renderEditor(ctx, main, params, noteId) {
   }
   backBtn.addEventListener('click', leave);
 
+  // Vencimento: seção depois das Tarefas, só quando a nota tem data.
+  const dueHeadingId = nextId('vencimento');
+  const dueBody = h('p', { class: 'vencimento-texto' });
+  const dueEdit = h('button', { type: 'button', class: 'botao secundario pequeno' }, 'Alterar data…');
+  const dueRemove = h('button', { type: 'button', class: 'botao perigo pequeno' }, 'Remover data');
+  const dueSection = h('section', { class: 'vencimento', 'aria-labelledby': dueHeadingId },
+    h('h3', { id: dueHeadingId }, 'Vencimento'), dueBody, h('div', { class: 'linha-botoes' }, dueEdit, dueRemove));
+  function paintDue() {
+    const n = store.getNote(noteId);
+    dueSection.hidden = !(n && n.dueDate);
+    if (n && n.dueDate) dueBody.replaceChildren(dueLine(n));
+  }
+  async function editDue(focusAfter) {
+    commit();
+    const n = store.getNote(noteId);
+    if (!n) return;
+    await editDueFlow(ctx, n);
+    paintDue();
+    paintUpdated();
+    const target = typeof focusAfter === 'function' ? focusAfter() : focusAfter;
+    if (target && !target.hidden && target.isConnected) target.focus();
+  }
+  dueEdit.addEventListener('click', () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)));
+  dueRemove.addEventListener('click', () => {
+    commit();
+    store.setDue(noteId, null);
+    announce('Data de vencimento removida. Ctrl+Z desfaz');
+    paintDue();
+    paintUpdated();
+    const b = actions.querySelector('button');
+    if (b) b.focus();
+  });
+  dueSection.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      const r = store.undo();
+      announce(r ? r.label : 'Nada para desfazer');
+      paintDue();
+    }
+  });
+
   const actions = menuButton({
     label: 'Mais ações',
     items: () => [
+      { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: 'Exportar esta nota…', action: () => { commit(); ctx.exportNote(noteId); } },
       { label: 'Excluir esta nota…', action: async () => { commit(); const n = store.getNote(noteId); if (n && await deleteNoteFlow(ctx, n)) ctx.backFromNote(noteId, { deleted: true, original }); } },
     ],
@@ -282,12 +324,14 @@ export function renderEditor(ctx, main, params, noteId) {
       textarea,
       h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
     tasks.section,
+    dueSection,
     h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, actions),
     preview,
     status,
     h('div', { class: 'linha-botoes' }, backBtn));
 
   main.replaceChildren(h('div', { class: 'nota' }, h1, meta, form));
+  paintDue();
   paintStatus();
 
   return {
@@ -320,6 +364,7 @@ export function renderEditor(ctx, main, params, noteId) {
       if (change.type === 'external' || change.type === 'loaded' || change.type === 'undo' || (change.ids && change.ids.includes(noteId))) {
         if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
         tasks.refresh();
+        paintDue();
       }
       paintUpdated();
     },

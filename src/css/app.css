@@ -455,3 +455,19 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .lista-tarefas-abertas { margin: 0 0 var(--esp-3); max-height: 14rem; overflow: auto; }
 @media (max-width: 47.99rem) { .tarefas { padding: var(--esp-3) var(--esp-4); } }
 @media (forced-colors: active) { .tarefas { border: 2px solid CanvasText; } }
+/* ---- vencimento ---- */
+@media (min-width: 64rem) { .cartoes-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-4); } }
+.cartao-resumo-vencimento .icone { color: var(--cor-erro); }
+.coluna-vencimentos { margin-bottom: var(--esp-6); }
+.coluna-vencimentos .coluna-titulo .icone { color: var(--cor-erro); }
+.cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
+.cartao-vencimento .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
+.vencimento-overdue { color: var(--cor-erro); font-weight: 700; }
+.vencimento-today, .vencimento-tomorrow { color: var(--cor-texto); font-weight: 700; }
+.vencimento { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
+.vencimento h3 { font-size: var(--texto-lg); line-height: 1.4; margin-bottom: var(--esp-2); }
+.vencimento-texto { margin: 0; font-size: var(--texto-base); }
+.vencimento-texto .cartao-vencimento { font-size: var(--texto-base); display: inline; }
+.vencimento .linha-botoes { margin-bottom: 0; }
+@media (max-width: 47.99rem) { .vencimento { padding: var(--esp-3) var(--esp-4); } }
+@media (forced-colors: active) { .vencimento { border: 2px solid CanvasText; } }

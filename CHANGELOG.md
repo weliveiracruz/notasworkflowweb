@@ -2,6 +2,7 @@
 
 ## Próxima versão
 
+- **Data de vencimento**: Mais ações > Vence em… define a data da nota; a seção Vencimento aparece depois das Tarefas, com Alterar data… e Remover data. O vencimento aparece escrito nas tabelas (“Atrasada há 2 dias”, “Vence amanhã”). Na Home, o cartão **Atrasadas e próximos 7 dias** leva a uma lista dessas notas; concluídas ficam de fora. Nova opção de Ordem: Vencimento mais próximo. No .md, `vence_em: AAAA-MM-DD`.
 - **Tarefas dentro da nota**: seção Tarefas abaixo do Conteúdo, com caixas de marcar e o progresso (“2 de 5 concluídas”); botão Nova tarefa entre Inserir documento… e Mais ações; F2, Delete, Ctrl+Z e Ctrl+Shift+Setas nas tarefas. Mover para Concluído uma nota com tarefas abertas pergunta antes (Cancelar ou Concluir as tarefas e mover, com um só Desfazer). Nota em Concluído não deixa desmarcar tarefa, e a tarefa nova incluída nela já entra marcada. No .md, seção `## Tarefas` com `- [ ]` e `- [x]`. As tabelas mostram “2 de 5 tarefas”, e a busca e a exportação incluem as tarefas.
 - **Mover para qualquer status**: o menu Ações da nota tem “Mover para Backlog”, “Em andamento”, “Bloqueado” e “Concluído”, para ir direto de um status a qualquer outro (antes, só o próximo ou o anterior). O status atual aparece desativado, com “(status atual)”. Dentro das tabelas, o menu agora abre fixo na tela, sem ser cortado.
 - **Coluna Alterada em**: as tabelas de notas da Home, de Notas e da Busca mostram a data e a hora da última alteração de cada nota, sem precisar abri-la.

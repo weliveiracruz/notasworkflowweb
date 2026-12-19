@@ -108,7 +108,7 @@ test('LAY-07 cartões de resumo: status e quantidade no nome; o foco vai para o 
   sample();
   await openApp(page);
   const cards = page.getByRole('list', { name: 'Resumo das raias' }).getByRole('button');
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5); // quatro status + Atrasadas e próximos 7 dias
   for (const name of ['Backlog, 2 notas', 'Em andamento, 1 nota', 'Bloqueado, 1 nota', 'Concluído (15 dias), 1 nota']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
   }

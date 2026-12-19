@@ -34,6 +34,7 @@ export function seed({ notes = [], notebooks = [], folders = [], now = Date.now(
         content: n.content || '',
         tags: [],
         tasks: n.tasks || [],
+        dueDate: n.dueDate || null,
         laneId: n.laneId || 'todo',
         notebookId: n.notebookId || null,
         folderId: n.folderId || null,
