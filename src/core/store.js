@@ -202,15 +202,16 @@ export class NotesStore {
     return note.tasks || [];
   }
 
-  /** Nova tarefa no fim. Nota em Concluído: a tarefa já entra marcada (nunca fica aberta). */
+  /** Nova tarefa no fim. Nota em Concluído não recebe tarefa (o botão fica desativado). */
   addTask(id, text) {
     const note = this.getNote(id);
     if (!note) throw new StoreError('Esta nota foi excluída.');
+    if (note.laneId === 'done') throw new StoreError('A nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.');
     const t = cleanText(text, MAX_TASK);
     if (!t) throw new StoreError('A tarefa não pode ficar vazia.');
     const tasks = note.tasks || [];
     if (tasks.length >= MAX_TASKS) throw new StoreError(`A nota já tem ${MAX_TASKS} tarefas, o máximo.`);
-    const next = this.updateNote(id, { tasks: [...tasks, { text: t, done: note.laneId === 'done' }] });
+    const next = this.updateNote(id, { tasks: [...tasks, { text: t, done: false }] });
     this.pushUndo('Tarefa removida', () => this.updateNote(id, { tasks }));
     return next;
   }

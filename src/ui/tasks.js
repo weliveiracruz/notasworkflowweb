@@ -1,8 +1,8 @@
 // Notas Workflow Web - tarefas dentro da nota (seção Tarefas, abaixo do Conteúdo).
 // Cada tarefa é uma caixa de marcar com o texto como rótulo. Com o foco na caixa:
 // F2 edita, Delete exclui (com Desfazer) e Ctrl+Shift+Seta para cima/baixo muda a ordem.
-// Nova tarefa só pelo botão da nota (sem atalho). Nota em Concluído: não desmarca, e a tarefa
-// nova já entra marcada.
+// Nova tarefa só pelo botão da nota (sem atalho). Nota em Concluído: não desmarca, e o botão
+// Nova tarefa fica desativado (aria-disabled: continua no Tab e diz por que está desativado).
 
 import { h, nextId } from './dom.js';
 import { taskProgress, MAX_TASK } from '../core/model.js';
@@ -11,6 +11,7 @@ import { menuButton } from './dialogs.js';
 import { showUndo } from './actions.js';
 
 const DONE_RULE_UNCHECK = 'A nota está em Concluído. Para desmarcar uma tarefa, mova a nota para outro status.';
+const DONE_RULE_ADD = 'Nova tarefa está desativada porque a nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.';
 
 export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
   const { store } = ctx;
@@ -18,7 +19,11 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
   const heading = h('h3', { id: headingId, class: 'tarefas-titulo' });
   const list = h('ul', { class: 'lista-tarefas', 'aria-labelledby': headingId });
   const section = h('section', { class: 'tarefas', 'aria-labelledby': headingId }, heading, list);
+  const newBtnHelpId = nextId('dica');
+  // Descrição do botão desativado (aria-describedby aceita elemento oculto).
+  const newBtnHelp = h('span', { id: newBtnHelpId, hidden: true }, 'Desativado: a nota está em Concluído.');
   const newBtn = h('button', { type: 'button', class: 'botao secundario' }, 'Nova tarefa');
+  const help = newBtnHelp;
   let adding = false; // campo "Nova tarefa" aberto
   let editing = -1; // tarefa em edição (F2)
 
@@ -37,6 +42,7 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
 
   /** Redesenha a lista. focus: índice da tarefa, 'novo' (campo Nova tarefa) ou null. */
   function render(focus = null) {
+    paintNewBtn();
     const items = tasks();
     section.hidden = !items.length && !adding;
     paintHeading();
@@ -91,7 +97,7 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
         try {
           beforeChange();
           store.addTask(noteId, text);
-          announce(isDone() ? `Tarefa incluída já concluída, porque a nota está em Concluído: ${text}` : `Tarefa incluída: ${text}`);
+          announce(`Tarefa incluída: ${text}`);
           render('novo'); // abre outro campo vazio para a próxima
         } catch (err) { announceError(err.message); }
       } else if (e.key === 'Escape') {
@@ -187,7 +193,16 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
     render(to);
   }
 
+  /** Nota em Concluído: botão desativado (o texto oculto entra no nome só nesse caso). */
+  function paintNewBtn() {
+    const off = isDone();
+    if (off) { newBtn.setAttribute('aria-disabled', 'true'); newBtn.setAttribute('aria-describedby', newBtnHelpId); }
+    else { newBtn.removeAttribute('aria-disabled'); newBtn.removeAttribute('aria-describedby'); }
+    if (off && adding) { adding = false; }
+  }
+
   newBtn.addEventListener('click', () => {
+    if (isDone()) { announceError(DONE_RULE_ADD); return; }
     adding = true;
     render('novo');
   });
@@ -196,10 +211,11 @@ export function tasksSection(ctx, noteId, { beforeChange = () => {} } = {}) {
   return {
     section,
     newBtn,
+    help,
     /** Mudou por fora (outro computador, status): redesenha sem perder o foco. */
     refresh() {
       const active = document.activeElement;
-      if (active && section.contains(active) && (active.closest('.tarefa-nova') || active.closest('.tarefa-edicao'))) { paintHeading(); return; }
+      if (active && section.contains(active) && (active.closest('.tarefa-nova') || active.closest('.tarefa-edicao')) && !isDone()) { paintHeading(); paintNewBtn(); return; }
       const i = active && active.dataset && active.dataset.i !== undefined && section.contains(active) ? Number(active.dataset.i) : null;
       render(i);
     },

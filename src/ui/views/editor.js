@@ -282,7 +282,7 @@ export function renderEditor(ctx, main, params, noteId) {
       textarea,
       h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
     tasks.section,
-    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, actions),
+    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, tasks.help, actions),
     preview,
     status,
     h('div', { class: 'linha-botoes' }, backBtn));
