@@ -2,9 +2,9 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText } from '../core/model.js';
 import { announce, announceError } from './announce.js';
-import { confirmDialog, placeDialog, menuButton } from './dialogs.js';
+import { confirmDialog, placeDialog, menuButton, openTasksDialog } from './dialogs.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
 
@@ -46,27 +46,46 @@ export async function deleteNoteFlow(ctx, note, { focusNext } = {}) {
   return true;
 }
 
-export function shiftLaneFlow(ctx, note, step) {
+/** Antes de mover para Concluído: com tarefas abertas, pergunta. Resolve com 'move',
+ *  'complete' (concluir as tarefas junto) ou null (cancelado). */
+export async function checkOpenTasks(ctx, note, laneId) {
+  if (laneId !== 'done') return 'move';
+  const open = openTasks(ctx.store.getNote(note.id) || note);
+  if (!open.length) return 'move';
+  const answer = await openTasksDialog(note, open);
+  if (answer !== 'complete') { announce('Movimentação cancelada. A nota continua no mesmo status'); return null; }
+  return 'complete';
+}
+
+/** Move a nota para o status (ou conclui as tarefas e move), com anúncio e Desfazer. */
+function applyLane(ctx, note, laneId, how) {
   ctx.pendingFocus = { noteId: note.id };
-  const next = ctx.store.shiftLane(note.id, step);
-  if (!next) {
-    ctx.pendingFocus = null;
-    announce(step < 0 ? 'Já está no primeiro status' : 'Já está no último status');
-    return null;
-  }
-  announce(`Status atualizado para ${laneName(next.laneId)}`);
-  showUndo(ctx, `Status atualizado para ${laneName(next.laneId)}.`);
+  const next = how === 'complete' ? ctx.store.completeTasksAndSetLane(note.id, laneId) : ctx.store.setLane(note.id, laneId);
+  const msg = how === 'complete'
+    ? `Tarefas concluídas e status atualizado para ${laneName(laneId)}`
+    : `Status atualizado para ${laneName(laneId)}`;
+  announce(msg);
+  showUndo(ctx, `${msg}.`);
   return next;
 }
 
+export async function shiftLaneFlow(ctx, note, step) {
+  const lane = neighbourLane(note.laneId, step);
+  if (!lane) {
+    announce(step < 0 ? 'Já está no primeiro status' : 'Já está no último status');
+    return null;
+  }
+  const how = await checkOpenTasks(ctx, note, lane);
+  if (!how) return null;
+  return applyLane(ctx, note, lane, how);
+}
+
 /** Menu Ações: leva a nota direto para qualquer status (o atual fica desativado). */
-export function setLaneFlow(ctx, note, laneId) {
+export async function setLaneFlow(ctx, note, laneId) {
   if (note.laneId === laneId) { announce(`Já está em ${laneName(laneId)}`); return null; }
-  ctx.pendingFocus = { noteId: note.id };
-  const next = ctx.store.setLane(note.id, laneId);
-  announce(`Status atualizado para ${laneName(laneId)}`);
-  showUndo(ctx, `Status atualizado para ${laneName(laneId)}.`);
-  return next;
+  const how = await checkOpenTasks(ctx, note, laneId);
+  if (!how) return null;
+  return applyLane(ctx, note, laneId, how);
 }
 
 export function reorderFlow(ctx, note, step, visibleIds, { recent = false } = {}) {
@@ -161,7 +180,9 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
 export function noteRow(ctx, note, opts = {}) {
   const place = ctx.store.placeOf(note);
   return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
-    h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts)),
+    h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
+      // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
+      note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
     h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),

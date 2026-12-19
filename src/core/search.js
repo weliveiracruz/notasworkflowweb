@@ -4,7 +4,7 @@
 // encontrados / termos da busca; desempate pelos termos no título e pela alteração mais recente.
 
 import { decodeEntities } from './markup.js';
-import { parseIso } from './model.js';
+import { parseIso, contentWithTasks } from './model.js';
 
 const SKIP_RE = /<(script|style|template|noscript|iframe|object|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const TAG_RE = /<[^>]*>/g;
@@ -195,7 +195,9 @@ export class SearchIndex {
     return this.byId.size;
   }
 
-  set(note) {
+  set(raw) {
+    // As tarefas entram na busca junto do conteúdo.
+    const note = raw.tasks && raw.tasks.length ? { ...raw, content: contentWithTasks(raw) } : raw;
     const cur = this.byId.has(note.id) ? this.docs[this.byId.get(note.id)] : null;
     if (cur && cur.title === note.title && cur.content === note.content && cur.updatedAt === note.updatedAt
       && cur.laneId === note.laneId && cur.notebookId === note.notebookId && cur.folderId === note.folderId) return;
