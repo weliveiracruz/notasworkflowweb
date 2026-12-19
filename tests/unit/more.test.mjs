@@ -363,3 +363,88 @@ test('UNI-AV-01 avisos somem em 20 segundos por padrão', async () => {
   assert.equal(N.noticeMs(), 20000);
   delete globalThis.__nwwAvisoMs;
 });
+
+test('UNI-TF-01 tarefas no .md: seção final "## Tarefas" lida e gravada; no meio do texto continua texto', async () => {
+  const V = await import('../../src/core/vault.js');
+  const { textToHtml } = await import('../../src/core/markup.js');
+  // Ida e volta pelo arquivo.
+  const note = { ...M.makeNote({ title: 'Relatório', now: Date.parse('2026-12-19T10:00:00Z') }), content: textToHtml('Texto da nota'), tasks: [{ text: 'Levantar números', done: true }, { text: 'Revisar com a squad', done: false }] };
+  const file = V.noteFile(note);
+  assert.match(file, /Texto da nota\n\n## Tarefas\n- \[x\] Levantar números\n- \[ \] Revisar com a squad\n$/);
+  const read = V.readVault({ files: [{ path: 'Relatório.md', text: file, mtime: 1 }] }).data.notes[0];
+  assert.deepEqual(read.tasks, note.tasks);
+  assert.equal(read.content, note.content);
+  assert.equal(read.updatedAt, note.updatedAt); // verificação confere: não conta como edição por fora
+  // Arquivo antigo, sem tarefas: nada muda.
+  const plain = V.noteFile({ ...note, tasks: [] });
+  assert.ok(!plain.includes('## Tarefas'));
+  // "## Tarefas" no meio do texto, ou com linha que não é tarefa: continua texto.
+  assert.deepEqual(M.splitTasks('## Tarefas\n- [ ] a\n\n## Depois\ntexto').tasks, []);
+  assert.deepEqual(M.splitTasks('Intro\n## Tarefas\n- [ ] a\nlinha solta').tasks, []);
+  assert.deepEqual(M.splitTasks('Intro\n## Tarefas\n').tasks, []);
+  const s = M.splitTasks('Intro\n\n## Tarefas\n- [X] Feita\n* [ ] Aberta com acentuação\n\n');
+  assert.equal(s.text, 'Intro');
+  assert.deepEqual(s.tasks, [{ text: 'Feita', done: true }, { text: 'Aberta com acentuação', done: false }]);
+  // Só tarefas, sem texto.
+  assert.deepEqual(M.splitTasks('## Tarefas\n- [ ] só').text, '');
+  // Limites.
+  assert.equal(M.cleanTasks(Array.from({ length: 250 }, (_, i) => ({ text: `t${i}` }))).length, M.MAX_TASKS);
+  assert.equal(M.cleanTasks([{ text: 'x'.repeat(400) }])[0].text.length, M.MAX_TASK);
+  assert.deepEqual(M.cleanTasks([{ text: '  ' }, null, { text: 'ok', done: 'sim' }]), [{ text: 'ok', done: false }]);
+  assert.equal(M.taskProgressText({ tasks: [{ text: 'a', done: true }, { text: 'b', done: false }] }), '1 de 2 tarefas');
+  assert.equal(M.taskProgressText({ tasks: [] }), '');
+  assert.match(M.contentWithTasks({ content: '<p>x</p>', tasks: [{ text: '<b>a</b>', done: true }] }), /☑ &lt;b&gt;a&lt;\/b&gt;/);
+});
+
+test('UNI-TF-02 store: incluir, marcar, renomear, excluir, mover e concluir com tarefas; regras do Concluído', () => {
+  let t = Date.parse('2026-12-19T10:00:00Z');
+  const s = new NotesStore(M.emptyData(), { clock: () => (t += 1000), device: 'Mac' });
+  const n = s.createNote({ title: 'Relatório' });
+  s.addTask(n.id, 'Levantar');
+  s.addTask(n.id, 'Revisar');
+  s.addTask(n.id, 'Enviar');
+  assert.throws(() => s.addTask(n.id, '   '), StoreError);
+  s.toggleTask(n.id, 0, true);
+  assert.equal(M.taskProgressText(s.getNote(n.id)), '1 de 3 tarefas');
+  s.renameTask(n.id, 1, 'Revisar com a squad');
+  assert.equal(s.moveTask(n.id, 2, -1), 1);
+  assert.equal(s.moveTask(n.id, 0, -1), -1);
+  assert.deepEqual(s.getNote(n.id).tasks.map((x) => x.text), ['Levantar', 'Enviar', 'Revisar com a squad']);
+  s.deleteTask(n.id, 1);
+  assert.equal(s.getNote(n.id).tasks.length, 2);
+  s.undo();
+  assert.deepEqual(s.getNote(n.id).tasks.map((x) => x.text), ['Levantar', 'Enviar', 'Revisar com a squad']);
+  // Concluir com tarefas: tudo marcado e status Concluído num passo; Desfazer volta os dois.
+  s.completeTasksAndSetLane(n.id, 'done');
+  assert.equal(s.getNote(n.id).laneId, 'done');
+  assert.ok(s.getNote(n.id).tasks.every((x) => x.done));
+  // Nota em Concluído: não desmarca e não recebe tarefa nova.
+  assert.throws(() => s.toggleTask(n.id, 0, false), /Para desmarcar uma tarefa, mova a nota para outro status/);
+  assert.throws(() => s.addTask(n.id, 'Mais uma'), /Para incluir uma tarefa, mova a nota para outro status/);
+  s.undo();
+  assert.equal(s.getNote(n.id).laneId, 'todo');
+  assert.deepEqual(s.getNote(n.id).tasks.map((x) => x.done), [true, false, false]);
+  // Fora do Concluído, desmarca normalmente.
+  s.toggleTask(n.id, 0, false);
+  assert.equal(M.openTasks(s.getNote(n.id)).length, 3);
+});
+
+test('UNI-TF-03 tarefas mudadas nos dois computadores são juntadas; a busca encontra o texto da tarefa', async () => {
+  const { mergeTasks } = await import('../../src/core/merge.js');
+  const winner = { tasks: [{ text: 'A', done: true }, { text: 'B', done: false }] };
+  const loser = { tasks: [{ text: 'a', done: false }, { text: 'C', done: false }] };
+  assert.deepEqual(mergeTasks(winner, loser), [{ text: 'A', done: true }, { text: 'B', done: false }, { text: 'C', done: false }]);
+  assert.equal(mergeTasks(winner, { tasks: [] }), winner.tasks);
+  // merge(): a mesma nota mudada nos dois lados desde a base.
+  const base = new Map([['n1', '2026-12-19T10:00:00.000Z']]);
+  const mk = (upd, tasks) => ({ ...M.emptyData(), notes: [{ id: 'n1', title: 'T', content: '', tags: [], tasks, laneId: 'todo', notebookId: null, folderId: null, createdAt: '2026-12-19T09:00:00.000Z', updatedAt: upd, completedAt: null, updatedBy: '' }] });
+  const local = mk('2026-12-19T10:05:00.000Z', [{ text: 'A', done: true }]);
+  const remote = mk('2026-12-19T10:06:00.000Z', [{ text: 'A', done: false }, { text: 'Nova do outro', done: false }]);
+  const out = merge(local, remote, { base, now: Date.parse('2026-12-19T10:10:00Z') });
+  const merged = (out.data || out).notes.find((n) => n.id === 'n1');
+  assert.deepEqual(merged.tasks.map((x) => x.text), ['A', 'Nova do outro']);
+  // Busca.
+  const idx = new SearchIndex();
+  idx.set({ id: 'n2', title: 'Sem pista', content: '<p>nada</p>', tasks: [{ text: 'Enviar ao diretor', done: false }], laneId: 'todo', notebookId: null, folderId: null, updatedAt: '2026-12-19T10:00:00.000Z' });
+  assert.deepEqual(idx.search('diretor').map((r) => r.id), ['n2']);
+});

@@ -2,6 +2,7 @@
 // O índice é montado em lotes; uma busca feita antes de terminar recebe os resultados do
 // que já foi indexado mais uma varredura simples do resto, marcada como parcial.
 import { SearchIndex, terms, fold, searchText, excerpt } from '../core/search.js';
+import { contentWithTasks } from '../core/model.js';
 
 let index = new SearchIndex();
 let pending = [];
@@ -19,7 +20,7 @@ function scanPending(q, limit) {
   if (!wanted.length) return [];
   const out = [];
   for (const n of pending) {
-    const plain = searchText(n.content);
+    const plain = searchText(contentWithTasks(n));
     const hay = `${fold(n.title)} ${fold(plain)}`;
     let hits = 0;
     for (const t of wanted) if (hay.includes(t)) hits += 1;

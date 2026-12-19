@@ -3,7 +3,7 @@
 
 import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION,
+  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS,
 } from './model.js';
 import { installPeople } from './people.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
@@ -156,6 +156,10 @@ export class NotesStore {
       const c = patch.content.slice(0, MAX_CONTENT);
       if (c !== note.content) { next.content = c; changed = true; }
     }
+    if ('tasks' in patch) {
+      const t = cleanTasks(patch.tasks);
+      if (JSON.stringify(t) !== JSON.stringify(note.tasks || [])) { next.tasks = t; changed = true; }
+    }
     if ('laneId' in patch && LANE_IDS.includes(patch.laneId) && patch.laneId !== note.laneId) {
       next.laneId = patch.laneId;
       next.completedAt = patch.laneId === 'done' ? this.now() : null;
@@ -187,6 +191,77 @@ export class NotesStore {
     const before = note.laneId;
     const next = this.updateNote(id, { laneId: lane });
     this.pushUndo(`Status voltou para ${laneName(before)}`, () => this.updateNote(id, { laneId: before }));
+    return next;
+  }
+
+  // ---- tarefas dentro da nota --------------------------------------------------------------
+
+  tasksOf(id) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    return note.tasks || [];
+  }
+
+  /** Nova tarefa no fim. Nota em Concluído não recebe tarefa (o botão fica desativado). */
+  addTask(id, text) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    if (note.laneId === 'done') throw new StoreError('A nota está em Concluído. Para incluir uma tarefa, mova a nota para outro status.');
+    const t = cleanText(text, MAX_TASK);
+    if (!t) throw new StoreError('A tarefa não pode ficar vazia.');
+    const tasks = note.tasks || [];
+    if (tasks.length >= MAX_TASKS) throw new StoreError(`A nota já tem ${MAX_TASKS} tarefas, o máximo.`);
+    const next = this.updateNote(id, { tasks: [...tasks, { text: t, done: false }] });
+    this.pushUndo('Tarefa removida', () => this.updateNote(id, { tasks }));
+    return next;
+  }
+
+  /** Marca (done = true) ou desmarca. Nota em Concluído: não desmarca. */
+  toggleTask(id, index, done) {
+    const tasks = this.tasksOf(id);
+    if (!tasks[index]) throw new StoreError('Esta tarefa não existe mais.');
+    if (!done && this.getNote(id).laneId === 'done') {
+      throw new StoreError('A nota está em Concluído. Para desmarcar uma tarefa, mova a nota para outro status.');
+    }
+    if (tasks[index].done === done) return this.getNote(id);
+    return this.updateNote(id, { tasks: tasks.map((t, i) => (i === index ? { ...t, done } : t)) });
+  }
+
+  renameTask(id, index, text) {
+    const tasks = this.tasksOf(id);
+    if (!tasks[index]) throw new StoreError('Esta tarefa não existe mais.');
+    const t = cleanText(text, MAX_TASK);
+    if (!t) throw new StoreError('A tarefa não pode ficar vazia.');
+    return this.updateNote(id, { tasks: tasks.map((x, i) => (i === index ? { ...x, text: t } : x)) });
+  }
+
+  deleteTask(id, index) {
+    const tasks = this.tasksOf(id);
+    if (!tasks[index]) throw new StoreError('Esta tarefa não existe mais.');
+    const next = this.updateNote(id, { tasks: tasks.filter((_, i) => i !== index) });
+    this.pushUndo(`Tarefa ${tasks[index].text} voltou`, () => this.updateNote(id, { tasks }));
+    return next;
+  }
+
+  /** Muda a posição da tarefa (step -1 ou +1). Devolve a nova posição, ou -1 na ponta. */
+  moveTask(id, index, step) {
+    const tasks = this.tasksOf(id);
+    const to = index + step;
+    if (!tasks[index] || to < 0 || to >= tasks.length) return -1;
+    const list = tasks.slice();
+    const [t] = list.splice(index, 1);
+    list.splice(to, 0, t);
+    this.updateNote(id, { tasks: list });
+    return to;
+  }
+
+  /** Conclui todas as tarefas e leva a nota ao status, num só passo (um só Desfazer). */
+  completeTasksAndSetLane(id, laneId) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    const before = { laneId: note.laneId, tasks: note.tasks || [] };
+    const next = this.updateNote(id, { tasks: before.tasks.map((t) => ({ ...t, done: true })), laneId });
+    this.pushUndo(`Status voltou para ${laneName(before.laneId)} e as tarefas foram reabertas`, () => this.updateNote(id, before));
     return next;
   }
 

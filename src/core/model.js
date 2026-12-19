@@ -24,6 +24,8 @@ export const MAX_NAME = 100;
 export const MAX_TAG = 50;
 export const MAX_TAGS = 30;
 export const MAX_CONTENT = 1024 * 1024;
+export const MAX_TASKS = 200; // tarefas por nota
+export const MAX_TASK = 300; // caracteres por tarefa
 export const MAX_ID = 64;
 export const RECENT_COUNT = 10;
 
@@ -111,6 +113,75 @@ export function cleanTags(tags) {
   return out;
 }
 
+/** Tarefas da nota: [{ text, done }], sem vazias, com os limites. */
+export function cleanTasks(tasks) {
+  if (!Array.isArray(tasks)) return [];
+  const out = [];
+  for (const t of tasks) {
+    if (!t || typeof t !== 'object') continue;
+    const text = cleanText(t.text, MAX_TASK);
+    if (!text) continue;
+    out.push({ text, done: t.done === true });
+    if (out.length >= MAX_TASKS) break;
+  }
+  return out;
+}
+
+export function taskProgress(note) {
+  const tasks = (note && note.tasks) || [];
+  return { done: tasks.filter((t) => t.done).length, total: tasks.length };
+}
+
+export function openTasks(note) {
+  return ((note && note.tasks) || []).filter((t) => !t.done);
+}
+
+/** "2 de 5 tarefas" (ou "" sem tarefas). */
+export function taskProgressText(note) {
+  const { done, total } = taskProgress(note);
+  if (!total) return '';
+  return `${done} de ${total} ${total === 1 ? 'tarefa' : 'tarefas'}`;
+}
+
+const TASK_LINE = /^[-*] \[( |x|X)\] (.*)$/;
+
+/** Separa a seção final "## Tarefas" (só linhas "- [ ]" e "- [x]") do resto do texto.
+ *  Um "## Tarefas" no meio do texto, ou com outras linhas, continua sendo texto. */
+export function splitTasks(text) {
+  const src = String(text || '').replace(/\r\n?/g, '\n');
+  const lines = src.split('\n');
+  let h = -1;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (/^##\s+Tarefas\s*$/.test(lines[i])) { h = i; break; }
+  }
+  if (h === -1) return { text: src, tasks: [] };
+  const tasks = [];
+  for (const line of lines.slice(h + 1)) {
+    if (!line.trim()) continue;
+    const m = TASK_LINE.exec(line.trim());
+    if (!m) return { text: src, tasks: [] };
+    tasks.push({ text: m[2], done: m[1] !== ' ' });
+  }
+  if (!tasks.length) return { text: src, tasks: [] };
+  return { text: lines.slice(0, h).join('\n').replace(/\n+$/, ''), tasks: cleanTasks(tasks) };
+}
+
+const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Conteúdo da nota com as tarefas no fim (☐ aberta, ☑ concluída): busca e exportação. */
+export function contentWithTasks(note) {
+  const content = (note && note.content) || '';
+  const tasks = (note && note.tasks) || [];
+  if (!tasks.length) return content;
+  return `${content}<h2>Tarefas</h2><ul>${tasks.map((t) => `<li>${t.done ? '☑' : '☐'} ${escHtml(t.text)}</li>`).join('')}</ul>`;
+}
+
+/** Texto da seção de tarefas no .md. */
+export function tasksText(tasks) {
+  if (!tasks || !tasks.length) return '';
+  return ['## Tarefas', ...tasks.map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}`)].join('\n');
+}
+
 export function laneIndex(laneId) {
   const i = LANE_IDS.indexOf(laneId);
   return i === -1 ? 0 : i;
@@ -129,6 +200,7 @@ export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, fold
     title: cleanText(title, MAX_TITLE),
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     tags: [],
+    tasks: [],
     laneId: lane,
     notebookId: notebookId || null,
     folderId: notebookId ? null : folderId || null,
@@ -201,6 +273,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     title: cleanText(raw.title, MAX_TITLE),
     content,
     tags: cleanTags(raw.tags),
+    tasks: cleanTasks(raw.tasks),
     laneId: lane,
     notebookId,
     folderId,
