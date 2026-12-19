@@ -28,6 +28,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#conceitos">Conceitos</a></li>
 <li><a href="#home">Home (a tela inicial)</a></li>
 <li><a href="#ordem">Ordem das notas nas raias</a></li>
+<li><a href="#tarefas">Tarefas dentro da nota</a></li>
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#nota">A janela da nota</a></li>
@@ -100,6 +101,18 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 </tbody>
 </table>
 <p>O botão de três pontos ao lado de cada nota (<strong>Ações da nota</strong>) faz o mesmo para quem usa mouse ou toque. Arrastar nunca é necessário.</p>
+
+<h2 id="tarefas">Tarefas dentro da nota</h2>
+<p>Cada nota pode ter uma lista de tarefas, que aparece logo abaixo do Conteúdo, na seção <strong>Tarefas</strong>, com o progresso escrito (por exemplo, “Tarefas, 2 de 5 concluídas”). Nas tabelas de notas, o progresso aparece abaixo do título (“2 de 5 tarefas”).</p>
+<ul>
+<li>Para incluir, use o botão <strong>Nova tarefa</strong>, entre Inserir documento… e Mais ações. Digite e tecle <kbd>Enter</kbd>: a tarefa entra e outro campo se abre para a próxima. <kbd>Enter</kbd> com o campo vazio, ou <kbd>Esc</kbd>, fecha.</li>
+<li>Cada tarefa é uma caixa de marcar: <kbd>Espaço</kbd> marca ou desmarca.</li>
+<li>Com o foco na tarefa: <kbd>F2</kbd> edita o texto, <kbd>Delete</kbd> exclui, <kbd>Ctrl+Z</kbd> desfaz e <kbd>Ctrl+Shift+Seta para cima</kbd> ou <kbd>para baixo</kbd> muda a ordem. O botão “…” de cada tarefa tem as mesmas ações.</li>
+<li>Ao mover para <strong>Concluído</strong> uma nota com tarefas abertas (pelo campo Status, pelo menu Ações ou por <kbd>Alt+Shift+Seta</kbd>), a ferramenta pergunta: <strong>Cancelar</strong> não muda nada; <strong>Concluir as tarefas e mover</strong> marca todas e move a nota. <kbd>Ctrl+Z</kbd> desfaz os dois juntos.</li>
+<li>Numa nota em Concluído, as tarefas não podem ser desmarcadas nem é possível incluir tarefa nova. Para isso, mova a nota para outro status.</li>
+<li>No arquivo .md, as tarefas ficam no fim, numa seção “## Tarefas”, com “- [ ]” para abertas e “- [x]” para concluídas, o padrão do Markdown. Dá para marcar uma tarefa em outro editor, e a ferramenta mostra a mudança.</li>
+<li>A busca encontra a nota pelo texto das tarefas, e a exportação para Word e HTML mostra as tarefas com ☐ e ☑.</li>
+</ul>
 
 <h2 id="ordem">Ordem das notas nas raias</h2>
 <p>Na Home e na tela Notas, o campo <strong>Ordem</strong> escolhe como as notas aparecem em cada raia: <strong>Ordem manual</strong> (a sua, mudada com <kbd>Ctrl+Shift+Setas</kbd>), <strong>Alteradas recentemente</strong>, <strong>Mais novas primeiro</strong> ou <strong>Mais antigas primeiro</strong> (pela data de criação). A escolha fica lembrada e vale para as duas telas. Numa ordem automática, a posição não muda com <kbd>Ctrl+Shift+Setas</kbd>: a ferramenta avisa para escolher Ordem manual, e a sua ordem manual continua guardada.</p>

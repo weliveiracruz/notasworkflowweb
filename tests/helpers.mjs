@@ -1,5 +1,5 @@
 // Ajudantes dos testes de navegador.
-import { promises as fs, readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
+import { promises as fs, readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, rmSync, readdirSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { readVault } from '../src/core/vault.js';
@@ -33,6 +33,7 @@ export function seed({ notes = [], notebooks = [], folders = [], now = Date.now(
         title: n.title,
         content: n.content || '',
         tags: [],
+        tasks: n.tasks || [],
         laneId: n.laneId || 'todo',
         notebookId: n.notebookId || null,
         folderId: n.folderId || null,
@@ -77,6 +78,19 @@ export function readData() {
   }
   if (!existsSync(DATA_FILE)) return null;
   return JSON.parse(readFileSync(DATA_FILE, 'utf8'));
+}
+
+/** Texto do .md de uma nota solta (na raiz da pasta notas). */
+export function readNoteFile(title) {
+  return readFileSync(path.join(VAULT_DIR, `${title}.md`), 'utf8');
+}
+
+/** Grava o .md de uma nota solta como um editor de fora faria (data de alteração mais nova). */
+export function writeNoteFile(title, text) {
+  const f = path.join(VAULT_DIR, `${title}.md`);
+  writeFileSync(f, text);
+  const later = new Date(Date.now() + 5000);
+  utimesSync(f, later, later);
 }
 
 export const PEOPLE_DIR = path.join(DATA_DIR, 'pessoas');

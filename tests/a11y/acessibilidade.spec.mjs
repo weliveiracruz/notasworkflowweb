@@ -264,14 +264,14 @@ test('ACE-10 ordem de tabulação da nota (2.4.3) e foco visível (2.4.7)', asyn
   await createNote(page, 'Ordem');
   await page.locator('input.campo-titulo').focus();
   const order = [];
-  for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     const info = await activeInfo(page);
     order.push(info.tag === 'TEXTAREA' ? 'Conteúdo' : info.className.includes('campo-titulo') ? 'Título' : info.tag === 'SELECT' ? 'Status' : info.text || info.tag);
     const ring = await page.evaluate(() => { const st = getComputedStyle(document.activeElement); return parseFloat(st.outlineWidth) >= 2 || st.boxShadow !== 'none'; });
     expect(ring, `foco visível em ${order[order.length - 1]}`).toBe(true);
     await page.keyboard.press('Tab');
   }
-  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Visualizar', 'Inserir documento…', 'Mais ações', 'Fechar']);
+  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Visualizar', 'Inserir documento…', 'Nova tarefa', 'Mais ações', 'Fechar']);
 });
 
 test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async ({ page }) => {
@@ -560,4 +560,18 @@ test('ACE-23 Squads e cargos: axe WCAG 2.2 A/AA nas telas e janelas, alvos de 24
     await page.waitForTimeout(150);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(320);
   }
+});
+
+test('ACE-TF axe na nota com tarefas, no campo Nova tarefa e na janela de tarefas abertas', async ({ page }) => {
+  seed({ notes: [{ title: 'Com tarefas', laneId: 'inprogress', tasks: [{ text: 'Feita', done: true }, { text: 'Aberta', done: false }] }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Com tarefas' }).click();
+  const dlg = page.locator('dialog.janela-nota');
+  await expect(dlg.getByRole('heading', { name: 'Tarefas, 1 de 2 concluídas' })).toBeVisible();
+  await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
+  await axe(page, 'Nota com tarefas');
+  await page.keyboard.press('Escape');
+  await dlg.getByRole('combobox', { name: 'Status' }).selectOption({ label: 'Concluído' });
+  await expect(page.getByRole('heading', { name: 'Concluir a nota com tarefas abertas?' })).toBeVisible();
+  await axe(page, 'Janela de tarefas abertas');
 });

@@ -12,7 +12,8 @@ import { attachRichPaste } from '../richText.js';
 import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dates.js';
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
-import { deleteNoteFlow } from '../actions.js';
+import { deleteNoteFlow, checkOpenTasks, showUndo } from '../actions.js';
+import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
 const SHORTCUT_LABEL = { bold: 'Ctrl+B', italic: 'Ctrl+I' };
@@ -89,6 +90,8 @@ export function renderEditor(ctx, main, params, noteId) {
   const insertInput = h('input', { type: 'file', hidden: true, accept: '.docx,.pptx,.txt,.md,.html,.htm,.eml' });
   const insertBtn = h('button', { type: 'button', class: 'botao secundario' }, 'Inserir documento…');
   const status = h('p', { class: 'situacao', id: 'situacao-salvamento' });
+  // Tarefas: seção abaixo do Conteúdo e botão Nova tarefa entre Inserir documento… e Mais ações.
+  const tasks = tasksSection(ctx, noteId, { beforeChange: () => commit() });
   const backBtn = h('button', { type: 'button', class: 'botao primario' }, 'Fechar');
 
   // ---- situação do salvamento (sem anúncio, sem foco) ----------------------------------
@@ -136,6 +139,7 @@ export function renderEditor(ctx, main, params, noteId) {
   function markDeleted() {
     deleted = true;
     for (const el of [titleInput, laneSelect, textarea, placeBtn, insertBtn, ...fmtButtons]) el.disabled = true;
+    tasks.setDisabled(true);
     paintStatus();
     announceError('Esta nota foi excluída.');
   }
@@ -148,11 +152,25 @@ export function renderEditor(ctx, main, params, noteId) {
     document.title = `${t} — Notas Workflow`;
     scheduleCommit();
   });
-  laneSelect.addEventListener('change', () => {
+  laneSelect.addEventListener('change', async () => {
     commit();
-    store.updateNote(noteId, { laneId: laneSelect.value });
+    const cur = store.getNote(noteId);
+    const target = laneSelect.value;
+    // Concluído com tarefas abertas: pergunta antes (Cancelar volta o campo para o status anterior).
+    const how = await checkOpenTasks(ctx, cur, target);
+    if (!how) { laneSelect.value = cur.laneId; laneSelect.focus(); return; }
+    if (how === 'complete') {
+      store.completeTasksAndSetLane(noteId, target);
+      const msg = `Tarefas concluídas e status atualizado para ${laneName(target)}`;
+      announce(msg);
+      showUndo(ctx, `${msg}.`);
+    } else {
+      store.updateNote(noteId, { laneId: target });
+      announce(`Status atualizado para ${laneName(target)}`);
+    }
     paintUpdated();
-    announce(`Status atualizado para ${laneName(laneSelect.value)}`);
+    tasks.refresh();
+    laneSelect.focus();
   });
   placeBtn.addEventListener('click', async () => {
     commit();
@@ -263,7 +281,8 @@ export function renderEditor(ctx, main, params, noteId) {
       h('label', { for: contentId }, 'Conteúdo'),
       textarea,
       h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
-    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, actions),
+    tasks.section,
+    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, actions),
     preview,
     status,
     h('div', { class: 'linha-botoes' }, backBtn));
@@ -297,6 +316,11 @@ export function renderEditor(ctx, main, params, noteId) {
         placeValue.textContent = store.placeLabel(cur);
       }
       if (change.type === 'places-changed') placeValue.textContent = store.placeLabel(cur);
+      // Tarefas mudadas por fora, por Desfazer ou pelo status: redesenha sem perder o foco.
+      if (change.type === 'external' || change.type === 'loaded' || change.type === 'undo' || (change.ids && change.ids.includes(noteId))) {
+        if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
+        tasks.refresh();
+      }
       paintUpdated();
     },
   };

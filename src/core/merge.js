@@ -3,13 +3,31 @@
 // (deleted); a ordem das listas vem do lado que a mudou por último; quando a mesma nota
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
-import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE } from './model.js';
+import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE, cleanTasks } from './model.js';
 
 
 const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation'], ['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level'], ['companies', 'company']];
 
 function stamp(x) {
   return parseIso(x && x.updatedAt) || 0;
+}
+
+/** Tarefas da mesma nota mudadas nos dois computadores: fica a lista de quem venceu, mais as
+ *  tarefas que só existem do outro lado (por texto). A marcação de quem venceu prevalece. */
+export function mergeTasks(winner, loser) {
+  const a = (winner && winner.tasks) || [];
+  const b = (loser && loser.tasks) || [];
+  if (!b.length) return a;
+  const key = (t) => t.text.trim().toLocaleLowerCase('pt-BR');
+  const have = new Set(a.map(key));
+  const extra = b.filter((t) => !have.has(key(t)));
+  return extra.length ? cleanTasks([...a, ...extra]) : a;
+}
+
+/** A nota vencedora com as tarefas juntadas, se as listas diferem. */
+function withMergedTasks(winner, loser) {
+  const tasks = mergeTasks(winner, loser);
+  return tasks === (winner.tasks || []) ? winner : { ...winner, tasks };
 }
 
 function mergeTombstones(a, b, now) {
@@ -62,6 +80,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
+          if (key === 'notes' && bothChanged) chosen = withMergedTasks(chosen, chosen === l ? r : l);
           const differs = key === 'notes' ? l.title !== r.title || l.content !== r.content : l.content !== r.content || l.date !== r.date;
           if (bothChanged && differs) {
             const loser = chosen === l ? r : l;
@@ -207,12 +226,16 @@ export function applyPartial(local, partial, { base = null, device = '', remoteD
           conflicts.push({ id: r.id, winner: 'remote' });
           add.push({ ...l, id: newId(), title: cleanText(`${l.title} (versão de ${device || 'este computador'})`, MAX_TITLE), updatedAt: nowIso(now) });
         }
-      }
-      local.notes[i] = r;
+        local.notes[i] = bs && ls !== bs && rs !== bs ? withMergedTasks(r, l) : r;
+      } else local.notes[i] = r;
       touched.push(r.id);
       changed = true;
     } else if (base && rs !== ls) {
       const bs = parseIso(base.get(r.id)) || 0;
+      if (bs && ls !== bs && rs !== bs) {
+        const m = withMergedTasks(l, r);
+        if (m !== l) { local.notes[i] = m; touched.push(r.id); changed = true; }
+      }
       if (bs && ls !== bs && rs !== bs && (l.title !== r.title || l.content !== r.content)) {
         conflicts.push({ id: r.id, winner: 'local' });
         add.push({ ...r, id: newId(), title: cleanText(`${r.title} (versão de ${remoteDevice || r.updatedBy || 'outro computador'})`, MAX_TITLE), updatedAt: nowIso(now) });
@@ -305,7 +328,7 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
         conflicts.push({ id: r.id, winner: localWins ? 'local' : 'remote' });
         add.push({ ...loser, id: newId(), title: cleanText(`${loser.title} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now) });
       }
-      if (!localWins) local.notes[i] = r;
+      local.notes[i] = localWins ? withMergedTasks(l, r) : withMergedTasks(r, l);
     } else {
       local.notes[i] = r;
     }

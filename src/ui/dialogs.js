@@ -588,3 +588,25 @@ export function menuButton({ label, ariaLabel, items, className = 'botao secunda
   });
   return wrap;
 }
+
+/** Mover para Concluído com tarefas abertas: 'complete' (concluir tarefas e mover) ou undefined (cancelar). */
+export function openTasksDialog(note, open) {
+  return modal({
+    title: 'Concluir a nota com tarefas abertas?',
+    isConfirm: true,
+    build(close) {
+      const msgId = nextId('msg');
+      const n = open.length;
+      const no = h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar');
+      const yes = h('button', { type: 'button', class: 'botao primario', onclick: () => close('complete') }, 'Concluir as tarefas e mover');
+      const body = h('div', {},
+        h('p', { id: msgId }, `A nota ${note.title || 'Sem título'} tem ${n} ${n === 1 ? 'tarefa aberta' : 'tarefas abertas'}:`),
+        h('ul', { class: 'lista-tarefas-abertas' }, ...open.slice(0, 20).map((t) => h('li', {}, t.text)),
+          n > 20 ? h('li', {}, `e mais ${n - 20}`) : null),
+        h('p', {}, 'Concluir marca todas as tarefas e move a nota para Concluído. Ctrl+Z desfaz os dois.'),
+        buttons(no, yes));
+      setTimeout(() => body.closest('dialog') && body.closest('dialog').setAttribute('aria-describedby', msgId));
+      return { body, initialFocus: no };
+    },
+  });
+}

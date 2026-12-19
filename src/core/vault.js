@@ -22,7 +22,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { fold } from './search.js';
 import {
   LANES, LANE_IDS, DEFAULT_LANE, isValidId, parseIso, cleanText, cleanTags, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS,
+  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS, splitTasks, tasksText,
 } from './model.js';
 
 export const VAULT_DIR = 'notas';
@@ -154,10 +154,18 @@ const bodyCache = new WeakMap();
 export function noteBody(note) {
   let b = bodyCache.get(note);
   if (b === undefined) {
-    b = htmlToText(note.content || '').replace(/\r\n?/g, '\n');
+    b = withTasks(htmlToText(note.content || '').replace(/\r\n?/g, '\n'), note.tasks);
     bodyCache.set(note, b);
   }
   return b;
+}
+
+/** Texto da nota com a seção "## Tarefas" no fim, quando houver tarefas. */
+function withTasks(text, tasks) {
+  const t = tasksText(tasks);
+  if (!t) return text;
+  const base = text.replace(/\n+$/, '');
+  return base ? `${base}\n\n${t}` : t;
 }
 
 const fileCache = new WeakMap();
@@ -225,12 +233,14 @@ export function placeFile(kind, item) {
  */
 /** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
 function parseNoteText(f) {
-  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta) return f.parsed;
+  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta && Array.isArray(f.parsed.tasks)) return f.parsed;
   const { meta, body, hasMeta } = parseFrontMatter(f.text);
-  const content = body ? textToHtml(body).slice(0, MAX_CONTENT) : '';
-  const written = htmlToText(content);
+  // A seção final "## Tarefas" vira a lista de tarefas; o resto é o conteúdo.
+  const split = splitTasks(body);
+  const content = split.text ? textToHtml(split.text).slice(0, MAX_CONTENT) : '';
+  const written = withTasks(htmlToText(content), split.tasks);
   // Na maioria dos arquivos gravados pela ferramenta o texto volta igual: não guarda de novo.
-  f.parsed = { meta, body, hasMeta, content, written: written === body ? null : written };
+  f.parsed = { meta, body, hasMeta, content, tasks: split.tasks, written: written === body ? null : written };
   return f.parsed;
 }
 
@@ -330,7 +340,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const mtimeIso = new Date(Number(f.mtime) || now).toISOString();
     const created = isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso);
     let updated = isoOr(meta.atualizada, hasMeta ? created : mtimeIso);
-    const { content } = parsed;
+    const { content, tasks } = parsed;
     // O que este arquivo diz agora (do jeito que a ferramenta gravaria).
     const writtenBody = parsed.written === null ? body : parsed.written;
     // A verificação só depende do texto e do lugar do arquivo: guardada junto (cache).
@@ -345,7 +355,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     if (edited) updated = isoAfter(updated, f.mtime);
     const completedAt = laneId === 'done' ? isoOr(meta.concluida, updated) : null;
     notes.push({
-      id, title, content, tags, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,
+      id, title, content, tags, tasks, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,
       notebookId, folderId, createdAt: created, updatedAt: updated, completedAt,
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
     });
