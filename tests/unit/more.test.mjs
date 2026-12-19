@@ -450,3 +450,76 @@ test('UNI-TF-03 tarefas mudadas nos dois computadores são juntadas; a busca enc
   idx.set({ id: 'n2', title: 'Sem pista', content: '<p>nada</p>', tasks: [{ text: 'Enviar ao diretor', done: false }], laneId: 'todo', notebookId: null, folderId: null, updatedAt: '2026-12-19T10:00:00.000Z' });
   assert.deepEqual(idx.search('diretor').map((r) => r.id), ['n2']);
 });
+
+test('UNI-VC-01 situação do vencimento: atrasada, hoje, amanhã, próximos 7 dias e depois; viradas e horário de verão', () => {
+  const n = (dueDate, laneId = 'todo') => ({ dueDate, laneId });
+  assert.deepEqual(M.dueState(n('2026-12-18'), '2026-12-19'), { kind: 'overdue', days: 1 });
+  assert.deepEqual(M.dueState(n('2026-12-19'), '2026-12-19'), { kind: 'today', days: 0 });
+  assert.deepEqual(M.dueState(n('2026-12-20'), '2026-12-19'), { kind: 'tomorrow', days: 1 });
+  assert.deepEqual(M.dueState(n('2026-12-26'), '2026-12-19'), { kind: 'week', days: 7 });
+  assert.deepEqual(M.dueState(n('2026-12-27'), '2026-12-19'), { kind: 'later', days: 8 });
+  // Virada de mês e de ano.
+  assert.deepEqual(M.dueState(n('2027-01-01'), '2026-12-31'), { kind: 'tomorrow', days: 1 });
+  assert.deepEqual(M.dueState(n('2026-11-30'), '2026-12-01'), { kind: 'overdue', days: 1 });
+  assert.deepEqual(M.dueState(n('2028-03-01'), '2028-02-28'), { kind: 'week', days: 2 }); // ano bissexto
+  // Horário de verão (mudança de hora não muda a conta de dias).
+  assert.equal(M.daysBetween('2026-03-07', '2026-03-09'), 2);
+  assert.equal(M.daysBetween('2026-10-31', '2026-11-02'), 2);
+  // Textos sempre escritos.
+  assert.equal(M.dueText(n('2026-12-16'), '2026-12-19'), 'Atrasada há 3 dias (venceu em 16/12/2026)');
+  assert.equal(M.dueText(n('2026-12-18'), '2026-12-19'), 'Atrasada há 1 dia (venceu em 18/12/2026)');
+  assert.equal(M.dueText(n('2026-12-19'), '2026-12-19'), 'Vence hoje (19/12/2026)');
+  assert.equal(M.dueText(n('2026-12-20'), '2026-12-19'), 'Vence amanhã (20/12/2026)');
+  assert.equal(M.dueText(n('2026-12-24'), '2026-12-19'), 'Vence em 5 dias (24/12/2026)');
+  assert.equal(M.dueText(n('2027-02-10'), '2026-12-19'), 'Vence em 10/02/2027');
+  assert.equal(M.dueText(n(null), '2026-12-19'), '');
+  // Datas válidas e inválidas.
+  assert.equal(M.cleanDue('2026-12-22'), '2026-12-22');
+  for (const bad of ['2026-02-30', '22/12/2026', '2026-13-01', '', null, 20261222, '1800-01-01']) assert.equal(M.cleanDue(bad), null, String(bad));
+  assert.match(M.todayKey(Date.parse('2026-12-19T15:00:00Z')), /^2026-12-19$/);
+});
+
+test('UNI-VC-02 nota concluída não conta como atrasada nem a vencer', () => {
+  const done = { dueDate: '2026-12-10', laneId: 'done' };
+  assert.equal(M.dueState(done, '2026-12-19'), null);
+  assert.equal(M.isDueSoon(done, '2026-12-19'), false);
+  assert.equal(M.dueText(done, '2026-12-19'), 'Vencimento: 10/12/2026');
+  assert.equal(M.isDueSoon({ dueDate: '2026-12-10', laneId: 'blocked' }, '2026-12-19'), true);
+  assert.equal(M.isDueSoon({ dueDate: '2026-12-27', laneId: 'todo' }, '2026-12-19'), false);
+});
+
+test('UNI-VC-03 .md grava e lê vence_em; data inválida é ignorada; notas sem data não mudam', async () => {
+  const V = await import('../../src/core/vault.js');
+  const base = M.makeNote({ title: 'Prazo', now: Date.parse('2026-12-19T10:00:00Z') });
+  const withDue = { ...base, dueDate: '2026-12-22' };
+  const file = V.noteFile(withDue);
+  assert.match(file, /\nvence_em: 2026-12-22\n/);
+  const back = V.readVault({ files: [{ path: 'Prazo.md', text: file, mtime: 1 }] }).data.notes[0];
+  assert.equal(back.dueDate, '2026-12-22');
+  assert.equal(back.updatedAt, withDue.updatedAt); // a verificação confere
+  // Sem data: o arquivo é igual ao de antes da funcionalidade (sem a linha e com a mesma verificação).
+  assert.ok(!V.noteFile(base).includes('vence_em'));
+  // Data inválida escrita por fora: ignorada.
+  const bad = V.readVault({ files: [{ path: 'Prazo.md', text: file.replace('2026-12-22', '2026-02-31'), mtime: 2 }] }).data.notes[0];
+  assert.equal(bad.dueDate, null);
+  // Store: definir, remover e desfazer.
+  let t = Date.parse('2026-12-19T10:00:00Z');
+  const s = new NotesStore(M.emptyData(), { clock: () => (t += 1000), device: 'Mac' });
+  const n = s.createNote({ title: 'X' });
+  s.setDue(n.id, '2026-12-24');
+  assert.equal(s.getNote(n.id).dueDate, '2026-12-24');
+  assert.throws(() => s.setDue(n.id, '2026-02-30'), StoreError);
+  s.setDue(n.id, null);
+  assert.equal(s.getNote(n.id).dueDate, null);
+  s.undo();
+  assert.equal(s.getNote(n.id).dueDate, '2026-12-24');
+});
+
+test('UNI-VC-04 ordem "Vencimento mais próximo": sem data no fim; empate na ordem manual', () => {
+  const notes = [
+    { id: 'a', dueDate: null }, { id: 'b', dueDate: '2026-12-25' }, { id: 'c', dueDate: '2026-12-20' },
+    { id: 'd', dueDate: '2026-12-25' }, { id: 'e', dueDate: null },
+  ];
+  assert.deepEqual(M.sortNotes(notes, 'due').map((n) => n.id), ['c', 'b', 'd', 'a', 'e']);
+  assert.equal(M.sortName('due'), 'Vencimento mais próximo');
+});

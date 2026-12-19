@@ -29,6 +29,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#home">Home (a tela inicial)</a></li>
 <li><a href="#ordem">Ordem das notas nas raias</a></li>
 <li><a href="#tarefas">Tarefas dentro da nota</a></li>
+<li><a href="#vencimento">Data de vencimento</a></li>
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#nota">A janela da nota</a></li>
@@ -112,6 +113,17 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Numa nota em Concluído, as tarefas não podem ser desmarcadas (para isso, mova a nota para outro status), e a tarefa nova já entra marcada.</li>
 <li>No arquivo .md, as tarefas ficam no fim, numa seção “## Tarefas”, com “- [ ]” para abertas e “- [x]” para concluídas, o padrão do Markdown. Dá para marcar uma tarefa em outro editor, e a ferramenta mostra a mudança.</li>
 <li>A busca encontra a nota pelo texto das tarefas, e a exportação para Word e HTML mostra as tarefas com ☐ e ☑.</li>
+</ul>
+
+<h2 id="vencimento">Data de vencimento</h2>
+<p>Cada nota pode ter uma data de vencimento (só a data, sem hora).</p>
+<ul>
+<li>Na nota, <strong>Mais ações &gt; Vence em…</strong> abre a janela com o campo de data. <strong>Salvar</strong> grava; <strong>Remover data</strong> aparece quando a nota já tem data.</li>
+<li>Com data, a nota mostra a seção <strong>Vencimento</strong> logo depois das Tarefas, com a situação escrita (por exemplo, “Vence amanhã (20/12/2026)” ou “Atrasada há 2 dias (venceu em 17/12/2026)”) e os botões <strong>Alterar data…</strong> e <strong>Remover data</strong>. <kbd>Ctrl+Z</kbd> desfaz.</li>
+<li>Nas tabelas da Home, de Notas e da Busca, o vencimento aparece escrito abaixo do título da nota.</li>
+<li>Na Home, o cartão <strong>Atrasadas e próximos 7 dias</strong> mostra quantas notas estão atrasadas ou vencem nos próximos 7 dias. Acionar o cartão leva o foco à lista dessas notas, acima das raias, do vencimento mais antigo ao mais novo. Notas em Concluído nunca contam como atrasadas nem a vencer.</li>
+<li>No campo <strong>Ordem</strong>, a opção <strong>Vencimento mais próximo</strong> ordena as raias pela data, com as notas sem data no fim.</li>
+<li>No arquivo .md, a data fica na linha <code>vence_em: 2026-12-22</code>. Mudar a data em outro editor aparece na ferramenta.</li>
 </ul>
 
 <h2 id="ordem">Ordem das notas nas raias</h2>

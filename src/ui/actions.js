@@ -2,9 +2,9 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText, dueText, dueState, dueLabel } from '../core/model.js';
 import { announce, announceError } from './announce.js';
-import { confirmDialog, placeDialog, menuButton, openTasksDialog } from './dialogs.js';
+import { confirmDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
 
@@ -182,7 +182,9 @@ export function noteRow(ctx, note, opts = {}) {
   return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
-      note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null),
+      note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
+      // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
+      note.dueDate ? dueLine(note) : null),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
     h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),
@@ -235,4 +237,22 @@ export function sortControl(ctx, onChange) {
 export function fixedOrderMessage(ctx) {
   const s = ctx.prefs.noteSort;
   return s && s !== 'manual' ? `As notas estão em ${sortName(s)}. Para mudar a posição, escolha Ordem manual` : false;
+}
+
+/** Linha do vencimento nas tabelas e na nota. O texto diz tudo; a cor e o ícone só reforçam. */
+export function dueLine(note) {
+  const st = dueState(note);
+  const kind = st ? st.kind : 'done';
+  return h('span', { class: `cartao-vencimento vencimento-${kind}` }, ' ', icon('calendar'), ` ${dueText(note)}`);
+}
+
+/** Mais ações > Vence em…: define, muda ou remove a data, com anúncio e Desfazer. */
+export async function editDueFlow(ctx, note) {
+  const answer = await dueDialog(note);
+  if (answer === undefined) return null;
+  const next = ctx.store.setDue(note.id, answer);
+  const msg = answer ? `Vencimento definido para ${dueLabel(answer)}. ${dueText(next)}` : 'Data de vencimento removida';
+  announce(msg);
+  showUndo(ctx, answer ? `Vencimento definido para ${dueLabel(answer)}.` : 'Data de vencimento removida.');
+  return next;
 }

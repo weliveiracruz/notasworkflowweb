@@ -575,3 +575,22 @@ test('ACE-TF axe na nota com tarefas, no campo Nova tarefa e na janela de tarefa
   await expect(page.getByRole('heading', { name: 'Concluir a nota com tarefas abertas?' })).toBeVisible();
   await axe(page, 'Janela de tarefas abertas');
 });
+
+test('ACE-VC axe na Home com vencimentos, na nota com a seção Vencimento e na janela Vence em', async ({ page }) => {
+  const d = new Date(); d.setDate(d.getDate() - 1);
+  const ontem = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  seed({ notes: [{ title: 'Com prazo', dueDate: ontem }, { title: 'Sem prazo' }] });
+  await openApp(page);
+  await expect(page.locator('#vencimentos')).toBeVisible();
+  await axe(page, 'Home com vencimentos');
+  // 320 px: sem rolagem lateral da página com o quinto cartão e a lista.
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('section.coluna-todo a.cartao-titulo', { hasText: 'Com prazo' }).click();
+  await expect(page.locator('dialog.janela-nota section.vencimento')).toBeVisible();
+  await axe(page, 'Nota com vencimento');
+  await page.getByRole('button', { name: 'Alterar data…' }).click();
+  await expect(page.getByRole('heading', { name: 'Vence em' })).toBeVisible();
+  await axe(page, 'Janela Vence em');
+});

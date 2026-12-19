@@ -35,6 +35,7 @@ export const NOTE_SORTS = [
   { id: 'updated', name: 'Alteradas recentemente' },
   { id: 'newest', name: 'Mais novas primeiro' },
   { id: 'oldest', name: 'Mais antigas primeiro' },
+  { id: 'due', name: 'Vencimento mais próximo' },
 ];
 
 export function sortName(sort) {
@@ -111,6 +112,71 @@ export function cleanTags(tags) {
     if (out.length >= MAX_TAGS) break;
   }
   return out;
+}
+
+// ---- vencimento (só a data, sem hora: não sofre com fuso nem horário de verão) ----------------
+
+const DUE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+export const DUE_SOON_DAYS = 7;
+
+/** "AAAA-MM-DD" válido, ou null. */
+export function cleanDue(v) {
+  if (typeof v !== 'string') return null;
+  const m = DUE_RE.exec(v.trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d || y < 1900 || y > 2999) return null;
+  return v.trim();
+}
+
+/** Data de hoje no computador, "AAAA-MM-DD". */
+export function todayKey(now = Date.now()) {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Dias de a até b (datas "AAAA-MM-DD"), contados em UTC: horário de verão não muda a conta. */
+export function daysBetween(a, b) {
+  const t = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(b) - t(a)) / 86400000);
+}
+
+/** "22/12/2026". */
+export function dueLabel(due) {
+  const [y, m, d] = due.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** Situação do vencimento: null (sem data ou nota concluída) ou { kind, days }.
+ *  kind: overdue (atrasada), today, tomorrow, week (até 7 dias) ou later. */
+export function dueState(note, today = todayKey()) {
+  if (!note || !note.dueDate || note.laneId === 'done') return null;
+  const days = daysBetween(today, note.dueDate);
+  if (days < 0) return { kind: 'overdue', days: -days };
+  if (days === 0) return { kind: 'today', days: 0 };
+  if (days === 1) return { kind: 'tomorrow', days: 1 };
+  if (days <= DUE_SOON_DAYS) return { kind: 'week', days };
+  return { kind: 'later', days };
+}
+
+/** Atrasada ou vencendo nos próximos 7 dias (concluídas ficam de fora). */
+export function isDueSoon(note, today = todayKey()) {
+  const s = dueState(note, today);
+  return Boolean(s && s.kind !== 'later');
+}
+
+/** Texto do vencimento, sempre escrito (nunca só cor). "" sem data. */
+export function dueText(note, today = todayKey()) {
+  if (!note || !note.dueDate) return '';
+  const date = dueLabel(note.dueDate);
+  const s = dueState(note, today);
+  if (!s) return `Vencimento: ${date}`;
+  if (s.kind === 'overdue') return `Atrasada há ${s.days} ${s.days === 1 ? 'dia' : 'dias'} (venceu em ${date})`;
+  if (s.kind === 'today') return `Vence hoje (${date})`;
+  if (s.kind === 'tomorrow') return `Vence amanhã (${date})`;
+  if (s.kind === 'week') return `Vence em ${s.days} dias (${date})`;
+  return `Vence em ${date}`;
 }
 
 /** Tarefas da nota: [{ text, done }], sem vazias, com os limites. */
@@ -201,6 +267,7 @@ export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, fold
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     tags: [],
     tasks: [],
+    dueDate: null,
     laneId: lane,
     notebookId: notebookId || null,
     folderId: notebookId ? null : folderId || null,
@@ -274,6 +341,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     content,
     tags: cleanTags(raw.tags),
     tasks: cleanTasks(raw.tasks),
+    dueDate: cleanDue(raw.dueDate),
     laneId: lane,
     notebookId,
     folderId,
@@ -382,6 +450,11 @@ export function filterNotes(notes, notebooks, filter) {
 /** Notas numa ordem automática (cópia); na ordem manual, a própria lista. Empate: ordem manual. */
 export function sortNotes(notes, sort) {
   if (!sort || sort === 'manual' || !NOTE_SORTS.some((s) => s.id === sort)) return notes;
+  if (sort === 'due') {
+    // Vencimento mais próximo primeiro; sem data no fim; empate na ordem manual.
+    const k = (n) => (n.dueDate ? n.dueDate : '9999-99-99');
+    return notes.map((n, i) => [n, k(n), i]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[2] - b[2])).map(([n]) => n);
+  }
   const key = sort === 'updated' ? (n) => parseIso(n.updatedAt) || 0 : (n) => parseIso(n.createdAt) || 0;
   const dir = sort === 'oldest' ? 1 : -1;
   return notes.map((n, i) => [n, key(n), i]).sort((a, b) => (a[1] - b[1]) * dir || a[2] - b[2]).map(([n]) => n);

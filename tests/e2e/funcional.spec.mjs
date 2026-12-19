@@ -715,7 +715,7 @@ test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota,
   await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
   await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
   // As raias ficam uma embaixo da outra
-  const boxes = await page.locator('section.coluna').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  const boxes = await page.locator('section.coluna:not(.coluna-vencimentos)').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
   expect(boxes).toEqual([...boxes].sort((x, y) => x - y));
   expect(new Set(boxes).size).toBe(4);
   await page.goto('/#/notas?status=todo');
@@ -1314,7 +1314,7 @@ test('FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marc
   await expect(dlg).toBeVisible();
   // Sem tarefas: a seção não aparece; o botão fica entre Inserir documento… e Mais ações.
   await expect(dlg.locator('section.tarefas')).toBeHidden();
-  const order = await dlg.locator('.linha-botoes').first().locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
+  const order = await dlg.locator('.formulario-nota > .linha-botoes').first().locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
   expect(order.slice(order.indexOf('Inserir documento…'), order.indexOf('Inserir documento…') + 3)).toEqual(['Inserir documento…', 'Nova tarefa', 'Mais ações']);
   await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
   const field = dlg.getByRole('textbox', { name: 'Nova tarefa' });
@@ -1461,4 +1461,117 @@ test('FUN-TF-04 tarefa marcada por fora no .md aparece na ferramenta; a busca ac
   await page.getByRole('searchbox', { name: 'Buscar notas' }).fill('fornecedor');
   await page.keyboard.press('Enter');
   await expect(page.locator('a.cartao-titulo', { hasText: 'Externa' })).toBeVisible();
+});
+
+/** "AAAA-MM-DD" a n dias de hoje, no fuso do computador. */
+function dayFromToday(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const br = (k) => k.split('-').reverse().join('/');
+
+test('FUN-VC-01 Mais ações > Vence em… define a data; seção Vencimento depois das Tarefas; alterar e remover', async ({ page }) => {
+  seed({ notes: [{ title: 'Relatório', tasks: [{ text: 'Fazer', done: false }] }] });
+  await openApp(page);
+  await page.locator('a.cartao-titulo', { hasText: 'Relatório' }).click();
+  const dlg = page.locator('dialog.janela-nota');
+  await expect(dlg.getByRole('heading', { name: 'Vencimento' })).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Vence em…' }).click();
+  const ask = page.locator('dialog[open]', { has: page.getByRole('heading', { name: 'Vence em' }) });
+  const field = ask.getByLabel('Data de vencimento da nota Relatório');
+  await expect(field).toBeFocused();
+  // Sem data: erro ligado ao campo.
+  await ask.getByRole('button', { name: 'Salvar' }).click();
+  await expect(ask.locator('.erro-campo')).toHaveText('Escolha a data de vencimento.');
+  await field.fill(dayFromToday(1));
+  await ask.getByRole('button', { name: 'Salvar' }).click();
+  await waitAnnouncement(page, `Vencimento definido para ${br(dayFromToday(1))}. Vence amanhã (${br(dayFromToday(1))})`);
+  // Seção Vencimento logo depois das Tarefas.
+  const order = await dlg.locator('section.tarefas, section.vencimento').evaluateAll((els) => els.map((e) => e.className));
+  expect(order).toEqual(['tarefas', 'vencimento']);
+  await expect(dlg.locator('section.vencimento')).toContainText(`Vence amanhã (${br(dayFromToday(1))})`);
+  await expect(dlg.getByRole('button', { name: 'Alterar data…' })).toBeFocused();
+  // Alterar pela seção.
+  await dlg.getByRole('button', { name: 'Alterar data…' }).click();
+  await ask.getByLabel('Data de vencimento da nota Relatório').fill(dayFromToday(-2));
+  await ask.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dlg.locator('section.vencimento')).toContainText(`Atrasada há 2 dias (venceu em ${br(dayFromToday(-2))})`);
+  await flushSave(page);
+  expect(readNoteFile('Relatório')).toContain(`vence_em: ${dayFromToday(-2)}`);
+  // Remover pela seção: ela some, o foco vai para Mais ações e o arquivo perde a linha vence_em.
+  await dlg.getByRole('button', { name: 'Remover data' }).click();
+  await waitAnnouncement(page, 'Data de vencimento removida. Ctrl+Z desfaz');
+  await expect(dlg.locator('section.vencimento')).toBeHidden();
+  await expect(dlg.getByRole('button', { name: 'Mais ações' })).toBeFocused();
+  await flushSave(page);
+  expect(readNoteFile('Relatório')).not.toContain('vence_em');
+  // Remover também pela janela (botão Remover data só aparece quando há data).
+  await dlg.getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Vence em…' }).click();
+  await expect(ask.getByRole('button', { name: 'Remover data' })).toHaveCount(0);
+  await ask.getByRole('button', { name: 'Cancelar' }).click();
+});
+
+test('FUN-VC-02 vencimento escrito nas tabelas da Home, de Notas e da Busca', async ({ page }) => {
+  seed({ notes: [
+    { title: 'Atrasada', dueDate: dayFromToday(-3) }, { title: 'Hoje', dueDate: dayFromToday(0), laneId: 'inprogress' },
+    { title: 'Daqui a 5', dueDate: dayFromToday(5) }, { title: 'Longe', dueDate: dayFromToday(30) },
+    { title: 'Feita', dueDate: dayFromToday(-10), laneId: 'done' }, { title: 'Sem data' },
+  ] });
+  await openApp(page);
+  const line = (title) => page.locator('section.coluna:not(.coluna-vencimentos)').getByRole('row', { name: new RegExp(`^${title}`) }).locator('.cartao-vencimento');
+  await expect(line('Atrasada')).toHaveText(`Atrasada há 3 dias (venceu em ${br(dayFromToday(-3))})`);
+  await expect(line('Hoje')).toHaveText(`Vence hoje (${br(dayFromToday(0))})`);
+  await expect(line('Daqui a 5')).toHaveText(`Vence em 5 dias (${br(dayFromToday(5))})`);
+  await expect(line('Longe')).toHaveText(`Vence em ${br(dayFromToday(30))}`);
+  await expect(line('Feita')).toHaveText(`Vencimento: ${br(dayFromToday(-10))}`);
+  await expect(page.getByRole('row', { name: /^Sem data/ }).locator('.cartao-vencimento')).toHaveCount(0);
+  // O leitor de tela lê o vencimento junto do título.
+  await expect(page.locator('section.coluna-todo').getByRole('rowheader', { name: /Atrasada.*Atrasada há 3 dias/ })).toHaveCount(1);
+  for (const r of ['#/notas', '#/busca?q=atrasada']) {
+    await page.goto(`/${r}`);
+    await expect(page.getByRole('row', { name: /^Atrasada/ }).locator('.cartao-vencimento').first()).toHaveText(`Atrasada há 3 dias (venceu em ${br(dayFromToday(-3))})`);
+  }
+});
+
+test('FUN-VC-03 cartão "Atrasadas e próximos 7 dias" leva o foco à lista, sem as concluídas', async ({ page }) => {
+  seed({ notes: [
+    { title: 'Atrasada', dueDate: dayFromToday(-1) }, { title: 'Sete dias', dueDate: dayFromToday(7), laneId: 'blocked' },
+    { title: 'Oito dias', dueDate: dayFromToday(8) }, { title: 'Concluída atrasada', dueDate: dayFromToday(-5), laneId: 'done' },
+    { title: 'Sem data' },
+  ] });
+  await openApp(page);
+  const card = page.getByRole('button', { name: 'Atrasadas e próximos 7 dias, 2 notas', exact: true });
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page.locator('#vencimentos')).toBeFocused();
+  await expect(page.locator('#vencimentos')).toHaveText('Atrasadas e próximos 7 dias, 2 notas');
+  await expect(page.locator('section.coluna-vencimentos a.cartao-titulo')).toHaveText(['Atrasada', 'Sete dias']);
+  expect(await page.locator('section.coluna-vencimentos').textContent()).not.toContain('null');
+  // Concluir a atrasada tira ela da lista e do cartão.
+  await page.getByRole('button', { name: 'Ações da nota Atrasada' }).first().click();
+  await page.getByRole('menuitem', { name: 'Mover para Concluído', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Atrasadas e próximos 7 dias, 1 nota', exact: true })).toBeVisible();
+  await expect(page.locator('section.coluna-vencimentos a.cartao-titulo')).toHaveText(['Sete dias']);
+});
+
+test('FUN-VC-04 sem atrasadas: cartão avisa e a lista não aparece; data alterada por fora aparece; Ordem por vencimento', async ({ page }) => {
+  seed({ notes: [{ title: 'Primeira', dueDate: dayFromToday(20) }, { title: 'Segunda', dueDate: dayFromToday(10) }, { title: 'Terceira' }] });
+  await openApp(page);
+  await expect(page.locator('section.coluna-vencimentos')).toBeHidden();
+  await page.getByRole('button', { name: 'Atrasadas e próximos 7 dias, 0 notas', exact: true }).click();
+  await waitAnnouncement(page, 'Nenhuma nota atrasada ou a vencer nos próximos 7 dias');
+  // Ordem "Vencimento mais próximo": sem data no fim.
+  await page.getByRole('combobox', { name: 'Ordem' }).selectOption({ label: 'Vencimento mais próximo' });
+  await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['Segunda', 'Primeira', 'Terceira']);
+  // Data mudada por fora no .md.
+  await flushSave(page);
+  const md = readNoteFile('Primeira');
+  writeNoteFile('Primeira', md.replace(`vence_em: ${dayFromToday(20)}`, `vence_em: ${dayFromToday(2)}`));
+  await page.evaluate(() => window.__nww.persistence.checkExternal());
+  await expect(page.getByRole('button', { name: 'Atrasadas e próximos 7 dias, 1 nota', exact: true })).toBeVisible();
+  await expect(page.locator('section.coluna-vencimentos a.cartao-titulo')).toHaveText(['Primeira']);
+  await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['Primeira', 'Segunda', 'Terceira']);
 });

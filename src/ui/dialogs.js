@@ -3,7 +3,7 @@
 
 import { h, nextId, icon } from './dom.js';
 import { Tree } from './tree.js';
-import { LANES, MAX_TITLE, MAX_NAME } from '../core/model.js';
+import { LANES, MAX_TITLE, MAX_NAME, cleanDue } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 
 let openCount = 0;
@@ -607,6 +607,45 @@ export function openTasksDialog(note, open) {
         buttons(no, yes));
       setTimeout(() => body.closest('dialog') && body.closest('dialog').setAttribute('aria-describedby', msgId));
       return { body, initialFocus: no };
+    },
+  });
+}
+
+/** Janela "Vence em": data de vencimento da nota. Resolve com "AAAA-MM-DD", null (remover) ou undefined (cancelar). */
+export function dueDialog(note) {
+  return modal({
+    title: 'Vence em',
+    build(close) {
+      const id = nextId('campo');
+      const errId = nextId('erro');
+      const hintId = nextId('dica');
+      const input = h('input', { id, type: 'date', value: note.dueDate || '', required: true, 'aria-describedby': `${hintId} ${errId}` });
+      const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
+      const fail = (msg) => {
+        err.hidden = false;
+        err.replaceChildren(icon('warn'), ` ${msg}`);
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        announceError(msg);
+      };
+      const form = h('form', {
+        method: 'dialog',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const v = cleanDue(input.value);
+          if (!v) { fail(input.value ? 'Data inválida. Use dia, mês e ano.' : 'Escolha a data de vencimento.'); return; }
+          close(v);
+        },
+      },
+      h('label', { for: id }, `Data de vencimento da nota ${note.title || 'Sem título'}`), input,
+      h('p', { id: hintId, class: 'dica' }, 'Só a data, sem hora. Notas em Concluído não contam como atrasadas.'),
+      err,
+      buttons(
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
+        note.dueDate ? h('button', { type: 'button', class: 'botao perigo', onclick: () => close(null) }, 'Remover data') : null,
+        h('button', { type: 'submit', class: 'botao primario' }, 'Salvar'),
+      ));
+      return { body: form, initialFocus: input };
     },
   });
 }

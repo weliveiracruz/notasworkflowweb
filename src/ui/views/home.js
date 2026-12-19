@@ -2,7 +2,7 @@
 // numa tabela com uma linha por nota (seção 5 da especificação).
 
 import { h, icon } from '../dom.js';
-import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes } from '../../core/model.js';
+import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes, isDueSoon, todayKey, DUE_SOON_DAYS } from '../../core/model.js';
 
 import { noteRow, noteTable, focusNoteCard, sortControl, fixedOrderMessage } from '../actions.js';
 import { filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
@@ -20,7 +20,10 @@ export function boardData(store, filter, sort = 'manual') {
     for (const id of ['todo', 'inprogress', 'blocked']) lanes[id] = sortNotes(lanes[id], sort);
     done = sortNotes(done, sort);
   }
-  return { notes, lanes, done, allDone: lanes.done.length };
+  // Atrasadas e vencendo nos próximos 7 dias (concluídas ficam de fora), do vencimento mais antigo ao mais novo.
+  const today = todayKey();
+  const dueSoon = sortNotes(notes.filter((n) => n.dueDate && isDueSoon(n, today)), 'due');
+  return { notes, lanes, done, allDone: lanes.done.length, dueSoon };
 }
 
 export function summaryText(store, filter, data = boardData(store, filter)) {
@@ -45,6 +48,19 @@ export function renderHome(ctx, main) {
     cardParts[l.id] = { name, qty, btn };
     summaryCards.append(h('li', {}, btn));
   }
+  // Quinto cartão: notas atrasadas e que vencem nos próximos 7 dias.
+  const DUE_TITLE = `Atrasadas e próximos ${DUE_SOON_DAYS} dias`;
+  const dueQty = h('span', { class: 'cartao-resumo-qtd' });
+  const dueCard = h('button', {
+    type: 'button', class: 'cartao-resumo cartao-resumo-vencimento',
+    onclick: () => {
+      const t = document.getElementById('vencimentos');
+      if (t && !dueArea.hidden) { t.scrollIntoView({ block: 'start' }); t.focus(); }
+      else announce(`Nenhuma nota atrasada ou a vencer nos próximos ${DUE_SOON_DAYS} dias`);
+    },
+  }, icon('calendar'), h('span', { class: 'cartao-resumo-nome' }, DUE_TITLE, h('span', { class: 'virgula-oculta' }, ',')), dueQty);
+  summaryCards.append(h('li', {}, dueCard));
+  const dueArea = h('section', { class: 'coluna coluna-vencimentos', 'aria-labelledby': 'vencimentos', hidden: true });
   const filterBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-describedby': 'filtro-atual' }, 'Mostrar…');
   const filterNow = h('span', { id: 'filtro-atual', class: 'filtro-atual' });
   const board = h('div', { class: 'board' });
@@ -135,6 +151,28 @@ export function renderHome(ctx, main) {
   function paintSummary() {
     summary.textContent = summaryText(store, filter(), data);
     paintCards();
+    paintDue();
+  }
+
+  /** Lista "Atrasadas e próximos 7 dias", acima das raias; some quando não há nenhuma. */
+  function paintDue() {
+    const list = data.dueSoon;
+    const n = list.length;
+    const count = `${n} ${n === 1 ? 'nota' : 'notas'}`;
+    dueQty.textContent = count;
+    dueArea.hidden = !n;
+    if (!n) { dueArea.replaceChildren(); return; }
+    const shownList = list.slice(0, PAGE);
+    const ids = () => shownList.map((x) => x.id);
+    const rows = shownList.map((x) => noteRow(ctx, x, {
+      visibleIds: ids, recent: 'Esta lista fica na ordem do vencimento. Para mudar a posição, use a raia do status',
+      neighbours: () => ({ selector: '#vencimentos' }), from: 'home',
+    }));
+    dueArea.replaceChildren(...[
+      h('h2', { id: 'vencimentos', class: 'coluna-titulo', tabindex: '-1' }, icon('calendar'), h('span', {}, DUE_TITLE, h('span', { class: 'contagem' }, `, ${count}`))),
+      noteTable({ labelledBy: 'vencimentos', rows }),
+      n > shownList.length ? h('p', { class: 'dica' }, `Mostrando as ${shownList.length} primeiras. Use a Ordem "Vencimento mais próximo" nas raias para ver todas.`) : null,
+    ].filter(Boolean));
   }
 
   function renderAll() {
@@ -162,6 +200,7 @@ export function renderHome(ctx, main) {
       h('div', { class: 'filtro' }, filterNow, filterBtn, sortControl(ctx, () => { cards.clear(); renderAll(); }))),
     summary,
     summaryCards,
+    dueArea,
     board,
   );
   renderAll();
