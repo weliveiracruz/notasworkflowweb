@@ -5,6 +5,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 
+// O navegador dos testes roda no fuso de São Paulo; os testes (Node) também, para que "hoje"
+// seja o mesmo dia dos dois lados (no GitHub o Node fica em UTC e, depois das 21h, já é amanhã).
+process.env.TZ = 'America/Sao_Paulo';
+
 const DATA = path.resolve('tests/.dados');
 const all = process.env.NWW_TODOS_NAVEGADORES === '1';
 

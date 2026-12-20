@@ -45,6 +45,7 @@ export function renderNotes(ctx, main, params) {
       ['all', 'Todas as notas', { kind: 'all', id: null }],
       ['loose', 'Notas soltas', { kind: 'loose', id: null }],
       ['recent', 'Notas recentes', { kind: 'recent', id: null }],
+      ['pinned', 'Notas fixadas', { kind: 'pinned', id: null }],
     ].map(([id, text, f]) => ({ id, label: text, filter: f, current: isCurrent(f), description: desc(f, count(store.filtered(f).length)) }));
     const out = [...special];
     for (const folder of store.folders) {
@@ -213,7 +214,7 @@ export function renderNotes(ctx, main, params) {
       if (!all.length) body.append(h('p', { class: 'vazio' }, `Nenhuma nota em ${lane.name}`));
       const rows = all.slice(0, shown[laneId]).map((n, i) => noteRow(ctx, n, {
         visibleIds: ids,
-        recent: filter().kind === 'recent' || fixedOrderMessage(ctx),
+        recent: filter().kind === 'recent' || (filter().kind === 'pinned' && 'As notas fixadas ficam na ordem da seção Fixadas da Home. Mude a posição por lá') || fixedOrderMessage(ctx),
         neighbours: () => { const cur = ids(); const nx = cur[i + 1] || cur[i - 1]; return nx ? { noteId: nx } : { selector: `#${btnId}` }; },
         from: 'notas',
         // F2 renomeia a nota, como fazia a tabela do antigo Organizar.

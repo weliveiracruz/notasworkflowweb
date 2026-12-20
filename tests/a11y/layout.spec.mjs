@@ -12,8 +12,8 @@ function sample() {
     folders: [{ id: 'f1', name: 'Projetos' }],
     notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }],
     notes: [
-      { title: 'Comprar café' }, { title: 'Outra nota' },
-      { title: 'Revisar relatório mensal com um título bem comprido para quebrar a linha', laneId: 'inprogress', notebookId: 'nb1' },
+      { title: 'Comprar café', pinned: 1 }, { title: 'Outra nota' },
+      { title: 'Revisar relatório mensal com um título bem comprido para quebrar a linha', laneId: 'inprogress', notebookId: 'nb1', pinned: 2 },
       { title: 'Aguardando aprovação', laneId: 'blocked', folderId: 'f1' },
       { title: 'Enviar e-mail', laneId: 'done' },
     ],
@@ -159,7 +159,7 @@ test('LAY-10 em alto contraste, cartões, etiquetas e botões mantêm borda', as
   sample();
   await page.emulateMedia({ forcedColors: 'active' });
   await openApp(page);
-  const res = await page.evaluate(() => ['.cartao-resumo', '.coluna', '.etiqueta', '.botao.primario', '.botao.secundario'].map((sel) => {
+  const res = await page.evaluate(() => ['.cartao-resumo', '.coluna', '.fixadas', '.etiqueta', '.botao.primario', '.botao.secundario'].map((sel) => {
     const el = document.querySelector(sel);
     const cs = getComputedStyle(el);
     return { sel, style: cs.borderTopStyle, width: parseFloat(cs.borderTopWidth) };

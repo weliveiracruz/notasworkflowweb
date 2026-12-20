@@ -97,6 +97,7 @@ const ICONS = {
   download: 'M12 4v12M7.5 11.5 12 16l4.5-4.5M4 15v5h16v-5', // download_outline
   calendar: 'M4 6h16v14H4zM4 10h16M8 3.5v4M16 3.5v4', // calendario_outline
   folder: 'M3 6.5h6.5l2 2H21V19H3z', // sem nome no Itaú
+  pin: 'M9 3h6l-1 6 3.5 3.5v1.5h-11v-1.5L10 9zM12 14v7', // fixar (sem nome confirmado no Itaú)
   notebook: 'M6 3h12v18H6zM9.5 3v18M12.5 8h3', // sem nome no Itaú
   more: { fill: 'M6 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zm6 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z' },
 };

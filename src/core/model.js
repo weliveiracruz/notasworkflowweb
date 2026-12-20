@@ -114,6 +114,21 @@ export function cleanTags(tags) {
   return out;
 }
 
+// ---- notas fixadas na Home ---------------------------------------------------------------------
+
+export const MAX_PINNED = 10;
+
+/** Posição da nota fixada (inteiro de 1 em diante) ou null quando não está fixada. */
+export function cleanPinned(v) {
+  const n = typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v;
+  return Number.isInteger(n) && n >= 1 && n <= 999999 ? n : null;
+}
+
+/** Notas fixadas, na ordem de posição (empate: ordem da lista). */
+export function pinnedNotes(notes) {
+  return notes.map((n, i) => [n, i]).filter(([n]) => n.pinned).sort((a, b) => a[0].pinned - b[0].pinned || a[1] - b[1]).map(([n]) => n);
+}
+
 // ---- vencimento (só a data, sem hora: não sofre com fuso nem horário de verão) ----------------
 
 const DUE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -268,6 +283,7 @@ export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, fold
     tags: [],
     tasks: [],
     dueDate: null,
+    pinned: null,
     laneId: lane,
     notebookId: notebookId || null,
     folderId: notebookId ? null : folderId || null,
@@ -342,6 +358,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     tags: cleanTags(raw.tags),
     tasks: cleanTasks(raw.tasks),
     dueDate: cleanDue(raw.dueDate),
+    pinned: cleanPinned(raw.pinned),
     laneId: lane,
     notebookId,
     folderId,
@@ -426,12 +443,13 @@ export function updatedKey(note) {
   return parseIso(note.updatedAt) || 0;
 }
 
-/** Notas mostradas por um filtro: {kind: all|loose|recent|notebook|folder, id} ou
+/** Notas mostradas por um filtro: {kind: all|loose|recent|pinned|notebook|folder, id} ou
  *  {kind: 'notebooks', ids: [...]} para vários cadernos de uma vez. */
 export function filterNotes(notes, notebooks, filter) {
   const kind = filter ? filter.kind : 'all';
   const id = filter ? filter.id : null;
   if (kind === 'loose') return notes.filter((n) => !n.notebookId && !n.folderId);
+  if (kind === 'pinned') return pinnedNotes(notes);
   if (kind === 'recent') {
     return [...notes].sort((a, b) => updatedKey(b) - updatedKey(a)).slice(0, RECENT_COUNT);
   }

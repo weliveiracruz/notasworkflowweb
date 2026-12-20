@@ -2,7 +2,7 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText, dueText, dueState, dueLabel } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { autoDismiss } from './notices.js';
@@ -170,6 +170,7 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
         !recent && visibleIds && { label: 'Subir uma posição', action: () => reorderFlow(ctx, cur, -1, visibleIds()) },
         !recent && visibleIds && { label: 'Descer uma posição', action: () => reorderFlow(ctx, cur, 1, visibleIds()) },
         { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
+        { label: cur.pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => pinFlow(ctx, cur) },
         { label: 'Excluir…', action: () => deleteNoteFlow(ctx, cur, { focusNext: neighbours ? neighbours() : null }) },
       ];
     },
@@ -184,7 +185,8 @@ export function noteRow(ctx, note, opts = {}) {
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
       note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
       // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
-      note.dueDate ? dueLine(note) : null),
+      note.dueDate ? dueLine(note) : null,
+      note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
     h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),
@@ -255,4 +257,24 @@ export async function editDueFlow(ctx, note) {
   announce(msg);
   showUndo(ctx, answer ? `Vencimento definido para ${dueLabel(answer)}.` : 'Data de vencimento removida.');
   return next;
+}
+
+/** Fixar na Home ou desafixar, com anúncio e Desfazer. */
+export function pinFlow(ctx, note) {
+  try {
+    if (note.pinned) {
+      ctx.store.unpin(note.id);
+      announce(`Desafixada da Home: ${note.title}`);
+      showUndo(ctx, `Desafixada da Home: ${note.title}.`);
+    } else {
+      ctx.store.pin(note.id);
+      const n = ctx.store.pinnedNotes().length;
+      announce(`Fixada na Home: ${note.title}. ${n} de ${MAX_PINNED} fixadas`);
+      showUndo(ctx, `Fixada na Home: ${note.title}.`);
+    }
+    return true;
+  } catch (err) {
+    announceError(err.message);
+    return false;
+  }
 }

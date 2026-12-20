@@ -357,6 +357,7 @@ export function filterNodes(store) {
     { id: 'all', label: 'Todas as notas', filter: { kind: 'all', id: null } },
     { id: 'loose', label: 'Notas soltas', filter: { kind: 'loose', id: null } },
     { id: 'recent', label: 'Notas recentes', filter: { kind: 'recent', id: null } },
+    { id: 'pinned', label: 'Notas fixadas', filter: { kind: 'pinned', id: null } },
   ];
   for (const f of store.folders) {
     nodes.push({
@@ -399,6 +400,7 @@ export function filterLabel(store, filter) {
   if (!filter || filter.kind === 'all') return 'Todas as notas';
   if (filter.kind === 'loose') return 'Notas soltas';
   if (filter.kind === 'recent') return 'Notas recentes';
+  if (filter.kind === 'pinned') return 'Notas fixadas';
   if (filter.kind === 'folder') { const f = store.getFolder(filter.id); return f ? `Pasta: ${f.name}` : 'Todas as notas'; }
   if (filter.kind === 'notebook') { const nb = store.getNotebook(filter.id); return nb ? `Caderno: ${nb.name}` : 'Todas as notas'; }
   if (filter.kind === 'notebooks') {

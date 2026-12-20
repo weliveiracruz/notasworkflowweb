@@ -4,7 +4,8 @@ import {
   resetData, seed, readData, openApp, NEW_NOTE, createNote, announcements, lastAnnouncement, waitAnnouncement,
   activeInfo, flushSave, DATA_FILE, expectFocusText, closeNote, hasData, VAULT_DIR, readNoteFile, writeNoteFile,
 } from '../helpers.mjs';
-import { statSync, existsSync } from 'node:fs';
+import { statSync, existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 test.beforeEach(() => resetData());
 
@@ -729,7 +730,7 @@ test('FUN-TAB-02 Notas: a árvore tem só pastas e cadernos; Enter mostra as not
   await openApp(page, '/#/notas');
   await expect(page.locator('[role="treeitem"]', { hasText: /^A$/ })).toHaveCount(0);
   await expect(page.locator('main h2').first()).toHaveText('Pastas e cadernos');
-  expect(await page.locator('[role="tree"] > [role="treeitem"]').evaluateAll((els) => els.map((e) => e.dataset.id))).toEqual(['all', 'loose', 'recent', 'f:f1']);
+  expect(await page.locator('[role="tree"] > [role="treeitem"]').evaluateAll((els) => els.map((e) => e.dataset.id))).toEqual(['all', 'loose', 'recent', 'pinned', 'f:f1']);
   await expect(page.getByRole('treeitem', { name: /^Todas as notas · 3 notas, mostrando$/ })).toHaveCount(1);
   const tree = page.getByRole('tree');
   await tree.locator('[role="treeitem"][data-id="f:f1"]').focus();
@@ -1574,4 +1575,122 @@ test('FUN-VC-04 sem atrasadas: cartão avisa e a lista não aparece; data altera
   await expect(page.getByRole('button', { name: 'Atrasadas e próximos 7 dias, 1 nota', exact: true })).toBeVisible();
   await expect(page.locator('section.coluna-vencimentos a.cartao-titulo')).toHaveText(['Primeira']);
   await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['Primeira', 'Segunda', 'Terceira']);
+});
+
+// ---- notas fixadas na Home ---------------------------------------------------------------------
+
+const pinnedLinks = (page) => page.locator('section.fixadas a.fixada-link');
+
+test('FUN-FX-01 fixar pela nota (Mais ações) e pelo menu Ações; seção Fixadas acima dos cartões', async ({ page }) => {
+  seed({ notebooks: [{ id: 'nb1', name: 'Site' }], notes: [{ title: 'Contatos', notebookId: 'nb1' }, { title: 'Senhas do Wi-Fi não' }, { title: 'Roteiro' }] });
+  await openApp(page);
+  await expect(page.locator('section.fixadas')).toBeHidden();
+  // Pela nota.
+  await page.locator('a.cartao-titulo', { hasText: 'Contatos' }).click();
+  const dlg = page.locator('dialog.janela-nota');
+  await dlg.getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Fixar na Home' }).click();
+  await waitAnnouncement(page, 'Fixada na Home: Contatos. 1 de 10 fixadas');
+  await dlg.getByRole('button', { name: 'Mais ações' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Desafixar da Home' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await closeNote(page);
+  // Pelo menu Ações da tabela.
+  await page.getByRole('button', { name: 'Ações da nota Roteiro' }).click();
+  await page.getByRole('menuitem', { name: 'Fixar na Home' }).click();
+  await waitAnnouncement(page, 'Fixada na Home: Roteiro. 2 de 10 fixadas');
+  await expect(page.getByRole('heading', { name: 'Fixadas, 2 notas', level: 2 })).toBeVisible();
+  await expect(pinnedLinks(page)).toHaveText(['Contatos', 'Roteiro']);
+  await expect(page.locator('section.fixadas .fixada-local')).toHaveText(['Caderno Site', 'Nota solta']);
+  // A seção vem antes dos cartões de resumo.
+  const order = await page.locator('section.fixadas, ul.cartoes-resumo').evaluateAll((els) => els.map((e) => e.className));
+  expect(order).toEqual(['fixadas', 'cartoes-resumo']);
+  // Marcador "Fixada na Home" na tabela; o link abre a nota.
+  await expect(page.locator('section.coluna-todo tr', { hasText: 'Contatos' }).locator('.cartao-fixada')).toHaveText(/Fixada na Home/);
+  await flushSave(page);
+  expect(readFileSync(path.join(VAULT_DIR, 'Site', 'Contatos.md'), 'utf8')).toContain('fixada: 1');
+  expect(readNoteFile('Roteiro')).toContain('fixada: 2');
+  expect(readNoteFile('Senhas do Wi-Fi não')).not.toContain('fixada');
+  await pinnedLinks(page).first().click();
+  await expect(dlg.getByLabel('Título')).toHaveValue('Contatos');
+});
+
+test('FUN-FX-02 mudar a ordem das fixadas (Ctrl+Shift+Setas e menu) e desafixar', async ({ page }) => {
+  seed({ notes: [{ title: 'Um', pinned: 1 }, { title: 'Dois', pinned: 2 }, { title: 'Três', pinned: 3 }] });
+  await openApp(page);
+  await expect(pinnedLinks(page)).toHaveText(['Um', 'Dois', 'Três']);
+  await pinnedLinks(page).nth(2).focus();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Posição 2 de 3');
+  await expect(pinnedLinks(page)).toHaveText(['Um', 'Três', 'Dois']);
+  await expect(pinnedLinks(page).nth(1)).toBeFocused();
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await page.keyboard.press('Control+Shift+ArrowUp');
+  await waitAnnouncement(page, 'Já é a primeira fixada');
+  await expect(pinnedLinks(page)).toHaveText(['Três', 'Um', 'Dois']);
+  // Pelo menu "…": Subir desativado na primeira; Descer.
+  await page.getByRole('button', { name: 'Ações da fixada Três' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Subir uma posição' })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Descer uma posição' }).click();
+  await waitAnnouncement(page, 'Posição 2 de 3');
+  await expect(pinnedLinks(page)).toHaveText(['Um', 'Três', 'Dois']);
+  // Desafixar: foco vai para a próxima; Desfazer devolve.
+  await page.getByRole('button', { name: 'Ações da fixada Três' }).click();
+  await page.getByRole('menuitem', { name: 'Desafixar da Home' }).click();
+  await waitAnnouncement(page, 'Desafixada da Home: Três');
+  await expect(pinnedLinks(page)).toHaveText(['Um', 'Dois']);
+  await expect(pinnedLinks(page).nth(1)).toBeFocused();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(pinnedLinks(page)).toHaveText(['Um', 'Três', 'Dois']);
+  // Desafixar todas: a seção some.
+  for (const t of ['Um', 'Três', 'Dois']) {
+    await page.getByRole('button', { name: `Ações da fixada ${t}` }).click();
+    await page.getByRole('menuitem', { name: 'Desafixar da Home' }).click();
+  }
+  await expect(page.locator('section.fixadas')).toBeHidden();
+  await flushSave(page);
+  expect(readNoteFile('Um')).not.toContain('fixada');
+});
+
+test('FUN-FX-03 limite de 10 fixadas com aviso', async ({ page }) => {
+  seed({ notes: [...Array.from({ length: 10 }, (_, i) => ({ title: `F${i + 1}`, pinned: i + 1 })), { title: 'Extra' }] });
+  await openApp(page);
+  await expect(page.getByRole('heading', { name: 'Fixadas, 10 notas', level: 2 })).toBeVisible();
+  await page.getByRole('button', { name: 'Ações da nota Extra' }).click();
+  await page.getByRole('menuitem', { name: 'Fixar na Home' }).click();
+  await waitAnnouncement(page, 'Já há 10 notas fixadas, o máximo. Desafixe uma antes de fixar outra.');
+  await expect(pinnedLinks(page)).toHaveCount(10);
+  await page.getByRole('button', { name: 'Ações da fixada F4' }).click();
+  await page.getByRole('menuitem', { name: 'Desafixar da Home' }).click();
+  await page.getByRole('button', { name: 'Ações da nota Extra' }).click();
+  await page.getByRole('menuitem', { name: 'Fixar na Home' }).click();
+  await waitAnnouncement(page, 'Fixada na Home: Extra. 10 de 10 fixadas');
+  await expect(pinnedLinks(page).last()).toHaveText('Extra');
+});
+
+test('FUN-FX-04 item Notas fixadas na árvore de Notas e na janela Mostrar…', async ({ page }) => {
+  seed({ notes: [{ title: 'Solta A', pinned: 2 }, { title: 'Solta B' }, { title: 'Solta C', pinned: 1 }] });
+  await openApp(page);
+  await page.getByRole('button', { name: 'Mostrar…' }).click();
+  await page.getByRole('treeitem', { name: /Notas fixadas/ }).click();
+  await expect(page.locator('#filtro-atual')).toHaveText('Mostrando: Notas fixadas');
+  await expect(page.locator('section.coluna-todo a.cartao-titulo')).toHaveText(['Solta C', 'Solta A']);
+  await page.goto('/#/notas');
+  await page.getByRole('treeitem', { name: /Notas fixadas/ }).click();
+  await expect(page.locator('main a.cartao-titulo')).toHaveText(['Solta C', 'Solta A']);
+});
+
+test('FUN-FX-05 nota fixada por fora no .md aparece na Home (outro computador)', async ({ page }) => {
+  seed({ notes: [{ title: 'Agenda' }, { title: 'Leituras' }] });
+  await openApp(page);
+  await flushSave(page);
+  writeNoteFile('Leituras', readNoteFile('Leituras').replace(/\nverificacao:/, '\nfixada: 1\nverificacao:'));
+  await page.evaluate(() => window.__nww.persistence.checkExternal());
+  await expect(page.getByRole('heading', { name: 'Fixadas, 1 nota', level: 2 })).toBeVisible();
+  await expect(pinnedLinks(page)).toHaveText(['Leituras']);
+  await flushSave(page);
+  await page.waitForTimeout(1100); // outra alteração, um segundo depois
+  writeNoteFile('Leituras', readNoteFile('Leituras').replace('fixada: 1\n', ''));
+  await page.evaluate(() => window.__nww.persistence.checkExternal());
+  await expect(page.locator('section.fixadas')).toBeHidden();
 });

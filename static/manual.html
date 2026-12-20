@@ -30,6 +30,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#ordem">Ordem das notas nas raias</a></li>
 <li><a href="#tarefas">Tarefas dentro da nota</a></li>
 <li><a href="#vencimento">Data de vencimento</a></li>
+<li><a href="#fixadas">Notas fixadas na Home</a></li>
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#nota">A janela da nota</a></li>
@@ -124,6 +125,17 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Na Home, o cartão <strong>Atrasadas e próximos 7 dias</strong> mostra quantas notas estão atrasadas ou vencem nos próximos 7 dias. Acionar o cartão leva o foco à lista dessas notas, acima das raias, do vencimento mais antigo ao mais novo. Notas em Concluído nunca contam como atrasadas nem a vencer.</li>
 <li>No campo <strong>Ordem</strong>, a opção <strong>Vencimento mais próximo</strong> ordena as raias pela data, com as notas sem data no fim.</li>
 <li>No arquivo .md, a data fica na linha <code>vence_em: 2026-12-22</code>. Mudar a data em outro editor aparece na ferramenta.</li>
+</ul>
+
+<h2 id="fixadas">Notas fixadas na Home</h2>
+<p>Notas que você consulta todo dia (contatos, roteiros, links) podem ficar fixadas no topo da Home, em qualquer status.</p>
+<ul>
+<li>Para fixar: dentro da nota, <strong>Mais ações</strong> &gt; <strong>Fixar na Home</strong>; ou, nas tabelas, o botão “…” (Ações) da nota &gt; <strong>Fixar na Home</strong>. O mesmo item vira <strong>Desafixar da Home</strong> quando a nota já está fixada. O botão Desfazer desfaz.</li>
+<li>Na Home, a seção <strong>Fixadas</strong> aparece acima dos cartões de resumo, com o título de cada nota (um link que abre a nota) e o local dela. Sem notas fixadas, a seção não aparece.</li>
+<li>Para mudar a ordem: com o foco no título da fixada, <kbd>Ctrl+Shift+Seta para cima</kbd> ou <kbd>para baixo</kbd> (<kbd>Cmd</kbd> no Mac); anuncia “Posição 2 de 3”. O botão “…” de cada fixada tem Abrir, Subir uma posição, Descer uma posição e Desafixar da Home.</li>
+<li>Até 10 notas fixadas. Ao tentar fixar a 11ª, a ferramenta avisa para desafixar uma antes.</li>
+<li>Nas tabelas, a nota fixada mostra “Fixada na Home” abaixo do título. Em <strong>Mostrar…</strong> e na árvore da tela Notas, o item <strong>Notas fixadas</strong> mostra só elas, na ordem da seção.</li>
+<li>No arquivo .md, a posição fica na linha <code>fixada: 1</code>. Assim a escolha vai junto para os outros computadores pelo OneDrive.</li>
 </ul>
 
 <h2 id="ordem">Ordem das notas nas raias</h2>
