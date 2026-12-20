@@ -640,3 +640,30 @@ test('ACE-AC axe nas telas Squads, Cargos e Empresas com o acordeão de pessoas 
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${route} 320 px`).toBeLessThanOrEqual(320);
   }
 });
+
+test('ACE-AR axe na janela Nova anotação de qualquer tela (vazia, com erro e preenchida); rótulos; 320 px', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => { const s = window.__nww.store; s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics' }); s.createPerson({ name: 'Bruno Lima' }); });
+  await page.keyboard.press('Control+Shift+KeyO');
+  const dlg = page.locator('dialog.janela-anotacao[open]');
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toHaveAttribute('aria-labelledby', /.+/);
+  const who = dlg.getByRole('combobox', { name: 'Pessoa (obrigatório)' });
+  await expect(who).toBeFocused();
+  await expect(who).toHaveAttribute('aria-describedby', /.+/);
+  await axe(page, 'Nova anotação vazia');
+  expect(await smallTargets(page), 'Nova anotação').toEqual([]);
+  await dlg.getByLabel('Texto').fill('texto sem pessoa');
+  await page.keyboard.press('Escape');
+  await expect(who).toHaveAttribute('aria-invalid', 'true');
+  // A mensagem de erro faz parte da descrição do campo.
+  const described = await who.evaluate((el) => el.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id).textContent).join(' '));
+  expect(described).toContain('Escolha a pessoa para salvar a anotação');
+  await axe(page, 'Nova anotação com erro');
+  await who.selectOption({ label: 'Bruno Lima' });
+  await axe(page, 'Nova anotação preenchida');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await axe(page, 'Nova anotação em 320 px');
+});

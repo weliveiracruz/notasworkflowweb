@@ -561,3 +561,19 @@ test('UNI-FX-02 fixar, desafixar, limite de 10, mudar a ordem e Desfazer', () =>
   s.pin(ids[10]); // depois de desafixar, cabe outra; entra no fim
   assert.equal(s.pinnedNotes().at(-1).title, 'N11');
 });
+
+test('UNI-AR atalho Nova anotação: Ctrl+Shift+O por padrão, aceito, sem repetir outro; quem já usa Ctrl+Shift+O fica com o seu', async () => {
+  const { DEFAULT_SHORTCUTS, migrateShortcuts } = await import('../../src/ui/prefs.js');
+  const { parseCombo, SHORTCUT_ACTIONS } = await import('../../src/ui/shortcuts.js');
+  assert.equal(DEFAULT_SHORTCUTS.newAnnotation, 'Ctrl+Shift+KeyO');
+  assert.ok(SHORTCUT_ACTIONS.some(([a, t]) => a === 'newAnnotation' && t === 'Nova anotação para uma pessoa'));
+  assert.deepEqual(parseCombo('Ctrl+Shift+O'), { combo: 'Ctrl+Shift+KeyO' });
+  const all = Object.values(DEFAULT_SHORTCUTS);
+  assert.equal(new Set(all).size, all.length); // nenhum padrão repetido
+  for (const c of all) assert.ok(!parseCombo(c.replace(/Key/, '')).error, c);
+  // Quem já escolheu Ctrl+Shift+O para outra ação continua com ela; a anotação fica sem atalho.
+  const m = migrateShortcuts({ home: 'Ctrl+Shift+KeyO' });
+  assert.equal(m.home, 'Ctrl+Shift+KeyO');
+  assert.equal(m.newAnnotation, '');
+  assert.equal(migrateShortcuts({}).newAnnotation, 'Ctrl+Shift+KeyO');
+});
