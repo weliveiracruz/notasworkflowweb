@@ -221,8 +221,26 @@ export function renderCatalog(ctx, main, kind) {
   const newBtn = h('button', { type: 'button', class: 'botao primario', id: K.button }, icon('plus'), ` ${K.New}`);
   const area = h('div', { class: 'area-pessoas' });
   const rowLink = (id) => area.querySelector(`button[data-edit="${CSS.escape(id)}"]`);
+  // Acordeões de pessoas abertos: lidos da tela antes de redesenhar a tabela, para continuarem abertos.
+  const open = new Set();
+  const extra = { squad: 'papel', cargo: 'nivel', company: 'squad' }[kind];
+
+  /** Coluna Pessoas: o número; com pessoas, um acordeão (details) que abre a lista com links. */
+  function peopleCell(x, who) {
+    if (!who.length) return h('td', {}, '0');
+    const where = kind === 'company' ? `na empresa ${x.name}` : `no ${K.one} ${x.name}`;
+    const details = h('details', { class: 'acordeao-pessoas', dataset: { itemId: x.id, key: fold(x.name) }, open: open.has(x.id) || open.has(fold(x.name)) },
+      h('summary', {}, icon('down'), ` ${plural(who.length, 'pessoa', 'pessoas')}`, h('span', { class: 'visualmente-oculto' }, ` ${where}`)),
+      h('ul', { class: 'lista-acordeao', 'aria-label': `Pessoas ${where}` }, ...byName(who).map((p) => h('li', {},
+        h('a', { href: `#/pessoas/${encodeURIComponent(p.id)}`, dataset: { personId: p.id } }, p.name),
+        p[extra] ? h('span', { class: 'acordeao-extra' }, ` ${p[extra]}`) : null))));
+    return h('td', { class: 'col-pessoas' }, details);
+  }
 
   function paint(focusId = null) {
+    // Quais acordeões estão abertos agora (pelo id e pelo nome: uma empresa pode voltar com outro id).
+    open.clear();
+    for (const d of area.querySelectorAll('details.acordeao-pessoas[open]')) { open.add(d.dataset.itemId); open.add(d.dataset.key); }
     const list = byName(store[K.list]);
     if (!list.length) {
       area.replaceChildren(h('p', { class: 'vazio' }, kind === 'company' ? 'Nenhuma empresa cadastrada. Use Nova empresa.' : `Nenhum ${K.one} cadastrado. Use ${K.New}.`));
@@ -237,8 +255,8 @@ export function renderCatalog(ctx, main, kind) {
           const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar ${x.name}`, dataset: { edit: x.id }, onclick: () => edit_(x) }, 'Alterar');
           const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir ${x.name}`, onclick: () => remove(x) }, 'Excluir');
           const cells = kind === 'company'
-            ? [h('td', {}, String(people)), h('td', {}, people ? store.squadsOfCompany(x.name).map(([s, n]) => `${s} ${n}`).join(', ') : '—')]
-            : [h('td', {}, kids.length ? kids.join(', ') : '—'), h('td', {}, String(people)), h('td', {}, people ? companyText(companyCounts(who)) : '—')];
+            ? [peopleCell(x, who), h('td', {}, people ? store.squadsOfCompany(x.name).map(([s, n]) => `${s} ${n}`).join(', ') : '—')]
+            : [h('td', {}, kids.length ? kids.join(', ') : '—'), peopleCell(x, who), h('td', {}, people ? companyText(companyCounts(who)) : '—')];
           const tr = h('tr', { dataset: { itemId: x.id } },
             h('th', { scope: 'row' }, x.name),
             ...cells,
@@ -298,6 +316,13 @@ export function renderCatalog(ctx, main, kind) {
       const label = a && a.getAttribute ? a.getAttribute('aria-label') : null;
       paint();
       if (row && !area.contains(document.activeElement)) {
+        const fresh = area.querySelector(`tr[data-item-id="${CSS.escape(row.dataset.itemId)}"]`);
+        // Foco estava no acordeão (ou numa pessoa dele): volta para o mesmo lugar.
+        if (fresh && a.tagName === 'SUMMARY') { const s = fresh.querySelector('summary'); if (s) { focusEl(s, { preventScroll: true }); return; } }
+        if (fresh && a.dataset && a.dataset.personId) {
+          const same = fresh.querySelector(`a[data-person-id="${CSS.escape(a.dataset.personId)}"]`) || fresh.querySelector('summary');
+          if (same) { focusEl(same, { preventScroll: true }); return; }
+        }
         const same = label && [...area.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label);
         focusEl(same || rowLink(row.dataset.itemId), { preventScroll: true });
       }

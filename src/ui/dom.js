@@ -64,7 +64,7 @@ export function isMac() {
 
 export function focusEl(el, { preventScroll = false } = {}) {
   if (!el) return;
-  if (!el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.setAttribute('tabindex', '-1');
+  if (!el.hasAttribute('tabindex') && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName)) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll });
 }
 
