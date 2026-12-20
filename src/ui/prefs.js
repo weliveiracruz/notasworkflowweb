@@ -11,6 +11,9 @@ export const DEFAULT_SHORTCUTS = {
   notes: 'Alt+Shift+KeyL',
   organize: 'Alt+Shift+KeyO',
   people: 'Alt+Shift+KeyP',
+  // Ctrl+Shift+O: no Chrome, no Edge e no Firefox do Windows abre os favoritos, mas a página pode
+  // usar a combinação (não é reservada como Ctrl+Shift+N, T, W e P). No Mac (Control) está livre.
+  newAnnotation: 'Ctrl+Shift+KeyO',
   summary: 'Alt+Shift+KeyR',
   shortcuts: 'Alt+Shift+KeyK',
 };
@@ -36,6 +39,12 @@ const OLD_DEFAULTS = { newNote: 'Alt+Shift+KeyN', search: 'Alt+Shift+KeyB' };
 
 export function migrateShortcuts(saved = {}) {
   const out = { ...DEFAULT_SHORTCUTS, ...saved };
+  // Ação nova (ex.: Nova anotação) cujo padrão a pessoa já usa em outra ação: fica sem atalho
+  // (dá para escolher um em Configurações) em vez de roubar a combinação.
+  for (const [action, combo] of Object.entries(DEFAULT_SHORTCUTS)) {
+    if (action in saved) continue;
+    if (Object.entries(saved).some(([a, c]) => a !== action && c === combo)) out[action] = '';
+  }
   for (const [action, old] of Object.entries(OLD_DEFAULTS)) {
     if (saved[action] !== old) continue;
     const next = DEFAULT_SHORTCUTS[action];

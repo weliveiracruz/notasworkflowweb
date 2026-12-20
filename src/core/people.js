@@ -287,13 +287,18 @@ export function installPeople(Store, StoreError) {
     const next = { ...cur };
     if ('content' in patch) next.content = String(patch.content || '').slice(0, MAX_CONTENT);
     if ('date' in patch && isDay(patch.date)) next.date = patch.date;
-    if (next.content === cur.content && next.date === cur.date) return cur;
+    // Mover para outra pessoa (a janela Nova anotação de qualquer tela permite trocar a pessoa).
+    if ('personId' in patch && patch.personId !== cur.personId) {
+      if (!this.getPerson(patch.personId)) throw new StoreError('Pessoa não encontrada.');
+      next.personId = patch.personId;
+    }
+    if (next.content === cur.content && next.date === cur.date && next.personId === cur.personId) return cur;
     next.updatedAt = this.now();
     next.updatedBy = cleanText(this.device, MAX_NAME);
     const i = this.data.annotations.indexOf(cur);
     this.data.annotations[i] = next;
     this.annotationById.set(id, next);
-    this.emit({ type: 'annotations-changed', ids: [id], personId: next.personId });
+    this.emit({ type: 'annotations-changed', ids: [id], personId: next.personId, ...(next.personId !== cur.personId ? { fromPersonId: cur.personId } : {}) });
     return next;
   };
 

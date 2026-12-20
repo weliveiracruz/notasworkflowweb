@@ -2,6 +2,7 @@
 
 ## Próxima versão
 
+- **Nova anotação de qualquer tela**: Ctrl+Shift+O (Control+Shift+O no Mac) ou Criar… > Anotação para uma pessoa… abre a janela Nova anotação com o campo Pessoa (lista que se atualiza sozinha), Data e Texto. Na tela de uma pessoa, ela já vem escolhida. Trocar a pessoa move a anotação; sem pessoa, avisa e não perde o texto. Atalho configurável em Configurações.
 - **Acordeão na coluna Pessoas** das telas Squads, Cargos e Empresas: fechado mostra quantas pessoas; aberto, quem são (com papel, nível ou squad), com link para o cadastro. Atualiza ao incluir, mudar ou arquivar pessoas, sem fechar.
 - **Notas fixadas na Home**: Mais ações > Fixar na Home (ou o menu Ações da tabela) coloca a nota na seção **Fixadas**, acima dos cartões da Home, em qualquer status. Até 10, na ordem escolhida com Ctrl+Shift+Setas ou o menu “…” de cada fixada (Subir, Descer, Desafixar). “Fixada na Home” abaixo do título nas tabelas; item **Notas fixadas** em Mostrar… e na árvore de Notas. No .md, `fixada: N` (posição).
 - **Data de vencimento**: Mais ações > Vence em… define a data da nota; a seção Vencimento aparece depois das Tarefas, com Alterar data… e Remover data. O vencimento aparece escrito nas tabelas (“Atrasada há 2 dias”, “Vence amanhã”). Na Home, o cartão **Atrasadas e próximos 7 dias** leva a uma lista dessas notas; concluídas ficam de fora. Nova opção de Ordem: Vencimento mais próximo. No .md, `vence_em: AAAA-MM-DD`.

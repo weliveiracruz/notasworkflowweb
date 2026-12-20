@@ -148,19 +148,28 @@ function linkDialog(ctx, person) {
 
 // ---- editor de anotação -------------------------------------------------------------------
 
-/** Abre a anotação (ou uma nova, criada só quando houver texto). Esc salva e fecha. */
-function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
+/**
+ * Abre a anotação (ou uma nova, criada só quando houver texto). Esc salva e fecha.
+ * person null: janela Nova anotação de qualquer tela, com o campo Pessoa (combobox) no topo;
+ * preset escolhe a pessoa de antemão (na tela dela). Trocar a pessoa depois de salvo move a anotação.
+ */
+export function annotationDialog(ctx, person, annotation = null, { onChange, preset = null } = {}) {
   const { store } = ctx;
+  const choose = !person;
   let current = annotation;
   let cancelHook = null;
+  let stop = null;
   return modal({
-    title: annotation ? `Anotação de ${person.name}` : `Nova anotação: ${person.name}`,
+    title: choose ? 'Nova anotação' : (annotation ? `Anotação de ${person.name}` : `Nova anotação: ${person.name}`),
     className: 'janela-anotacao',
     build(close) {
       const dateId = nextId('campo');
       const textId = nextId('campo');
       const hintId = nextId('dica');
       const errId = nextId('erro');
+      const whoId = nextId('campo');
+      const whoErrId = nextId('erro');
+      const whoHintId = nextId('dica');
       const dateInput = h('input', { id: dateId, type: 'date', value: current ? current.date : todayLocal(), required: true });
       const textarea = h('textarea', {
         id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang,
@@ -169,8 +178,30 @@ function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
       textarea.value = current ? htmlToText(current.content) : '';
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const status = h('p', { class: 'situacao' });
+
+      // Campo Pessoa: só na janela aberta de qualquer tela.
+      const who = choose ? h('select', { id: whoId, required: true, 'aria-describedby': `${whoHintId} ${whoErrId}` }) : null;
+      const whoErr = h('p', { id: whoErrId, class: 'erro-campo', hidden: true });
+      const label = (p) => (p.squad ? `${p.name} (${p.squad})` : p.name);
+      function fillPeople() {
+        const keep = who.value || preset || '';
+        const list = listPeople(store.people);
+        // Uma pessoa arquivada que já recebeu esta anotação continua na lista até a troca.
+        const mine = current && !list.some((p) => p.id === current.personId) ? store.getPerson(current.personId) : null;
+        who.replaceChildren(h('option', { value: '' }, list.length ? 'Escolha a pessoa' : 'Nenhuma pessoa cadastrada'),
+          ...[...list, ...(mine ? [mine] : [])].map((p) => h('option', { value: p.id }, label(p))));
+        who.value = [...who.options].some((o) => o.value === keep) ? keep : '';
+      }
+      const personId = () => (choose ? who.value : person.id);
+      const failWho = (msg) => {
+        whoErr.hidden = false;
+        whoErr.replaceChildren(icon('warn'), ` ${msg}`);
+        who.setAttribute('aria-invalid', 'true');
+        who.focus();
+        announceError(msg);
+      };
       let timer = null;
-      const paintStatus = (text) => status.replaceChildren(icon('check'), ` ${text}`);
+      const paintStatus = (text, ok = true) => status.replaceChildren(icon(ok ? 'check' : 'warn'), ` ${text}`);
       function commit() {
         clearTimeout(timer);
         timer = null;
@@ -178,7 +209,8 @@ function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
         const date = isDay(dateInput.value) ? dateInput.value : null;
         if (!current) {
           if (!text.trim()) return; // sem texto, a anotação não é criada
-          current = store.createAnnotation(person.id, { date: date || todayLocal(), content: textToHtml(text) });
+          if (!personId()) { paintStatus('Escolha a pessoa para salvar', false); return; }
+          current = store.createAnnotation(personId(), { date: date || todayLocal(), content: textToHtml(text) });
           if (onChange) onChange(current);
         } else {
           const before = current;
@@ -197,12 +229,39 @@ function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
         commit();
         if (current) announce(`Data: ${dayLong(dateInput.value)}`);
       });
+      if (choose) {
+        fillPeople();
+        who.addEventListener('change', () => {
+          whoErr.hidden = true;
+          who.removeAttribute('aria-invalid');
+          if (!who.value) return;
+          const p = store.getPerson(who.value);
+          if (current && current.personId !== who.value) {
+            current = store.updateAnnotation(current.id, { personId: who.value });
+            if (onChange) onChange(current);
+            announce(`Anotação movida para ${p.name}`);
+          } else commit();
+        });
+        // Lista viva: pessoa cadastrada (aqui, em outra aba ou em outro computador) aparece; arquivada some.
+        stop = store.on((c) => { if (!c || !/^annotations/.test(c.type)) fillPeople(); });
+      }
       const done = () => {
+        if (choose && !who.value && textarea.value.trim()) {
+          clearTimeout(timer);
+          failWho('Escolha a pessoa para salvar a anotação, ou apague o texto para fechar sem salvar.');
+          return;
+        }
         commit();
+        if (stop) stop();
+        if (choose && current) announce(`Anotação salva para ${store.getPerson(current.personId).name}`);
         close(current);
       };
       // Esc (cancel) também salva e fecha.
       const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } },
+        choose ? h('div', { class: 'campo' },
+          h('label', { for: whoId }, 'Pessoa (obrigatório)'),
+          h('p', { id: whoHintId, class: 'dica' }, 'Digite a primeira letra do nome para pular até ela.'),
+          who, whoErr) : null,
         h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
         h('div', { class: 'campo' },
           h('label', { for: textId }, 'Texto'),
@@ -211,7 +270,7 @@ function annotationDialog(ctx, person, annotation = null, { onChange } = {}) {
         status,
         h('div', { class: 'janela-botoes' }, h('button', { type: 'submit', class: 'botao primario' }, 'Fechar')));
       cancelHook = done;
-      return { body: form, initialFocus: textarea };
+      return { body: form, initialFocus: choose && !who.value ? who : textarea };
     },
     onCancel: () => { if (cancelHook) cancelHook(); },
   });

@@ -266,19 +266,19 @@ test('FUN-PES-04 anotações: data de hoje, só daquela pessoa, ordem por data, 
   await page.getByRole('button', { name: 'Alterar anotação de 1 de dezembro de 2026' }).focus();
   await page.keyboard.press('Enter');
   const date = dialog(page).getByLabel('Data');
-  await date.fill('2026-12-20');
+  await date.fill('2030-12-20'); // longe de hoje: no dia 20/12/2026 colidia com a anotação de hoje
   await date.dispatchEvent('change');
   await expect(date).toBeFocused();
-  await expect(page.locator('article.anotacao h3')).toHaveText(order(['10 de dezembro de 2026', '15 de dezembro de 2026', '20 de dezembro de 2026']));
+  await expect(page.locator('article.anotacao h3')).toHaveText(order(['10 de dezembro de 2026', '15 de dezembro de 2026', '20 de dezembro de 2030']));
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Alterar anotação de 20 de dezembro de 2026' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Alterar anotação de 20 de dezembro de 2030' })).toBeFocused();
 
   // Excluir pede confirmação e vai para a Lixeira.
   await page.locator('article.anotacao', { hasText: 'dez' }).first().getByRole('button', { name: /^Excluir/ }).focus();
   await page.keyboard.press('Delete');
   await expect(dialog(page).locator('h2')).toHaveText('Excluir anotação');
   await dialog(page).getByRole('button', { name: 'Excluir' }).click();
-  await expect(page.locator('article.anotacao h3')).toHaveText(order(['15 de dezembro de 2026', '20 de dezembro de 2026']));
+  await expect(page.locator('article.anotacao h3')).toHaveText(order(['15 de dezembro de 2026', '20 de dezembro de 2030']));
   await page.goto('/#/lixeira');
   await expect(page.locator('.item-nome')).toHaveText('Anotação: Ana Souza, 10 de dezembro de 2026');
   await page.getByRole('button', { name: /Restaurar anotação/ }).click();

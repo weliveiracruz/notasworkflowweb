@@ -36,7 +36,7 @@ import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
 import { renderTrash } from './views/trash.js';
-import { renderPeople } from './views/people.js';
+import { renderPeople, annotationDialog } from './views/people.js';
 import { renderSettings } from './views/settings.js';
 
 /* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__, __VAULT_WORKER_CODE__ */
@@ -784,8 +784,21 @@ async function runAction(action) {
   else if (action === 'notes') ctx.navigate('#/notas');
   else if (action === 'organize') { if (!focusNotesTree(ctx)) ctx.navigate('#/notas?foco=pastas'); }
   else if (action === 'people') ctx.navigate('#/pessoas');
+  else if (action === 'newAnnotation') await quickAnnotation();
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
+}
+
+/** Nova anotação para uma pessoa, de qualquer tela (atalho ou Criar…). */
+async function quickAnnotation() {
+  if (isConfirmOpen()) { announce('Responda a pergunta aberta antes de criar uma anotação'); return; }
+  const open = document.querySelector('dialog.janela-anotacao[open]');
+  if (open) { announce('A janela de anotação já está aberta'); const f = open.querySelector('select, textarea'); if (f) f.focus(); return; }
+  const route = parseRoute();
+  const preset = route.name === 'pessoas' && route.arg && ctx.store.getPerson(route.arg) ? route.arg : null;
+  const saved = await annotationDialog(ctx, null, null, { preset });
+  // A tela de trás não se redesenha com a janela aberta: atualiza agora (ex.: a pessoa aberta ganhou a anotação).
+  if (saved) for (const v of [ctx.view, ctx.baseView !== ctx.view ? ctx.baseView : null]) if (v && v.update) v.update({ type: 'annotations-changed', ids: [saved.id], personId: saved.personId });
 }
 
 document.addEventListener('keydown', (e) => {
@@ -878,6 +891,7 @@ function createMenu() {
         const f = await newFolderFlow(ctx);
         if (f && ctx.view && ctx.view.afterCreate) ctx.view.afterCreate(`f:${f.id}`);
       } },
+      { label: 'Anotação para uma pessoa…', action: () => runAction('newAnnotation') },
       { label: 'Nota a partir de documento…', action: () => { if (ctx.started) ctx.noteFromDocument({ place: createPlace() || undefined }); } },
     ],
   });

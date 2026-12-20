@@ -230,3 +230,27 @@ test('PES-08 servidor: pessoas/ com as mesmas validações (sem .., sem ocultos,
     assert.equal(w.status, 200, ok);
   }
 });
+
+test('PES-AR mover a anotação para outra pessoa: some da primeira, aparece na segunda, arquivo na pasta certa, Desfazer não é necessário', async () => {
+  const s = store();
+  const ana = s.createPerson({ name: 'Ana Souza' }).person;
+  const bia = s.createPerson({ name: 'Bia Reis' }).person;
+  const a = s.createAnnotation(ana.id, { date: '2026-12-20', content: textToHtml('pedir feedback') });
+  const seen = [];
+  s.on((c) => seen.push(c));
+  const moved = s.updateAnnotation(a.id, { personId: bia.id });
+  assert.equal(moved.id, a.id); // a mesma anotação, sem cópia
+  assert.equal(s.annotationsOf(ana.id).length, 0);
+  assert.deepEqual(s.annotationsOf(bia.id).map((x) => x.id), [a.id]);
+  assert.equal(seen.at(-1).personId, bia.id);
+  assert.equal(seen.at(-1).fromPersonId, ana.id);
+  // Mesma pessoa: nada muda. Pessoa que não existe: erro, nada muda.
+  assert.equal(s.updateAnnotation(a.id, { personId: bia.id }), moved);
+  assert.throws(() => s.updateAnnotation(a.id, { personId: 'nao-existe' }), /Pessoa não encontrada/);
+  assert.equal(s.getAnnotation(a.id).personId, bia.id);
+  // Gravação: o arquivo da anotação fica na pasta da Bia, não na da Ana.
+  const { buildPeopleLayout } = await import('../../src/core/people-vault.js');
+  const files = [...buildPeopleLayout(s.data).files.keys()].filter((f) => !f.endsWith('_pessoa.md') && !f.startsWith('_'));
+  assert.equal(files.length, 1);
+  assert.match(files[0], /^Bia Reis\//);
+});
