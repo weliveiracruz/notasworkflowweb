@@ -610,3 +610,33 @@ test('ACE-FX axe na Home com fixadas e no menu da fixada; alvos de 24 px; 320 px
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await axe(page, 'Home com fixadas em 320 px');
 });
+
+test('ACE-AC axe nas telas Squads, Cargos e Empresas com o acordeão de pessoas fechado e aberto; alvos de 24 px; 320 px', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    s.createSquad({ name: 'CX Analytics', newChildren: ['QA'] });
+    s.createCargo({ name: 'Analista', newChildren: ['Pleno'] });
+    for (const n of ['Ana Souza', 'Bruno Lima com um nome bem comprido para quebrar a linha', 'Carla Dias']) s.createPerson({ name: n, squad: 'CX Analytics', papel: 'QA', cargo: 'Analista', nivel: 'Pleno', empresa: 'Itaú' });
+  });
+  for (const route of ['squads', 'cargos', 'empresas']) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/#/pessoas/${route}`);
+    const summary = page.locator('summary').first();
+    await expect(summary).toBeVisible();
+    await axe(page, `${route} com o acordeão fechado`);
+    // Nome do acordeão diz o número e o lugar; o estado aberto/fechado vem do próprio details.
+    expect(await summary.evaluate((el) => el.textContent.trim())).toMatch(/^3 pessoas (no|na) /);
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.lista-acordeao').first()).toBeVisible();
+    await axe(page, `${route} com o acordeão aberto`);
+    expect(await smallTargets(page), route).toEqual([]);
+    // Foco visível no acordeão.
+    const outline = await summary.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(outline, `${route} foco`).not.toBe('none');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${route} 320 px`).toBeLessThanOrEqual(320);
+  }
+});

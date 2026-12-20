@@ -126,7 +126,7 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
   await dialog(page).getByRole('button', { name: 'Salvar' }).click();
   await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista', 'Pleno', 'Agilista', 'CX Analytics', '', '0', /Alterar/]);
   await page.goto('/#/pessoas/squads');
-  await expect(page.locator('tbody tr').first().locator('td').nth(1)).toHaveText('1');
+  await expect(page.locator('tbody tr').first().locator('td').nth(1)).toHaveText(/^\s*1 pessoa no squad CX Analytics/);
   // Renomear o squad e o cargo muda também na pessoa.
   await page.getByRole('button', { name: 'Alterar CX Analytics' }).click();
   await dialog(page).getByLabel('Nome (obrigatório)').fill('CX Analytics e Dados');
@@ -186,7 +186,7 @@ test('FUN-SQ-03 Empresa na pessoa (nova e alterar), lista reaproveitada; escolhe
 
   // Tela Squads: coluna Empresas.
   await page.goto('/#/pessoas/squads');
-  await expect(page.locator('tbody tr').first().locator('td')).toHaveText(['QA', '4', 'Itaú 3, Accenture 1', /Alterar/]);
+  await expect(page.locator('tbody tr').first().locator('td')).toHaveText(['QA', /^\s*4 pessoas no squad CX Analytics/, 'Itaú 3, Accenture 1', /Alterar/]);
 
   // Gravado: empresa no _pessoa.md e a lista em _empresas.md.
   await page.evaluate(() => window.__nww.persistence.save({ force: true }));
@@ -228,7 +228,7 @@ test('FUN-SQ-04 Nova empresa ao lado de Novo cargo; tela Empresas; sem duplicar;
   await expect(page.locator('h1')).toHaveText('Empresas');
   await expect(page.locator('caption')).toHaveText('Empresas, 1');
   await expect(page.locator('thead th')).toHaveText(['Nome', 'Pessoas', 'Squads', 'Ações']);
-  await expect(page.locator('tbody tr').first().locator('td')).toHaveText(['1', 'CX Analytics 1', /Alterar/]);
+  await expect(page.locator('tbody tr').first().locator('td')).toHaveText([/^\s*1 pessoa na empresa/, 'CX Analytics 1', /Alterar/]);
   await page.locator('#nova-empresa').click();
   await page.keyboard.type('Accenture');
   await page.keyboard.press('Enter');

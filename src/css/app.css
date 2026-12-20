@@ -485,3 +485,14 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .cartao-fixada .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; }
 @media (max-width: 47.99rem) { .fixadas { padding: var(--esp-3) var(--esp-4); } }
 @media (forced-colors: active) { .fixadas { border: 2px solid CanvasText; } }
+/* ---- acordeão da coluna Pessoas (Squads, Cargos, Empresas) ---- */
+.acordeao-pessoas > summary { display: inline-flex; align-items: center; gap: var(--esp-1); min-height: 2.75rem; padding: 0 var(--esp-2); margin-left: calc(-1 * var(--esp-2)); cursor: pointer; color: var(--cor-link); font-weight: 700; border-radius: var(--raio-botao); list-style: none; }
+.acordeao-pessoas > summary::-webkit-details-marker { display: none; }
+.acordeao-pessoas > summary:hover { text-decoration: underline; }
+.acordeao-pessoas > summary .icone { width: 1.25rem; height: 1.25rem; }
+.acordeao-pessoas[open] > summary .icone { transform: rotate(180deg); }
+.lista-acordeao { list-style: none; margin: 0 0 var(--esp-2); padding: 0 0 0 var(--esp-2); border-left: 2px solid var(--cor-borda); }
+.lista-acordeao li { min-height: 2rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--esp-2); padding: var(--esp-1) 0; overflow-wrap: anywhere; }
+.lista-acordeao a { color: var(--cor-link); display: inline-block; min-height: 1.5rem; }
+.acordeao-extra { font-size: var(--texto-xs); color: var(--cor-texto-suave); }
+@media (forced-colors: active) { .acordeao-pessoas > summary { border: 1px solid ButtonText; } }
