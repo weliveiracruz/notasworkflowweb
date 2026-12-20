@@ -103,7 +103,7 @@ test('VAU-01 o .json antigo vira arquivos .md (pastas, cadernos, notas soltas, n
 test('VAU-02 abrir de novo dá exatamente as mesmas notas, sem regravar nada', async () => {
   const s = await session();
   assert.equal(s.info.migrated, false);
-  const pick = (n) => ({ tasks: [], dueDate: null, ...n }); // notas sem tarefas ganham tasks: []
+  const pick = (n) => ({ tasks: [], dueDate: null, pinned: null, ...n }); // notas sem tarefas ganham tasks: []
   for (const n of legacy.notes) assert.deepEqual(pick(s.store.getNote(n.id)), pick(n), n.title);
   assert.deepEqual(s.store.notebooks.map((x) => x.id), ['nb1', 'nb2', 'nb3']);
   assert.equal(s.store.getNotebook('nb1').folderId, 'f1');

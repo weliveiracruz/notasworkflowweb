@@ -4,9 +4,9 @@
 import { h, icon } from '../dom.js';
 import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes, isDueSoon, todayKey, DUE_SOON_DAYS } from '../../core/model.js';
 
-import { noteRow, noteTable, focusNoteCard, sortControl, fixedOrderMessage } from '../actions.js';
-import { filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
-import { announce } from '../announce.js';
+import { noteRow, noteTable, focusNoteCard, sortControl, fixedOrderMessage, pinFlow } from '../actions.js';
+import { menuButton, filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
+import { announce, announceError } from '../announce.js';
 
 const PAGE = 50;
 const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
@@ -36,6 +36,61 @@ export function renderHome(ctx, main) {
   const shown = { todo: PAGE, inprogress: PAGE, blocked: PAGE, done: PAGE };
   // O texto do resumo continua no HTML para o leitor de tela; na tela aparecem os cartões (seção 7.2).
   const summary = h('p', { class: 'resumo visualmente-oculto', id: 'resumo-status' });
+  // Fixadas: notas de consulta diária, acima dos cartões (até 10, na ordem escolhida).
+  const pinnedArea = h('section', { class: 'fixadas', 'aria-labelledby': 'fixadas', hidden: true });
+  let pinnedSig = '';
+  function paintPinned(focusId = null) {
+    const list = store.pinnedNotes();
+    const sig = list.map((n) => `${n.id}:${n.pinned}:${n.title}:${n.updatedAt}`).join('|');
+    if (sig === pinnedSig && !focusId) return;
+    pinnedSig = sig;
+    pinnedArea.hidden = !list.length;
+    if (!list.length) { pinnedArea.replaceChildren(); return; }
+    const total = list.length;
+    const move = (n, step) => {
+      const pos = store.movePinned(n.id, step);
+      if (pos === -1) { announce(step < 0 ? 'Já é a primeira fixada' : 'Já é a última fixada'); return; }
+      announce(`Posição ${pos} de ${total}`);
+      paintPinned(n.id);
+    };
+    const items = list.map((n, i) => {
+      const link = h('a', {
+        href: `#/nota/${encodeURIComponent(n.id)}`, class: 'fixada-link', dataset: { noteId: n.id },
+        onclick: (e) => { e.preventDefault(); ctx.openNote(n.id, { from: 'home' }); },
+        onkeydown: (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            e.stopPropagation();
+            move(n, e.key === 'ArrowUp' ? -1 : 1);
+          }
+        },
+      }, n.title || 'Sem título');
+      const actions = menuButton({
+        label: '', iconName: 'more', ariaLabel: `Ações da fixada ${n.title || 'Sem título'}`, className: 'botao icone-so pequeno',
+        items: () => [
+          { label: 'Abrir', action: () => ctx.openNote(n.id, { from: 'home' }) },
+          { label: 'Subir uma posição', disabled: i === 0, action: () => move(n, -1) },
+          { label: 'Descer uma posição', disabled: i === total - 1, action: () => move(n, 1) },
+          { label: 'Desafixar da Home', action: () => {
+            const next = list[i + 1] || list[i - 1];
+            if (pinFlow(ctx, store.getNote(n.id) || n)) {
+              paintPinned(next ? next.id : null);
+              if (!next) { const t = document.getElementById('fixadas') || document.querySelector('main h1'); if (t) t.focus(); }
+            }
+          } },
+        ],
+      });
+      return h('li', { class: 'fixada' }, icon('pin'), h('span', { class: 'fixada-texto' }, link,
+        h('span', { class: 'fixada-local' }, ` ${store.placeLabel(n)}`)), actions);
+    });
+    pinnedArea.replaceChildren(
+      h('h2', { id: 'fixadas', class: 'fixadas-titulo', tabindex: '-1' }, 'Fixadas', h('span', { class: 'contagem' }, `, ${total} ${total === 1 ? 'nota' : 'notas'}`)),
+      h('ul', { class: 'lista-fixadas', 'aria-labelledby': 'fixadas' }, ...items));
+    if (focusId) {
+      const el = pinnedArea.querySelector(`a[data-note-id="${CSS.escape(focusId)}"]`);
+      if (el) el.focus();
+    }
+  }
   const summaryCards = h('ul', { class: 'cartoes-resumo', 'aria-label': 'Resumo das raias' });
   const cardParts = {};
   for (const l of LANES) {
@@ -96,7 +151,7 @@ export function renderHome(ctx, main) {
     if (!all.length) {
       section.append(h('p', { class: 'vazio' }, laneId === 'done' ? `Nenhuma nota concluída nos últimos ${DONE_WINDOW_DAYS} dias` : `Nenhuma nota em ${lane.name}`));
     } else {
-      const recent = laneId === 'done' || filter().kind === 'recent' || fixedOrderMessage(ctx);
+      const recent = laneId === 'done' || filter().kind === 'recent' || (filter().kind === 'pinned' && 'As notas fixadas ficam na ordem da seção Fixadas da Home. Mude a posição por lá') || fixedOrderMessage(ctx);
       const key = (n) => `${laneId}:${n.id}`;
       const rows = [];
       for (const n of list) {
@@ -152,6 +207,7 @@ export function renderHome(ctx, main) {
     summary.textContent = summaryText(store, filter(), data);
     paintCards();
     paintDue();
+    paintPinned();
   }
 
   /** Lista "Atrasadas e próximos 7 dias", acima das raias; some quando não há nenhuma. */
@@ -199,6 +255,7 @@ export function renderHome(ctx, main) {
       h('h1', { tabindex: '-1' }, 'Home'),
       h('div', { class: 'filtro' }, filterNow, filterBtn, sortControl(ctx, () => { cards.clear(); renderAll(); }))),
     summary,
+    pinnedArea,
     summaryCards,
     dueArea,
     board,

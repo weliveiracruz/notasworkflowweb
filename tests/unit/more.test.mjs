@@ -523,3 +523,41 @@ test('UNI-VC-04 ordem "Vencimento mais próximo": sem data no fim; empate na ord
   assert.deepEqual(M.sortNotes(notes, 'due').map((n) => n.id), ['c', 'b', 'd', 'a', 'e']);
   assert.equal(M.sortName('due'), 'Vencimento mais próximo');
 });
+
+test('UNI-FX-01 posição de fixada no .md: ida e volta; valor inválido ignorado; sem fixada nada muda', async () => {
+  const V = await import('../../src/core/vault.js');
+  const base = M.makeNote({ title: 'Contatos', now: Date.parse('2026-12-19T10:00:00Z') });
+  const file = V.noteFile({ ...base, pinned: 3 });
+  assert.match(file, /\nfixada: 3\n/);
+  const back = V.readVault({ files: [{ path: 'Contatos.md', text: file, mtime: 1 }] }).data.notes[0];
+  assert.equal(back.pinned, 3);
+  assert.equal(back.updatedAt, base.updatedAt); // verificação confere
+  assert.ok(!V.noteFile(base).includes('fixada'));
+  for (const bad of ['sim', '0', '-1', '2.5']) {
+    const n = V.readVault({ files: [{ path: 'Contatos.md', text: file.replace('fixada: 3', `fixada: ${bad}`), mtime: 2 }] }).data.notes[0];
+    assert.equal(n.pinned, null, bad);
+  }
+  assert.equal(M.cleanPinned('7'), 7);
+  assert.equal(M.cleanPinned(true), null);
+  assert.deepEqual(M.pinnedNotes([{ id: 'a', pinned: 2 }, { id: 'b', pinned: null }, { id: 'c', pinned: 1 }, { id: 'd', pinned: 2 }]).map((n) => n.id), ['c', 'a', 'd']);
+  assert.deepEqual(M.filterNotes([{ id: 'a', pinned: 2 }, { id: 'b' }, { id: 'c', pinned: 1 }], [], { kind: 'pinned' }).map((n) => n.id), ['c', 'a']);
+});
+
+test('UNI-FX-02 fixar, desafixar, limite de 10, mudar a ordem e Desfazer', () => {
+  let t = Date.parse('2026-12-19T10:00:00Z');
+  const s = new NotesStore(M.emptyData(), { clock: () => (t += 1000), device: 'Mac' });
+  const ids = Array.from({ length: 11 }, (_, i) => s.createNote({ title: `N${i + 1}` }).id);
+  for (const id of ids.slice(0, 10)) s.pin(id);
+  assert.deepEqual(s.pinnedNotes().map((n) => n.title), ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10']);
+  assert.throws(() => s.pin(ids[10]), /Já há 10 notas fixadas, o máximo/);
+  assert.equal(s.movePinned(ids[2], -1), 2);
+  assert.deepEqual(s.pinnedNotes().slice(0, 3).map((n) => n.title), ['N1', 'N3', 'N2']);
+  assert.equal(s.movePinned(ids[0], -1), -1);
+  s.unpin(ids[0]);
+  assert.equal(s.pinnedNotes().length, 9);
+  s.undo();
+  assert.equal(s.pinnedNotes()[0].title, 'N1');
+  s.unpin(ids[5]);
+  s.pin(ids[10]); // depois de desafixar, cabe outra; entra no fim
+  assert.equal(s.pinnedNotes().at(-1).title, 'N11');
+});

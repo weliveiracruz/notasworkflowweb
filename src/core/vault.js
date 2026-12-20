@@ -22,7 +22,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { fold } from './search.js';
 import {
   LANES, LANE_IDS, DEFAULT_LANE, isValidId, parseIso, cleanText, cleanTags, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS, splitTasks, tasksText, cleanDue,
+  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS, splitTasks, tasksText, cleanDue, cleanPinned,
 } from './model.js';
 
 export const VAULT_DIR = 'notas';
@@ -140,9 +140,10 @@ export function parseFrontMatter(text) {
   return { meta, body: tail(t.replace(/^\n/, '')), hasMeta: true };
 }
 
-function noteCheck(title, laneId, notebookId, folderId, tags, body, due = null) {
-  // A data de vencimento só entra quando existe: notas antigas continuam com a mesma verificação.
-  return hash([title, laneId, notebookId || '', folderId || '', tags.join(','), body].join('\u0001') + (due ? `\u0001${due}` : ''));
+function noteCheck(title, laneId, notebookId, folderId, tags, body, due = null, pinned = null) {
+  // Vencimento e posição de fixada só entram quando existem: notas antigas continuam com a mesma verificação.
+  return hash([title, laneId, notebookId || '', folderId || '', tags.join(','), body].join('\u0001')
+    + (due ? `\u0001${due}` : '') + (pinned ? `\u0001fixada ${pinned}` : ''));
 }
 
 function placeCheck(kind, name, color, folderId) {
@@ -197,7 +198,8 @@ export function noteFile(note) {
   if (note.updatedBy) lines.push(`alterada_por: ${q(note.updatedBy)}`);
   if (tags.length) lines.push(`tags: ${JSON.stringify(tags)}`);
   if (note.dueDate) lines.push(`vence_em: ${note.dueDate}`);
-  lines.push(`verificacao: ${noteCheck(note.title || '', note.laneId, note.notebookId, note.folderId, tags, body, note.dueDate)}`, '---', '');
+  if (note.pinned) lines.push(`fixada: ${note.pinned}`);
+  lines.push(`verificacao: ${noteCheck(note.title || '', note.laneId, note.notebookId, note.folderId, tags, body, note.dueDate, note.pinned)}`, '---', '');
   f = `${lines.join('\n')}\n${body}\n`;
   fileCache.set(note, f);
   return f;
@@ -340,6 +342,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const laneId = laneFrom(meta.status);
     const tags = cleanTags(meta.tags);
     const dueDate = cleanDue(meta.vence_em); // data inválida no arquivo é ignorada
+    const pinned = cleanPinned(meta.fixada); // "fixada: 2" (posição na Home); inválida é ignorada
     const mtimeIso = new Date(Number(f.mtime) || now).toISOString();
     const created = isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso);
     let updated = isoOr(meta.atualizada, hasMeta ? created : mtimeIso);
@@ -347,18 +350,18 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     // O que este arquivo diz agora (do jeito que a ferramenta gravaria).
     const writtenBody = parsed.written === null ? body : parsed.written;
     // A verificação só depende do texto e do lugar do arquivo: guardada junto (cache).
-    const where = `${title}\u0001${notebookId || ''}\u0001${folderId || ''}\u0001${dueDate || ''}`;
+    const where = `${title}\u0001${notebookId || ''}\u0001${folderId || ''}\u0001${dueDate || ''}\u0001${pinned || ''}`;
     let edited = parsed.editedAt === where ? parsed.edited : undefined;
     if (edited === undefined) {
-      edited = Boolean(hasMeta && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, body, dueDate)
-        && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, writtenBody, dueDate));
+      edited = Boolean(hasMeta && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, body, dueDate, pinned)
+        && meta.verificacao !== noteCheck(title, laneId, notebookId, folderId, tags, writtenBody, dueDate, pinned));
       parsed.editedAt = where;
       parsed.edited = edited;
     }
     if (edited) updated = isoAfter(updated, f.mtime);
     const completedAt = laneId === 'done' ? isoOr(meta.concluida, updated) : null;
     notes.push({
-      id, title, content, tags, tasks, dueDate, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,
+      id, title, content, tags, tasks, dueDate, pinned, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,
       notebookId, folderId, createdAt: created, updatedAt: updated, completedAt,
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
     });

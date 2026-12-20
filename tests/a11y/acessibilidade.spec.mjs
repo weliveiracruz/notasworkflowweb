@@ -594,3 +594,19 @@ test('ACE-VC axe na Home com vencimentos, na nota com a seção Vencimento e na 
   await expect(page.getByRole('heading', { name: 'Vence em' })).toBeVisible();
   await axe(page, 'Janela Vence em');
 });
+
+test('ACE-FX axe na Home com fixadas e no menu da fixada; alvos de 24 px; 320 px sem rolagem lateral', async ({ page }) => {
+  seed({ notes: [{ title: 'Contatos da equipe com um título bem comprido para quebrar a linha', pinned: 1 }, { title: 'Roteiro', pinned: 2 }, { title: 'Outra' }] });
+  await openApp(page);
+  await expect(page.locator('section.fixadas')).toBeVisible();
+  await axe(page, 'Home com fixadas');
+  expect(await smallTargets(page), 'Home com fixadas').toEqual([]);
+  await page.getByRole('button', { name: 'Ações da fixada Roteiro' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Desafixar da Home' })).toBeVisible();
+  await axe(page, 'Menu da fixada');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Ações da fixada Roteiro' })).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await axe(page, 'Home com fixadas em 320 px');
+});

@@ -3,7 +3,7 @@
 
 import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue,
+  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue, cleanPinned, pinnedNotes, MAX_PINNED,
 } from './model.js';
 import { installPeople } from './people.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
@@ -156,6 +156,10 @@ export class NotesStore {
       const c = patch.content.slice(0, MAX_CONTENT);
       if (c !== note.content) { next.content = c; changed = true; }
     }
+    if ('pinned' in patch) {
+      const v = cleanPinned(patch.pinned);
+      if (v !== (note.pinned || null)) { next.pinned = v; changed = true; }
+    }
     if ('dueDate' in patch) {
       const d = cleanDue(patch.dueDate);
       if (d !== (note.dueDate || null)) { next.dueDate = d; changed = true; }
@@ -266,6 +270,50 @@ export class NotesStore {
     const next = this.updateNote(id, { tasks: before.tasks.map((t) => ({ ...t, done: true })), laneId });
     this.pushUndo(`Status voltou para ${laneName(before.laneId)} e as tarefas foram reabertas`, () => this.updateNote(id, before));
     return next;
+  }
+
+  // ---- notas fixadas na Home -------------------------------------------------------------
+
+  pinnedNotes() {
+    return pinnedNotes(this.data.notes);
+  }
+
+  /** Fixa no fim da lista de fixadas (no máximo 10), com Desfazer. */
+  pin(id) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    if (note.pinned) return note;
+    const list = this.pinnedNotes();
+    if (list.length >= MAX_PINNED) throw new StoreError(`Já há ${MAX_PINNED} notas fixadas, o máximo. Desafixe uma antes de fixar outra.`);
+    const pos = list.length ? list[list.length - 1].pinned + 1 : 1;
+    const next = this.updateNote(id, { pinned: pos });
+    this.pushUndo(`Nota ${note.title} desafixada`, () => this.updateNote(id, { pinned: null }));
+    return next;
+  }
+
+  unpin(id) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    if (!note.pinned) return note;
+    const before = note.pinned;
+    const next = this.updateNote(id, { pinned: null });
+    this.pushUndo(`Nota ${note.title} fixada de novo`, () => this.updateNote(id, { pinned: before }));
+    return next;
+  }
+
+  /** Troca a posição com a vizinha (step -1 ou +1). Devolve a nova posição (1 em diante) ou -1 na ponta. */
+  movePinned(id, step) {
+    const list = this.pinnedNotes();
+    const i = list.findIndex((n) => n.id === id);
+    const j = i + step;
+    if (i === -1 || j < 0 || j >= list.length) return -1;
+    const a = list[i];
+    const b = list[j];
+    // Posições distintas mesmo se o arquivo trouxe duas iguais.
+    const pa = a.pinned === b.pinned ? b.pinned + (step > 0 ? 1 : -1) : b.pinned;
+    this.updateNote(a.id, { pinned: Math.max(1, pa) });
+    this.updateNote(b.id, { pinned: a.pinned });
+    return j + 1;
   }
 
   /** Data de vencimento ("AAAA-MM-DD") ou null para remover, com Desfazer. */
