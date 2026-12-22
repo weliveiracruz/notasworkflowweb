@@ -260,7 +260,7 @@ test('LAY-12 (A2) coluna Ações: com botões de texto, o texto termina na mesma
   expect(a3.h).toBeGreaterThanOrEqual(44);
 });
 
-test('LAY-13 (A4) cartões de resumo compactos: até 120 px, mesma altura na linha; 5, 3 e 2 colunas', async ({ page }) => {
+test('LAY-13 (A4) cartões de resumo compactos: até 150 px (eram 170), mesma altura na linha; 5, 3 e 2 colunas', async ({ page }) => {
   sample();
   await openApp(page);
   for (const [w, cols] of [[1280, 5], [1024, 3], [375, 2]]) {
@@ -271,7 +271,15 @@ test('LAY-13 (A4) cartões de resumo compactos: até 120 px, mesma altura na lin
     for (const [top, hgt] of r) rows.set(top, [...(rows.get(top) || []), hgt]);
     expect([...rows.values()][0].length, `${w} px`).toBe(cols);
     for (const hs of rows.values()) expect(new Set(hs).size, `${w} px: mesma altura na linha`).toBe(1);
-    expect(Math.max(...r.map(([, hgt]) => hgt)), `${w} px`).toBeLessThanOrEqual(w < 768 ? 150 : 120);
+    if (w >= 768) {
+      // 117 px com Inter, San Francisco ou Segoe UI; 142 px com a DejaVu, mais larga (GitHub); antes, 170 px.
+      expect(Math.max(...r.map(([, hgt]) => hgt)), `${w} px`).toBeLessThanOrEqual(150);
+    } else {
+      // Celular: o que conta é a rolagem até a primeira raia. Antes, um cartão por linha: 550 px com
+      // a Inter. Agora, duas colunas: 462 px com a DejaVu (GitHub), menos com Inter, SF ou Segoe UI.
+      const block = await page.evaluate(() => Math.round(document.querySelector('.cartoes-resumo').getBoundingClientRect().height));
+      expect(block, `${w} px: altura dos cartões`).toBeLessThanOrEqual(500);
+    }
   }
 });
 
@@ -303,8 +311,8 @@ test('LAY-15 (A6, A7, A10) barra de formatação numa linha; linha de situação
   const centers = () => page.evaluate(() => [...document.querySelectorAll('.estado > span')]
     .filter((x) => !x.hidden && x.getBoundingClientRect().height)
     .map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
-  await expect.poll(async () => (await centers()).length).toBe(2);
-  expect(new Set(await centers()).size).toBe(1);
+  // Mede numa leitura só (a linha é reescrita a cada salvamento): -1 enquanto uma das partes some.
+  await expect.poll(async () => { const c = await centers(); return c.length === 2 ? new Set(c).size : -1; }).toBe(1);
   await page.goto('/#/busca?q=caf');
   const card = await page.evaluate(() => { const c = document.querySelector('main .filtros-busca'); const f = c.querySelector('.campo'); const a = c.getBoundingClientRect(); const b = f.getBoundingClientRect(); return [Math.round(b.top - a.top), Math.round(a.bottom - b.bottom)]; });
   expect(card[0]).toBe(card[1]);

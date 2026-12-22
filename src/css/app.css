@@ -384,7 +384,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* Menu Criar do cabeçalho: abre alinhado à esquerda do botão, dentro da tela */
 .topo-acoes .menu { left: 0; right: auto; min-width: 16rem; }
 /* A nota numa janela modal: larga, com rolagem própria, sem a moldura de cartão por dentro */
-dialog.janela-nota { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 0; }
+dialog.janela-nota { width: min(68rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 0; }
 dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 @media (max-width: 640px) { dialog.janela-nota { width: 100vw; max-width: 100vw; max-height: 100vh; margin: 0; border-radius: 0; } dialog.janela-nota .nota { padding: var(--esp-4); } }
 
@@ -544,16 +544,21 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .cartao-resumo-nome { grid-column: 2; grid-row: 1; font-size: var(--texto-md); line-height: 1.33; }
 .cartao-resumo-qtd { grid-column: 2; grid-row: 2; }
 @media (max-width: 47.99rem) {
+  /* Celular: duas colunas, com o ícone em cima do nome (o nome usa a largura toda do cartão: com uma
+     fonte mais larga, como a DejaVu do Linux, “andamento” não cabia ao lado do ícone e vazava). */
   .cartoes-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-3); }
-  .cartao-resumo { padding: var(--esp-4); column-gap: var(--esp-2); }
+  .cartao-resumo { padding: var(--esp-4); grid-template-columns: minmax(0, 1fr); }
+  .cartao-resumo > .icone, .cartao-resumo-nome, .cartao-resumo-qtd { grid-column: 1; grid-row: auto; }
 }
+@media (max-width: 21.99rem) { .cartoes-resumo { grid-template-columns: minmax(0, 1fr); } }
 /* A5: no celular a tabela rola de lado dentro do cartão, sem espremer o título. */
 @media (max-width: 47.99rem) {
   .tabela-rolagem > .tabela-notas, .tabela-rolagem > .tabela { min-width: 40rem; }
   .tabela-notas .col-titulo { min-width: 12rem; }
   .tabela-pessoas tbody th { min-width: 9rem; }
 }
-/* A6: os 10 botões de formatação cabem numa linha no computador. */
+/* A6: os 10 botões de formatação cabem numa linha no computador (com a janela da nota de 68 rem, cabem
+   também com fontes mais largas, como a DejaVu). */
 .botao-formato { padding: 0 var(--esp-2); }
 /* A7: as duas partes da linha de situação alinhadas pelo centro. */
 .estado { align-items: center; }
