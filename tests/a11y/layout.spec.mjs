@@ -318,6 +318,7 @@ test('LAY-15 (A6, A7, A10) barra de formatação numa linha; linha de situação
   expect(card[0]).toBe(card[1]);
   await page.goto('/#/');
   await page.locator('a.cartao-titulo').first().click();
+  await page.locator('.barra-formatacao button').last().waitFor(); // a janela abre um pouco depois do clique
   const lines = await page.evaluate(() => new Set([...document.querySelectorAll('.barra-formatacao button')].map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(lines).toBe(1);
 });
