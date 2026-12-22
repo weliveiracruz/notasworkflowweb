@@ -124,6 +124,8 @@ export function installCatalogs(Store, StoreError) {
       list[list.indexOf(cur)] = item;
       // Renomeado: as pessoas com o nome antigo passam para o novo.
       if (clean !== cur.name) moved = this.renameInPeople(s.personField, cur.name, clean);
+      // Squad renomeado: os projetos dele também passam para o nome novo.
+      if (clean !== cur.name && kind === 'squad' && this.renameSquadInProjects) this.renameSquadInProjects(cur.name, clean);
     } else {
       item = { id: newId(), name: clean, [s.link]: all, createdAt: now, updatedAt: now };
       this.catalog(s.list).push(item);
