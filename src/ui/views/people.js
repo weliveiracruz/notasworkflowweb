@@ -391,7 +391,7 @@ export function renderPeople(ctx, main, params, arg) {
       const caption = `${SHOW_LABEL[showSel.value]}, ${list.length}`;
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, caption),
-        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...rows))));
     }
     if (focus) {
@@ -540,7 +540,7 @@ function renderPerson(ctx, main, id) {
     else {
       content = h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela' },
         h('caption', {}, `Cadernos vinculados, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...['Caderno', 'Pasta', 'Notas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Caderno', 'Pasta', 'Notas', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...list.map((nb, i) => {
           const folder = nb.folderId ? store.getFolder(nb.folderId) : null;
           const notes = store.notes.filter((n) => n.notebookId === nb.id).length;

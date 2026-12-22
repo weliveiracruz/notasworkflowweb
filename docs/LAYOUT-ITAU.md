@@ -569,3 +569,22 @@ Decisões da seção 2, como foram aplicadas:
 | L-03 | Sem logo do Itaú: símbolo “N” |
 | L-04 | Cartões de resumo incluídos na Home |
 | L-05 | Rodapé incluído, com nome, versão e link para o manual |
+
+## 15. Ajuste fino (dezembro de 2026)
+
+Regras que vieram da auditoria medida das telas (nota “Ajuste fino de layout”). Valem para todas as telas, inclusive as novas, e cada uma tem um teste de layout (LAY-11 a LAY-16).
+
+| ID | Regra | Teste |
+| --- | --- | --- |
+| A1 | Nenhuma tela escreve “null” ou “undefined”. Em `replaceChildren`, nunca passar um valor vazio: use `...(x ? [x] : [])` | LAY-11 |
+| A2 | Coluna **Ações**, sempre a última. Com botões de texto (Alterar, Arquivar…): título e botões à direita, e o título recua o mesmo que o texto do botão (`calc(var(--esp-4) + 1px)`), para as bordas do texto coincidirem. Com o botão “…” (só ícone): título e botão centralizados no mesmo eixo. O título recebe a classe `col-acoes` | LAY-12 |
+| A3 | O botão de texto que abre uma linha de botões alinha o texto com o conteúdo de cima (margem negativa igual ao recuo do botão, `--recuo`). A área de toque continua com 44 px | LAY-12 |
+| A4 | Cartão de resumo: ícone ao lado do nome (18 px, negrito), quantidade embaixo, até 120 px de altura e todos da mesma altura na linha. Home (5 cartões): 2 colunas abaixo de 768 px, 3 de 1024 px até 1280 px e 5 a partir de 1280 px; Projetos (4): 2 e depois 4 | LAY-13 |
+| A5 | No celular, a tabela tem largura mínima de 40 rem e rola de lado dentro do cartão (permitido pela WCAG 1.4.10); o título da nota tem pelo menos 12 rem. A página nunca rola de lado | LAY-14 |
+| A6 | Botões da barra de formatação com 8 px de margem interna lateral: os 10 cabem numa linha no computador | LAY-15 |
+| A7 | As partes da linha de situação do topo ficam alinhadas pelo centro | LAY-15 |
+| A8 | Parágrafos e dicas com no máximo 38em de largura (cerca de 76 caracteres por linha; a leitura confortável vai de 45 a 80) | LAY-16 |
+| A9 | No celular, os filtros ocupam a largura toda, um embaixo do outro, com 16 px entre eles | LAY-14 |
+| A10 | Cartão de filtros com o mesmo espaço em cima e embaixo: o último campo não leva margem | LAY-15 |
+| A11 | Fixadas da Home em colunas de pelo menos 22 rem | — |
+| A12 | Tamanho dos botões: ação de página ou de seção (Nova pessoa, Mostrar…, Salvar agora) com 50 px e texto de 20 px (seção 8.1); ação de linha (tabelas, Lixeira, anotações, árvore) com 44 px e texto de 16 px (`pequeno`, ou automático dentro de `.tabela`, `.tabela-notas`, `.item-lixeira` e `.anotacao`). Nunca menos de 44 px de toque | LAY-12 (toque) |

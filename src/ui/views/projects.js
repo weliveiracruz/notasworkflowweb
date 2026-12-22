@@ -401,8 +401,8 @@ export function renderProjects(ctx, main, params, arg) {
       }, `Mostrar mais (${plural(rest, 'restante', 'restantes')})`)) : null;
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas tabela-projetos' },
         h('caption', {}, `${caption(all.length)}${rest > 0 ? `; mostrando ${list.length}` : ''}`),
-        h('thead', {}, h('tr', {}, ...['Título', 'Status', 'Prioridade', 'Esforço', 'Impacto', 'Squads', 'Release', 'Sprint', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, ...rows))), more);
+        h('thead', {}, h('tr', {}, ...['Título', 'Status', 'Prioridade', 'Esforço', 'Impacto', 'Squads', 'Release', 'Sprint', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
+        h('tbody', {}, ...rows))), ...(more ? [more] : []));
     }
     if (focus) focusEl(linkOf(focus) || newBtn);
   }
@@ -541,7 +541,7 @@ function renderMilestones(ctx, main, key) {
     else {
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, `${M.Title}, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...['Nome', 'Projetos', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Projetos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...list.map((x) => {
           const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar ${M.one} ${x.name}`, dataset: { edit: x.id }, onclick: () => editItem(x) }, 'Alterar');
           const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir ${M.one} ${x.name}`, onclick: () => remove(x) }, 'Excluir');
@@ -703,7 +703,7 @@ function renderProject(ctx, main, id) {
     else {
       content = h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela' },
         h('caption', {}, `Cadernos vinculados, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...['Caderno', 'Pasta', 'Notas', 'Ações'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...['Caderno', 'Pasta', 'Notas', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...list.map((nb, i) => {
           const folder = nb.folderId ? store.getFolder(nb.folderId) : null;
           const n = store.notes.filter((x) => x.notebookId === nb.id).length;

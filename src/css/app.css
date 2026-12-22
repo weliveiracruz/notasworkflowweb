@@ -475,7 +475,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .fixadas { margin-bottom: var(--esp-6); padding: var(--esp-4) var(--esp-6); background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); }
 .fixadas-titulo { font-size: var(--texto-lg); line-height: 1.4; margin-bottom: var(--esp-2); }
 .fixadas-titulo .contagem { color: var(--cor-texto-suave); font-family: var(--fonte); font-weight: 400; font-size: var(--texto-base); }
-.lista-fixadas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 0 var(--esp-6); }
+.lista-fixadas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0 var(--esp-6); }
 .fixada { display: flex; align-items: center; gap: var(--esp-2); min-height: 3rem; border-bottom: 1px solid var(--cor-borda); min-width: 0; }
 .fixada > .icone { color: var(--cor-link); width: 1.25rem; height: 1.25rem; }
 .fixada-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -519,3 +519,51 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .descricao { margin: 0 0 var(--esp-3); overflow-wrap: anywhere; }
 .descricao h3 { font-size: var(--texto-base); margin: 0 0 var(--esp-1); }
 .tabela-projetos td, .tabela-projetos th { vertical-align: middle; }
+
+/* ---- Ajuste fino de layout (dez/2026): correções medidas na auditoria, IDs A1 a A12 ---- */
+/* A2: o título da coluna Ações segue o conteúdo. Com botões de texto (Alterar, Arquivar…): à direita, e
+   o título recua o mesmo que o texto do botão, para as bordas do texto coincidirem. Com o botão “…” (só
+   ícone, nas tabelas de notas e de projetos): centralizados no mesmo eixo. */
+.tabela th.col-acoes, .tabela td.col-acoes { text-align: right; }
+.tabela th.col-acoes { padding-inline-end: calc(var(--esp-4) + 1px); }
+.tabela td.col-acoes { padding-inline-end: 0; }
+.tabela-projetos th.col-acoes, .tabela-projetos td.col-acoes { text-align: center; padding-inline-end: var(--esp-3); }
+/* O recuo do botão de texto (margem interna + borda de 1 px) muda com o contexto: 8 px no geral e
+   16 px nas ações de linha (tabelas, Lixeira, anotações). A compensação usa o recuo do contexto. */
+.botao.texto { --recuo: calc(var(--esp-2) + 1px); }
+.tabela .botao.texto, .tabela-notas .botao.texto, .item-lixeira .botao.texto, .anotacao .botao.texto, .botao.texto.pequeno { --recuo: calc(var(--esp-4) + 1px); }
+/* A3: o botão de texto que abre uma linha de botões alinha o texto com o conteúdo (toque de 44 px mantido). */
+.linha-botoes > .botao.texto:first-child { margin-inline-start: calc(-1 * var(--recuo)); }
+/* A4: cartões de resumo compactos: ícone ao lado do nome, quantidade embaixo, mesma altura na linha.
+   Na Home (5 cartões): 3 colunas de 64 rem até 80 rem, 5 a partir de 80 rem; em 1024 px, 5 colunas
+   deixavam o nome em 3 linhas e o cartão com 166 px. */
+@media (min-width: 64rem) { .cartoes-resumo:not(.cartoes-projetos) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--esp-4); } }
+@media (min-width: 80rem) { .cartoes-resumo:not(.cartoes-projetos) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.cartao-resumo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; column-gap: var(--esp-3); row-gap: var(--esp-1); padding: var(--esp-5); }
+.cartao-resumo > .icone { grid-column: 1; grid-row: 1; }
+.cartao-resumo-nome { grid-column: 2; grid-row: 1; font-size: var(--texto-md); line-height: 1.33; }
+.cartao-resumo-qtd { grid-column: 2; grid-row: 2; }
+@media (max-width: 47.99rem) {
+  .cartoes-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-3); }
+  .cartao-resumo { padding: var(--esp-4); column-gap: var(--esp-2); }
+}
+/* A5: no celular a tabela rola de lado dentro do cartão, sem espremer o título. */
+@media (max-width: 47.99rem) {
+  .tabela-rolagem > .tabela-notas, .tabela-rolagem > .tabela { min-width: 40rem; }
+  .tabela-notas .col-titulo { min-width: 12rem; }
+  .tabela-pessoas tbody th { min-width: 9rem; }
+}
+/* A6: os 10 botões de formatação cabem numa linha no computador. */
+.botao-formato { padding: 0 var(--esp-2); }
+/* A7: as duas partes da linha de situação alinhadas pelo centro. */
+.estado { align-items: center; }
+.estado > span { display: inline-flex; align-items: center; gap: var(--esp-1); min-height: 1.5rem; }
+/* A8: no máximo cerca de 76 caracteres por linha em parágrafos e dicas (38 vezes o tamanho da letra:
+   a unidade ch mede o algarismo 0, mais largo que a letra média, e daria uns 86 caracteres). */
+main p, .janela p, .dica { max-width: 38em; }
+/* A9 e A10: filtros sem margem extra embaixo; no celular, na largura toda. */
+.filtros-busca .campo { margin-bottom: 0; }
+@media (max-width: 47.99rem) {
+  .filtros-busca { grid-template-columns: minmax(0, 1fr); gap: var(--esp-4); }
+  .filtros-busca select, .filtros-busca input { width: 100%; }
+}

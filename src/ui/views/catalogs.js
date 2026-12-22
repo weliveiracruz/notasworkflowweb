@@ -259,7 +259,7 @@ export function renderCatalog(ctx, main, kind) {
     } else {
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, `${K.Title}, ${list.length}`),
-        h('thead', {}, h('tr', {}, ...(kind === 'company' ? ['Nome', 'Pessoas', 'Squads', 'Ações'] : ['Nome', K.ChildMany, 'Pessoas', 'Empresas', 'Ações']).map((t) => h('th', { scope: 'col' }, t)))),
+        h('thead', {}, h('tr', {}, ...(kind === 'company' ? ['Nome', 'Pessoas', 'Squads', 'Ações'] : ['Nome', K.ChildMany, 'Pessoas', 'Empresas', 'Ações']).map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...list.map((x) => {
           const kids = kind === 'company' ? [] : store.childrenOf(kind, x.id).map((c) => c.name);
           const who = store.peopleWith(K.personField, x.name);

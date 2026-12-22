@@ -185,3 +185,154 @@ test('LAY-11 funciona sem as fontes Itaú: a pilha cai na fonte do sistema', asy
   expect(css).not.toMatch(/@font-face|url\(/);
   expect(typeof f.itau).toBe('boolean');
 });
+
+// ---- Ajuste fino de layout (dez/2026): cada correção da auditoria medida na tela ----------------
+
+async function team(page) {
+  return page.evaluate(() => {
+    const s = window.__nww.store;
+    s.createSquad({ name: 'CX Analytics', newChildren: ['QA'] });
+    const ana = s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics', papel: 'QA', empresa: 'Itaú' }).person;
+    s.createAnnotation(ana.id, { content: '<p>Conversa sobre carreira.</p>' });
+    s.createMilestone('releases', { name: '2027.1' });
+    s.createProject({ title: 'Portal do cliente', release: '2027.1', squads: ['CX Analytics'], notebookIds: ['nb1'] });
+    return ana.id;
+  });
+}
+const SCREENS = (ana) => ['#/', '#/notas', '#/busca?q=caf', '#/pessoas', `#/pessoas/${ana}`, '#/pessoas/squads', '#/pessoas/empresas', '#/projetos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes'];
+
+test('LAY-11 (A1) nenhuma tela escreve “null” ou “undefined”', async ({ page }) => {
+  sample();
+  await openApp(page);
+  const ana = await team(page);
+  for (const w of [1280, 375]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    for (const r of SCREENS(ana)) {
+      await page.goto(`/${r}`);
+      await page.waitForTimeout(100);
+      const bad = await page.evaluate(() => /(^|[\s>])(null|undefined)([\s<.,]|$)/.test(document.body.innerText));
+      expect(bad, `${r} em ${w} px`).toBe(false);
+    }
+  }
+});
+
+test('LAY-12 (A2) coluna Ações: com botões de texto, o texto termina na mesma borda do título; com “…”, centralizados', async ({ page }) => {
+  sample();
+  await openApp(page);
+  const ana = await team(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const right = async () => page.evaluate(() => {
+    const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    return [...document.querySelectorAll('table.tabela')].filter((t) => t.querySelector('th.col-acoes')).map((t) => {
+      const th = text(t.querySelector('th.col-acoes'));
+      return [...t.querySelectorAll('td.col-acoes')].map((td) => { const b = [...td.querySelectorAll('.botao.texto')].pop(); return b ? Math.round(text(b).right - th.right) : 0; });
+    }).flat();
+  });
+  for (const r of ['#/pessoas', '#/pessoas/squads', '#/pessoas/empresas', '#/projetos/releases']) {
+    await page.goto(`/${r}`);
+    const d = await right();
+    expect(d.length, r).toBeGreaterThan(0);
+    expect(d.every((x) => Math.abs(x) <= 1), `${r}: ${d}`).toBe(true);
+  }
+  // Notas e projetos: título e botão “…” no mesmo eixo.
+  for (const [r, sel] of [['#/', 'table.tabela-notas'], ['#/projetos', 'table.tabela-projetos']]) {
+    await page.goto(`/${r}`);
+    const d = await page.evaluate((s) => {
+      const t = document.querySelector(s);
+      const c = (el) => { const x = el.getBoundingClientRect(); return x.left + x.width / 2; };
+      const r_ = document.createRange(); r_.selectNodeContents(t.querySelector('th.col-acoes'));
+      const th = r_.getBoundingClientRect();
+      return Math.round(c(t.querySelector('td.col-acoes button')) - (th.left + th.width / 2));
+    }, sel);
+    expect(Math.abs(d), r).toBeLessThanOrEqual(1);
+  }
+  // Os botões não passam da borda da tabela (nada de rolagem lateral por causa deles).
+  await page.goto('/#/pessoas');
+  expect(await page.evaluate(() => [...document.querySelectorAll('.tabela-rolagem')].every((x) => x.scrollWidth <= x.clientWidth))).toBe(true);
+  await page.goto(`/#/pessoas/${ana}`);
+  // (A3) o texto do primeiro botão de texto alinha com o conteúdo da anotação; o toque continua com 44 px.
+  const a3 = await page.evaluate(() => {
+    const b = document.querySelector('article.anotacao .linha-botoes .botao.texto');
+    const r = document.createRange(); r.selectNodeContents(b);
+    return { d: Math.round(r.getBoundingClientRect().left - document.querySelector('article.anotacao h3').getBoundingClientRect().left), h: b.getBoundingClientRect().height };
+  });
+  expect(Math.abs(a3.d)).toBeLessThanOrEqual(1);
+  expect(a3.h).toBeGreaterThanOrEqual(44);
+});
+
+test('LAY-13 (A4) cartões de resumo compactos: até 120 px, mesma altura na linha; 5, 3 e 2 colunas', async ({ page }) => {
+  sample();
+  await openApp(page);
+  for (const [w, cols] of [[1280, 5], [1024, 3], [375, 2]]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.goto('/#/');
+    const r = await page.evaluate(() => [...document.querySelectorAll('.cartoes-resumo .cartao-resumo')].map((b) => { const x = b.getBoundingClientRect(); return [Math.round(x.top), Math.round(x.height)]; }));
+    const rows = new Map();
+    for (const [top, hgt] of r) rows.set(top, [...(rows.get(top) || []), hgt]);
+    expect([...rows.values()][0].length, `${w} px`).toBe(cols);
+    for (const hs of rows.values()) expect(new Set(hs).size, `${w} px: mesma altura na linha`).toBe(1);
+    expect(Math.max(...r.map(([, hgt]) => hgt)), `${w} px`).toBeLessThanOrEqual(w < 768 ? 150 : 120);
+  }
+});
+
+test('LAY-14 (A5, A9) celular: título da tabela com pelo menos 12 rem (rola dentro do cartão) e filtros na largura toda', async ({ page }) => {
+  sample();
+  await openApp(page);
+  await team(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/#/');
+  const w = await page.evaluate(() => [...document.querySelectorAll('.tabela-notas th.col-titulo')].map((x) => x.getBoundingClientRect().width));
+  expect(Math.min(...w)).toBeGreaterThanOrEqual(192);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.goto('/#/pessoas');
+  const f = await page.evaluate(() => {
+    const box = document.querySelector('main .filtros-busca').getBoundingClientRect();
+    const sels = [...document.querySelectorAll('main .filtros-busca select')].map((s) => s.getBoundingClientRect());
+    return { full: sels.every((s) => Math.abs(s.width - box.width) <= 1), gaps: sels.slice(1).map((s, i) => Math.round(s.top - sels[i].bottom)) };
+  });
+  expect(f.full).toBe(true);
+  // Entre um campo e o próximo: o rótulo (24 px) e 16 px de espaço.
+  for (const g of f.gaps) expect(g).toBeLessThanOrEqual(48);
+});
+
+test('LAY-15 (A6, A7, A10) barra de formatação numa linha; linha de situação alinhada; cartão de filtros da Busca com 24 px', async ({ page }) => {
+  sample();
+  await openApp(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // As duas partes (salvamento e contagem) visíveis: o centro vertical das duas é o mesmo.
+  const centers = () => page.evaluate(() => [...document.querySelectorAll('.estado > span')]
+    .filter((x) => !x.hidden && x.getBoundingClientRect().height)
+    .map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  await expect.poll(async () => (await centers()).length).toBe(2);
+  expect(new Set(await centers()).size).toBe(1);
+  await page.goto('/#/busca?q=caf');
+  const card = await page.evaluate(() => { const c = document.querySelector('main .filtros-busca'); const f = c.querySelector('.campo'); const a = c.getBoundingClientRect(); const b = f.getBoundingClientRect(); return [Math.round(b.top - a.top), Math.round(a.bottom - b.bottom)]; });
+  expect(card[0]).toBe(card[1]);
+  await page.goto('/#/');
+  await page.locator('a.cartao-titulo').first().click();
+  const lines = await page.evaluate(() => new Set([...document.querySelectorAll('.barra-formatacao button')].map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  expect(lines).toBe(1);
+});
+
+test('LAY-16 (A8) parágrafos e dicas com no máximo 80 caracteres por linha', async ({ page }) => {
+  sample();
+  await openApp(page);
+  const ana = await team(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const r of SCREENS(ana)) {
+    await page.goto(`/${r}`);
+    const long = await page.evaluate(() => [...document.querySelectorAll('main p, .dica')].filter((p) => {
+      const cs = getComputedStyle(p);
+      if (!p.textContent.trim() || p.textContent.trim().length < 90 || !p.getBoundingClientRect().width) return false;
+      // Caracteres por linha: largura da linha dividida pela largura média de um caractere desta fonte.
+      const probe = document.createElement('span');
+      probe.style.cssText = `font:${cs.font};position:absolute;visibility:hidden;white-space:nowrap`;
+      probe.textContent = 'abcdefghij klmnopqrs tuvwxyz ABCDE ãéíóú 0123456789';
+      document.body.append(probe);
+      const avg = probe.getBoundingClientRect().width / probe.textContent.length;
+      probe.remove();
+      return p.getBoundingClientRect().width / avg > 80;
+    }).map((p) => p.textContent.trim().slice(0, 30)));
+    expect(long, r).toEqual([]);
+  }
+});
