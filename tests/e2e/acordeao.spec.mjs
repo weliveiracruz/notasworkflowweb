@@ -107,3 +107,84 @@ test('FUN-AC-03 com o acordeão aberto, incluir, mudar de squad e arquivar atual
     await expect(links).toHaveText(['Ana Souza', 'Carla Dias']);
   }
 });
+
+// ---- só um acordeão aberto por vez ------------------------------------------------------------
+
+async function many(page) {
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    for (let i = 1; i <= 12; i++) {
+      const sq = `Squad ${String(i).padStart(2, '0')}`;
+      s.createSquad({ name: sq, newChildren: [] });
+      s.createCargo({ name: `Cargo ${String(i).padStart(2, '0')}`, newChildren: [] });
+      for (let j = 1; j <= 6; j++) s.createPerson({ name: `Pessoa ${i}-${j}`, squad: sq, cargo: `Cargo ${String(i).padStart(2, '0')}`, empresa: `Empresa ${String(i).padStart(2, '0')}` });
+    }
+  });
+}
+const openCount = (page) => page.locator('details.acordeao-pessoas[open]').count();
+
+for (const [route, first, second] of [['squads', 'Squad 01', 'Squad 05'], ['cargos', 'Cargo 01', 'Cargo 05'], ['empresas', 'Empresa 01', 'Empresa 05']]) {
+  test(`FUN-AC-04 ${route}: abrir um acordeão fecha o outro; o foco fica no que abriu e a linha continua visível`, async ({ page }) => {
+    await openApp(page, '/#/pessoas');
+    await many(page);
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto(`/#/pessoas/${route}`);
+    const a = row(page, first).locator('summary');
+    const b = row(page, second).locator('summary');
+    // Teclado: abre o primeiro, vai até o segundo e abre.
+    await a.focus();
+    await page.keyboard.press('Enter');
+    await expect(row(page, first).getByRole('list')).toBeVisible();
+    await b.focus();
+    await page.keyboard.press('Enter');
+    await expect(row(page, second).getByRole('list')).toBeVisible();
+    await expect(row(page, first).getByRole('list')).toBeHidden();
+    await expect.poll(() => openCount(page)).toBe(1);
+    await expect(b).toBeFocused();
+    await expect(b).toBeInViewport();
+    // Clique também: abrir o primeiro fecha o segundo.
+    await a.click();
+    await expect(row(page, first).getByRole('list')).toBeVisible();
+    await expect.poll(() => openCount(page)).toBe(1);
+    // Fechar e abrir de novo o mesmo: Espaço fecha, Enter abre, clique fecha.
+    await a.focus();
+    await page.keyboard.press(' ');
+    await expect.poll(() => openCount(page)).toBe(0);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => openCount(page)).toBe(1);
+    await a.click();
+    await expect.poll(() => openCount(page)).toBe(0);
+    // Mudanças nas pessoas com um aberto: continua só o mesmo aberto.
+    await b.click();
+    await expect(row(page, second).getByRole('list')).toBeVisible();
+    const field = { squads: 'squad', cargos: 'cargo', empresas: 'empresa' }[route];
+    await page.evaluate(([f, v]) => window.__nww.store.createPerson({ name: 'Nova Pessoa', [f]: v }), [field, second]);
+    await expect(row(page, second).getByRole('link', { name: 'Nova Pessoa' })).toBeVisible();
+    await page.evaluate(() => { const s = window.__nww.store; const p = s.data.people.find((x) => x.name === 'Pessoa 1-1'); s.archivePerson(p.id); });
+    await expect(row(page, first).locator('summary')).toHaveText(/^\s*5 pessoas/);
+    await expect.poll(() => openCount(page)).toBe(1);
+    await expect(row(page, second).getByRole('list')).toBeVisible();
+  });
+}
+
+test('FUN-AC-05 a linha aberta continua visível quando o acordeão de cima (com muitas pessoas) fecha', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    s.createSquad({ name: 'A grande', newChildren: [] });
+    s.createSquad({ name: 'B pequena', newChildren: [] });
+    for (let j = 1; j <= 40; j++) s.createPerson({ name: `Gente ${String(j).padStart(2, '0')}`, squad: 'A grande' });
+    s.createPerson({ name: 'Zeca', squad: 'B pequena' });
+  });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/#/pessoas/squads');
+  await row(page, 'A grande').locator('summary').click();
+  // Rola até o de baixo (abaixo da lista grande) e abre: o de cima fecha, a tabela sobe.
+  const b = row(page, 'B pequena').locator('summary');
+  await b.scrollIntoViewIfNeeded();
+  await b.focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'A grande').getByRole('list')).toBeHidden();
+  await expect(b).toBeInViewport();
+  await expect(row(page, 'B pequena').getByRole('link', { name: 'Zeca' })).toBeInViewport();
+});
