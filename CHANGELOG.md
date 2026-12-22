@@ -2,6 +2,7 @@
 
 ## Próxima versão
 
+- **Projetos**: nova área para ideias e projetos, com os status das notas, prioridade, esforço, impacto, release alvo, sprint, squads (um ou mais) e cadernos vinculados. Tela com filtros, cartões por status e ordem pela prioridade; página de cada projeto com squads e pessoas, cadernos, notas dos cadernos por status e anotações; listas de releases e sprints. Alt+Shift+J, item Projetos no menu e Criar… > Ideia ou projeto…. Os projetos ficam na pasta `projetos`, ao lado de `notas` e `pessoas`.
 - **Só um acordeão aberto por vez** na coluna Pessoas de Squads, Cargos e Empresas: abrir um fecha o outro.
 - **Nova anotação de qualquer tela**: Ctrl+Shift+O (Control+Shift+O no Mac) ou Criar… > Anotação para uma pessoa… abre a janela Nova anotação com o campo Pessoa (lista que se atualiza sozinha), Data e Texto. Na tela de uma pessoa, ela já vem escolhida. Trocar a pessoa move a anotação; sem pessoa, avisa e não perde o texto. Atalho configurável em Configurações.
 - **Acordeão na coluna Pessoas** das telas Squads, Cargos e Empresas: fechado mostra quantas pessoas; aberto, quem são (com papel, nível ou squad), com link para o cadastro. Atualiza ao incluir, mudar ou arquivar pessoas, sem fechar.

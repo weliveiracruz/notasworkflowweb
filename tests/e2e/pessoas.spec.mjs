@@ -50,7 +50,9 @@ test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome;
   const menu = await page.locator('nav a[data-rota]').evaluateAll((els) => els.map((e) => e.dataset.rota));
   expect(menu).not.toContain('organizar');
   expect(menu.indexOf('pessoas')).toBe(menu.indexOf('notas') + 1);
-  expect(menu.indexOf('lixeira')).toBe(menu.indexOf('pessoas') + 1);
+  // Projetos vem logo depois de Pessoas; depois, a Lixeira.
+  expect(menu.indexOf('projetos')).toBe(menu.indexOf('pessoas') + 1);
+  expect(menu.indexOf('lixeira')).toBe(menu.indexOf('pessoas') + 2);
 
   await page.keyboard.press(PEOPLE);
   await expect(page.locator('h1')).toHaveText('Pessoas');
