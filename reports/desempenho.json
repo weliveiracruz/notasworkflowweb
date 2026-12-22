@@ -157,5 +157,33 @@
       }
     ]
   },
-  "medidoEm": "2026-12-18T00:21:47.515Z"
+  "medidoEm": "2026-12-18T00:21:47.515Z",
+  "projetos": {
+    "notas": 100000,
+    "projetos": 2000,
+    "abrirMs": 30130.700000000186,
+    "telaProjetosP95Ms": 102.89999999990687,
+    "telaPessoasP95Ms": 28.100000000093132,
+    "telaProjetosSemHomeP95Ms": 61.299999999813735,
+    "telaProjetosDaHomeDepoisDaColetaP95Ms": 82.0999999998603,
+    "filtroP95Ms": 28.300000000046566,
+    "linhasNaTabela": 100,
+    "paginaProjetoP95Ms": 76.4000000001397,
+    "gravarMs": 13408.699999999953,
+    "gravarDeNovoMs": 5315.40000000014,
+    "gravarNotaMs": 5346,
+    "gravacao": {
+      "written": 1,
+      "removed": 0,
+      "people": {
+        "written": 0,
+        "removed": 0
+      },
+      "projects": {
+        "written": 0,
+        "removed": 0
+      }
+    },
+    "medidoEm": "2026-12-22T01:50:59.447Z"
+  }
 }

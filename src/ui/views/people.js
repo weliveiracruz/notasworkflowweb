@@ -88,12 +88,21 @@ export function personDialog(ctx, person = null) {
 // ---- janela "Vincular cadernos" -----------------------------------------------------------
 
 function linkDialog(ctx, person) {
+  return linkNotebooksDialog(ctx, {
+    title: `Vincular cadernos a ${person.name}`,
+    ids: ctx.store.getPerson(person.id).notebookIds,
+    save: (ids) => ctx.store.setLinkedNotebooks(person.id, ids),
+  });
+}
+
+/** Janela de cadernos com caixas de marcar (pessoa ou projeto). save(ids) → {added, removed}. */
+export function linkNotebooksDialog(ctx, { title, ids, save }) {
   const { store } = ctx;
   return modal({
-    title: `Vincular cadernos a ${person.name}`,
+    title,
     className: 'janela-vincular',
     build(close) {
-      const checked = new Set(store.getPerson(person.id).notebookIds);
+      const checked = new Set(ids);
       const area = h('div', { class: 'grupos-cadernos' });
       let focusId = null;
       function paint() {
@@ -127,7 +136,7 @@ function linkDialog(ctx, person) {
       const form = h('form', {
         onsubmit: (e) => {
           e.preventDefault();
-          const r = store.setLinkedNotebooks(person.id, [...checked]);
+          const r = save([...checked]);
           const parts = [];
           if (r.added) parts.push(`${plural(r.added, 'caderno vinculado', 'cadernos vinculados')}`);
           if (r.removed) parts.push(`${plural(r.removed, 'caderno desvinculado', 'cadernos desvinculados')}`);
@@ -283,7 +292,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
  * pouco depois; se ele foi redesenhado enquanto a janela estava aberta, o foco cairia no corpo
  * da página. Põe o foco agora e o devolve se ele cair no corpo logo em seguida.
  */
-function focusAfterDialog(find) {
+export function focusAfterDialog(find) {
   const put = () => { const el = find(); if (el) focusEl(el); return el; };
   if (!put()) return;
   const fix = () => { const a = document.activeElement; if (!a || a === document.body || !a.isConnected) put(); };
@@ -293,27 +302,27 @@ function focusAfterDialog(find) {
 }
 
 /** Antes de redesenhar: como achar de novo o controle que estava com o foco. */
-function focusKey(root) {
+export function focusKey(root) {
   const a = document.activeElement;
   if (!a || a === document.body || !root.contains(a)) return null;
-  const row = a.closest('[data-person-id], [data-annotation-id]');
+  const row = a.closest('[data-person-id], [data-annotation-id], [data-project-id]');
   return {
     id: a.id || null,
     label: a.getAttribute('aria-label') || null,
     text: a.textContent,
     tag: a.tagName,
-    row: row ? row.dataset.personId || row.dataset.annotationId : null,
+    row: row ? row.dataset.personId || row.dataset.annotationId || row.dataset.projectId : null,
   };
 }
 
 /** Depois de redesenhar: devolve o foco ao mesmo controle (ou à mesma linha), sem rolar a tela. */
-function refocus(root, key) {
+export function refocus(root, key) {
   if (!key || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== document.body)) return;
   const all = [...root.querySelectorAll('a, button, input, select, textarea, [tabindex]')];
   const el = (key.id && root.querySelector(`#${CSS.escape(key.id)}`))
     || (key.label && all.find((x) => x.getAttribute('aria-label') === key.label))
     || all.find((x) => x.tagName === key.tag && x.textContent === key.text && !x.getAttribute('aria-label'))
-    || (key.row && root.querySelector(`[data-person-id="${CSS.escape(key.row)}"] a, [data-annotation-id="${CSS.escape(key.row)}"] button`));
+    || (key.row && root.querySelector(`[data-person-id="${CSS.escape(key.row)}"] a, [data-annotation-id="${CSS.escape(key.row)}"] button, [data-project-id="${CSS.escape(key.row)}"] a`));
   if (el) focusEl(el, { preventScroll: true });
 }
 

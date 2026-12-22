@@ -708,3 +708,52 @@ test('ACE-AC2 só um acordeão aberto: leitor de tela recebe expandido e recolhi
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${route} 320 px`).toBeLessThanOrEqual(320);
   }
 });
+
+test('ACE-PJ axe em Projetos (com e sem filtros), na janela de cadastro (com erro), na página do projeto e em Releases e Sprints; alvos; 320 px', async ({ page }) => {
+  seed({ notebooks: [{ id: 'nb1', name: 'Portal' }], notes: [{ title: 'Levantar métricas', notebookId: 'nb1', laneId: 'inprogress' }] });
+  await openApp(page, '/#/projetos');
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    s.createSquad({ name: 'CX Analytics', newChildren: [] });
+    s.createPerson({ name: 'Ana Souza', squad: 'CX Analytics', papel: 'Tech Lead' });
+    s.createMilestone('releases', { name: '2027.1' });
+    s.createMilestone('sprints', { name: 'Sprint 12' });
+    const p = s.createProject({ title: 'Portal do cliente com um título bem comprido para quebrar a linha', priority: 'high', squads: ['CX Analytics'], release: '2027.1', sprint: 'Sprint 12', notebookIds: ['nb1'], laneId: 'inprogress' }).project;
+    s.createProjectNote(p.id, { content: '<p>Kickoff</p>' });
+    s.createProject({ title: 'App', laneId: 'blocked' });
+    return p.id;
+  });
+  const check = async (what) => {
+    await axe(page, what);
+    expect(await smallTargets(page), what).toEqual([]);
+  };
+  await page.goto('/#/projetos');
+  await check('Projetos');
+  // Rótulos visíveis em todos os filtros; a legenda diz o que está aparecendo.
+  for (const l of ['Buscar no título', 'Mostrar', 'Status', 'Squad', 'Prioridade', 'Release', 'Sprint']) await expect(page.getByLabel(l, { exact: true })).toBeVisible();
+  await page.getByLabel('Squad').selectOption('CX Analytics');
+  await expect(page.locator('caption')).toHaveText('Projetos ativos do squad CX Analytics, 1');
+  await check('Projetos com filtro');
+  await page.getByRole('button', { name: 'Ações do projeto App' }).count();
+  await page.getByRole('button', { name: 'Nova ideia ou projeto' }).click();
+  await check('Nova ideia ou projeto');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click();
+  const title = page.locator('dialog[open]').getByLabel('Título (obrigatório)');
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  const described = await title.evaluate((el) => el.getAttribute('aria-describedby').split(' ').map((x) => document.getElementById(x).textContent).join(' '));
+  expect(described).toContain('Digite o título da ideia ou projeto');
+  await check('Nova ideia ou projeto com erro');
+  await page.keyboard.press('Escape');
+  await page.goto(`/#/projetos/${id}`);
+  await page.locator('summary').first().click();
+  await check('Página do projeto');
+  for (const r of ['#/projetos/releases', '#/projetos/sprints']) { await page.goto(`/${r}`); await check(r); }
+  for (const r of ['#/projetos', `#/projetos/${id}`]) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`/${r}`);
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${r} 320 px`).toBeLessThanOrEqual(320);
+    await axe(page, `${r} em 320 px`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});

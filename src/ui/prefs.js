@@ -11,6 +11,7 @@ export const DEFAULT_SHORTCUTS = {
   notes: 'Alt+Shift+KeyL',
   organize: 'Alt+Shift+KeyO',
   people: 'Alt+Shift+KeyP',
+  projects: 'Alt+Shift+KeyJ',
   // Ctrl+Shift+O: no Chrome, no Edge e no Firefox do Windows abre os favoritos, mas a página pode
   // usar a combinação (não é reservada como Ctrl+Shift+N, T, W e P). No Mac (Control) está livre.
   newAnnotation: 'Ctrl+Shift+KeyO',
