@@ -629,9 +629,13 @@ test('FUN-CONFIG intervalo do salvamento e atalho trocado', async ({ page }) => 
   await field.fill('Ctrl+Shift+N');
   await field.press('Tab');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
+  // Alt+Shift+J é de Ir para Projetos desde a nota de Projetos: a troca usa uma combinação livre.
   await field.fill('Alt+Shift+J');
   await field.press('Tab');
-  await page.keyboard.press('Alt+Shift+KeyJ');
+  await waitAnnouncement(page, 'Já é o atalho de Ir para Projetos.');
+  await field.fill('Alt+Shift+Y');
+  await field.press('Tab');
+  await page.keyboard.press('Alt+Shift+KeyY');
   await expect(page.locator('dialog[open] h2')).toHaveText('Nova nota');
 });
 
@@ -783,7 +787,7 @@ test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pas
     const btn = page.locator('header').getByRole('button', { name: 'Criar…' });
     await expect(btn, route).toHaveCount(1);
     await btn.click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Anotação para uma pessoa…', 'Nota a partir de documento…']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Ideia ou projeto…', 'Anotação para uma pessoa…', 'Nota a partir de documento…']);
     await page.keyboard.press('Escape');
     await expect(btn).toBeFocused();
   }

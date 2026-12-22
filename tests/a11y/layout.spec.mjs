@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { seed, openApp, activeInfo } from '../helpers.mjs';
 
-const ROUTES = ['#/', '#/notas', '#/pessoas', '#/lixeira', '#/configuracoes', '#/busca?q=caf'];
+const ROUTES = ['#/', '#/notas', '#/pessoas', '#/projetos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes', '#/busca?q=caf'];
 
 function sample() {
   seed({
@@ -84,18 +84,18 @@ test('LAY-04 nenhuma cor antiga fica em src/ ou static/', () => {
   expect(hits).toEqual([]);
 });
 
-test('LAY-05 e LAY-06 ordem de tabulação e nomes do cabeçalho iguais aos da 2.0.0', async ({ page }) => {
+test('LAY-05 e LAY-06 ordem de tabulação e nomes do cabeçalho iguais aos da 2.0.0 (mais Projetos no menu)', async ({ page }) => {
   sample();
   await openApp(page);
   await page.locator('body').focus();
   const seen = [];
-  for (let i = 0; i < 11; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     await page.keyboard.press('Tab');
     const a = await activeInfo(page);
     seen.push(a.text || `#${a.id}`);
   }
   expect(seen).toEqual([
-    'Pular para o conteúdo', 'Home', 'Notas', 'Pessoas', 'Lixeira', 'Configurações',
+    'Pular para o conteúdo', 'Home', 'Notas', 'Pessoas', 'Projetos', 'Lixeira', 'Configurações',
     '#campo-busca', 'Buscar', 'Criar…', 'Atalhos', 'Ajuda (abre em nova aba)',
   ]);
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(1);

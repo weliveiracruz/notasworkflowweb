@@ -37,6 +37,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
 <li><a href="#organizar">Pastas e cadernos (na tela Notas)</a></li>
 <li><a href="#pessoas">Pessoas: o time, cadernos e anotações</a></li>
+<li><a href="#projetos">Projetos: ideias, acompanhamento e anotações</a></li>
 <li><a href="#busca">Buscar</a></li>
 <li><a href="#lixeira">Lixeira e desfazer</a></li>
 <li><a href="#documentos">Documentos: importar e exportar</a></li>
@@ -216,6 +217,18 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <p>Nas telas <strong>Squads</strong>, <strong>Cargos</strong> e <strong>Empresas</strong>, a coluna <strong>Pessoas</strong> mostra o número (“2 pessoas”) num acordeão. Acione com <kbd>Enter</kbd>, <kbd>Espaço</kbd> ou o mouse para abrir e ver quem são, em ordem alfabética, com o papel (em Squads), o nível (em Cargos) ou o squad (em Empresas); cada nome abre o cadastro da pessoa. Acione de novo para fechar. Só um fica aberto por vez em cada tela: abrir outro fecha o anterior, para a tabela não ficar comprida. Ao incluir, mudar ou arquivar uma pessoa, o número e a lista se atualizam, e o acordeão aberto continua aberto. Sem pessoas, a coluna mostra só 0.</p>
 <p>Na pasta <code>pessoas</code>, cada lista é um arquivo <code>.md</code>: <code>_squads.md</code>, <code>_papeis.md</code>, <code>_cargos.md</code>, <code>_niveis.md</code> e <code>_empresas.md</code>. Dá para editar num editor de texto: em <code>_squads.md</code>, cada <code>## Nome</code> é um squad e cada <code>- Papel</code> embaixo dele, um papel dele (em <code>_cargos.md</code>, o mesmo com os níveis, em ordem). O comentário no fim de cada linha identifica o item; numa linha nova, não precisa escrever nada além do nome.</p>
 
+<h2 id="projetos">Projetos: ideias, acompanhamento e anotações</h2>
+<p>A tela <strong>Projetos</strong> (<kbd>Alt+Shift+J</kbd>, no Mac <kbd>Option+Shift+J</kbd>) guarda as ideias e os projetos e acompanha cada um com os mesmos status das notas: Backlog, Em andamento, Bloqueado e Concluído. Ideia e projeto são a mesma coisa: a ideia nasce em Backlog e vira projeto quando anda.</p>
+<ul>
+<li><strong>Nova ideia ou projeto</strong> (na tela Projetos, ou em <strong>Criar…</strong> &gt; <strong>Ideia ou projeto…</strong> de qualquer tela) abre o cadastro: <strong>Título</strong> (obrigatório), <strong>Descrição</strong> (com a mesma marcação das notas), <strong>Status</strong>, <strong>Prioridade</strong> (Alta, Média ou Baixa), <strong>Esforço</strong> e <strong>Impacto</strong> (Alto, Médio ou Baixo), <strong>Release alvo</strong>, <strong>Sprint</strong>, <strong>Squads</strong> (um ou mais, os de Pessoas &gt; Squads) e <strong>Cadernos vinculados</strong>. Só o título é obrigatório; o resto começa em Backlog, Média e Médio.</li>
+<li><strong>Releases e sprints</strong> são listas cadastradas em Projetos: use os links <strong>Releases</strong> e <strong>Sprints</strong> no topo da tela, ou <strong>Nova release…</strong> e <strong>Nova sprint…</strong> dentro do cadastro, sem sair dele. Renomear leva o nome novo para os projetos; excluir deixa o texto neles. A coluna Projetos mostra quantos usam cada uma, num acordeão com os links.</li>
+<li><strong>A lista</strong> tem os filtros Buscar no título, Mostrar (Ativos, Concluídos, Arquivados, Todos), Status, Squad, Prioridade, Release e Sprint, e <strong>Limpar filtros</strong>. Os filtros ficam lembrados. A legenda da tabela diz o que aparece, por exemplo “Projetos ativos do squad CX Analytics, 4”. Os quatro cartões contam os projetos de cada status com os outros filtros; acionar um cartão filtra por aquele status (acionar de novo tira o filtro). A tabela fica em ordem de prioridade (Alta primeiro) e, na mesma prioridade, pelo título. Com muitos projetos, aparecem 100 por vez, com <strong>Mostrar mais</strong>.</li>
+<li>Na tabela, <kbd>F2</kbd> na linha abre Alterar e <kbd>Delete</kbd> arquiva (com Desfazer). O botão “…” de cada linha tem Abrir, Alterar…, Mover para (os outros status), Vincular cadernos… e Arquivar ou Reativar.</li>
+<li><strong>A página do projeto</strong> tem, cada parte com o seu título: <strong>Cadastro</strong> (com Alterar…, Arquivar e os botões <strong>Mover para</strong>), <strong>Squads</strong> (cada squad com as pessoas dele num acordeão), <strong>Cadernos vinculados</strong>, <strong>Notas dos cadernos</strong> (as notas dos cadernos vinculados, separadas por status, 20 por vez) e <strong>Anotações</strong>, o histórico do projeto, como as anotações de pessoas: data, texto, salva sozinha, <kbd>Esc</kbd> salva e fecha, e a excluída fica 30 dias na Lixeira. <kbd>F2</kbd> na página abre Alterar.</li>
+<li>Os projetos ficam na pasta <code>projetos</code>, ao lado de <code>notas</code> e <code>pessoas</code>: uma pasta por projeto com o <code>_projeto.md</code> (o cadastro e a descrição) e um <code>.md</code> por anotação, mais <code>_releases.md</code> e <code>_sprints.md</code>. Vão para os outros computadores pelo OneDrive, e o que for mudado nesses arquivos em outro editor aparece na ferramenta.</li>
+<li>Squad renomeado em Pessoas &gt; Squads muda também nos projetos. Projetos não são excluídos, só arquivados, para não perder o histórico. A exportação de dados de Configurações não inclui os projetos (como as pessoas).</li>
+</ul>
+
 <h2 id="busca">Buscar</h2>
 <p><kbd>Ctrl+Shift+B</kbd> (<kbd>Control+Shift+B</kbd> no Mac) leva ao campo <strong>Buscar notas</strong>. Os resultados aparecem enquanto você digita, sem tirar o foco do campo, numa tabela com uma nota por linha (Título, Status, Local e Ações), da mais relevante para a menos relevante. <kbd>Seta para baixo</kbd> vai para os resultados; <kbd>Esc</kbd> limpa e volta.</p>
 <ul>
@@ -313,6 +326,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Ir para Notas</td><td><kbd>Alt+Shift+L</kbd></td><td><kbd>Option+Shift+L</kbd></td></tr>
 <tr><td>Ir para pastas e cadernos (em Notas)</td><td><kbd>Alt+Shift+O</kbd></td><td><kbd>Option+Shift+O</kbd></td></tr>
 <tr><td>Ir para Pessoas</td><td><kbd>Alt+Shift+P</kbd></td><td><kbd>Option+Shift+P</kbd></td></tr>
+<tr><td>Ir para Projetos</td><td><kbd>Alt+Shift+J</kbd></td><td><kbd>Option+Shift+J</kbd></td></tr>
 <tr><td>Nova anotação para uma pessoa</td><td><kbd>Ctrl+Shift+O</kbd></td><td><kbd>Control+Shift+O</kbd></td></tr>
 <tr><td>Anunciar o resumo dos status</td><td><kbd>Alt+Shift+R</kbd></td><td><kbd>Option+Shift+R</kbd></td></tr>
 <tr><td>Lista de atalhos</td><td><kbd>Alt+Shift+K</kbd></td><td><kbd>Option+Shift+K</kbd></td></tr>

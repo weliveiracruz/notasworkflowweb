@@ -496,3 +496,26 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .lista-acordeao a { color: var(--cor-link); display: inline-block; min-height: 1.5rem; }
 .acordeao-extra { font-size: var(--texto-xs); color: var(--cor-texto-suave); }
 @media (forced-colors: active) { .acordeao-pessoas > summary { border: 1px solid ButtonText; } }
+/* ---- Projetos ---- */
+@media (min-width: 64rem) { .cartoes-resumo.cartoes-projetos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.cartoes-projetos .cartao-resumo[aria-pressed="true"] { outline: 2px solid var(--cor-link); outline-offset: 2px; }
+.filtros-projetos { display: flex; flex-wrap: wrap; gap: var(--esp-3) var(--esp-4); align-items: flex-end; }
+.filtros-projetos .campo { margin: 0; min-width: 0; flex: 1 1 10rem; }
+.filtros-projetos .campo:first-child { flex: 2 1 14rem; }
+.filtros-projetos select, .filtros-projetos input { width: 100%; }
+.filtros-projetos .campo-botao { flex: 0 0 auto; }
+.grade-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: 0 var(--esp-4); }
+.grade-campos select { width: 100%; }
+.janela-projeto .linha-campo select { flex: 1 1 10rem; min-width: 0; }
+.janela-projeto textarea { width: 100%; }
+.grupo-pasta { margin: 0 0 var(--esp-2); }
+.grupo-pasta-nome { font-weight: 700; margin: var(--esp-2) 0 var(--esp-1); }
+.nivel-high { font-weight: 700; }
+.linha-mover { align-items: center; }
+.rotulo-grupo { font-weight: 700; }
+.lista-squads { list-style: none; margin: 0; padding: 0; }
+.squad-projeto { padding: var(--esp-2) 0; border-bottom: 1px solid var(--cor-borda); overflow-wrap: anywhere; }
+.squad-projeto > a { font-weight: 700; color: var(--cor-link); display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }
+.descricao { margin: 0 0 var(--esp-3); overflow-wrap: anywhere; }
+.descricao h3 { font-size: var(--texto-base); margin: 0 0 var(--esp-1); }
+.tabela-projetos td, .tabela-projetos th { vertical-align: middle; }

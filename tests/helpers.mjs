@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect } from '@playwright/test';
 import { readVault } from '../src/core/vault.js';
 import { readPeople } from '../src/core/people-vault.js';
+import { readProjects } from '../src/core/project-vault.js';
 
 export const DATA_DIR = path.resolve('tests/.dados');
 export const DATA_FILE = path.join(DATA_DIR, 'notas-workflow-web.json');
@@ -192,4 +193,15 @@ export { fs };
 /** Espera o foco chegar num elemento com esse texto. */
 export async function expectFocusText(page, text) {
   await expect.poll(async () => (await activeInfo(page)).text, { timeout: 5000 }).toBe(text);
+}
+
+export const PROJECTS_DIR = path.join(DATA_DIR, 'projetos');
+
+/** Projetos, anotações, releases e sprints como a ferramenta gravou em projetos/ (null se a pasta não existe). */
+export function readProjectsData() {
+  if (!existsSync(PROJECTS_DIR)) return null;
+  const { files, dirs } = walkMd(PROJECTS_DIR);
+  let control = null;
+  try { control = JSON.parse(readFileSync(path.join(PROJECTS_DIR, '_controle.json'), 'utf8')); } catch { /* gravando */ }
+  return { ...readProjects({ files, dirs, control }), files: files.map((f) => f.path) };
 }

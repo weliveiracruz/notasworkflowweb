@@ -37,6 +37,7 @@ import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
 import { renderTrash } from './views/trash.js';
 import { renderPeople, annotationDialog } from './views/people.js';
+import { renderProjects, projectDialog } from './views/projects.js';
 import { renderSettings } from './views/settings.js';
 
 /* global __SEARCH_WORKER_CODE__, __SYNC_WORKER_CODE__, __VAULT_WORKER_CODE__ */
@@ -70,6 +71,7 @@ const ROUTES = [
   ['', 'Home'],
   ['notas', 'Notas'],
   ['pessoas', 'Pessoas'],
+  ['projetos', 'Projetos'],
   ['lixeira', 'Lixeira'],
   ['configuracoes', 'Configurações'],
 ];
@@ -332,6 +334,7 @@ function renderBase(route, main) {
     // O antigo Organizar agora é a árvore de pastas e cadernos dentro de Notas.
     case 'organizar': return renderNotes(ctx, main, new URLSearchParams('foco=pastas'));
     case 'pessoas': return renderPeople(ctx, main, route.params, route.arg);
+    case 'projetos': return renderProjects(ctx, main, route.params, route.arg);
     case 'lixeira': return renderTrash(ctx, main, route.params);
     case 'configuracoes': return renderSettings(ctx, main, route.params);
     default: return renderHome(ctx, main, route.params);
@@ -538,9 +541,9 @@ ctx.exportData = () => {
   const snap = { ...ctx.store.snapshot() };
   delete snap.people;
   delete snap.annotations;
-  for (const k of ['squads', 'roles', 'cargos', 'levels', 'companies']) delete snap[k];
-  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company'].includes(t.kind));
-  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation');
+  for (const k of ['squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints']) delete snap[k];
+  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint'].includes(t.kind));
+  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation' && e.kind !== 'projectNote');
   const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -784,6 +787,7 @@ async function runAction(action) {
   else if (action === 'notes') ctx.navigate('#/notas');
   else if (action === 'organize') { if (!focusNotesTree(ctx)) ctx.navigate('#/notas?foco=pastas'); }
   else if (action === 'people') ctx.navigate('#/pessoas');
+  else if (action === 'projects') ctx.navigate('#/projetos');
   else if (action === 'newAnnotation') await quickAnnotation();
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
@@ -890,6 +894,11 @@ function createMenu() {
         if (!ctx.started) return;
         const f = await newFolderFlow(ctx);
         if (f && ctx.view && ctx.view.afterCreate) ctx.view.afterCreate(`f:${f.id}`);
+      } },
+      { label: 'Ideia ou projeto…', action: async () => {
+        if (!ctx.started) return;
+        const saved = await projectDialog(ctx);
+        if (saved) { announce(`Ideia cadastrada: ${saved.title}`); ctx.navigate(`#/projetos/${encodeURIComponent(saved.id)}`); }
       } },
       { label: 'Anotação para uma pessoa…', action: () => runAction('newAnnotation') },
       { label: 'Nota a partir de documento…', action: () => { if (ctx.started) ctx.noteFromDocument({ place: createPlace() || undefined }); } },

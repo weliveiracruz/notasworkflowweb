@@ -10,6 +10,7 @@ export const SHORTCUT_ACTIONS = [
   ['notes', 'Ir para Notas'],
   ['organize', 'Ir para pastas e cadernos (em Notas)'],
   ['people', 'Ir para Pessoas'],
+  ['projects', 'Ir para Projetos'],
   ['newAnnotation', 'Nova anotação para uma pessoa'],
   ['summary', 'Anunciar o resumo dos status'],
   ['shortcuts', 'Lista de atalhos'],
