@@ -667,3 +667,44 @@ test('ACE-AR axe na janela Nova anotação de qualquer tela (vazia, com erro e p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await axe(page, 'Nova anotação em 320 px');
 });
+
+test('ACE-AC2 só um acordeão aberto: leitor de tela recebe expandido e recolhido certos; axe e 320 px nas três telas', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    for (const n of ['Alfa', 'Beta']) {
+      s.createSquad({ name: n, newChildren: [] });
+      s.createCargo({ name: `Cargo ${n}`, newChildren: [] });
+      for (const p of ['1', '2']) s.createPerson({ name: `${n} ${p}`, squad: n, cargo: `Cargo ${n}`, empresa: `Empresa ${n}` });
+    }
+  });
+  for (const [route, a, b] of [['squads', 'Alfa', 'Beta'], ['cargos', 'Cargo Alfa', 'Cargo Beta'], ['empresas', 'Empresa Alfa', 'Empresa Beta']]) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/#/pessoas/${route}`);
+    const sa = page.locator('tbody tr', { has: page.locator('th', { hasText: a }) }).locator('summary');
+    const sb = page.locator('tbody tr', { has: page.locator('th', { hasText: b }) }).locator('summary');
+    await sa.focus();
+    await page.keyboard.press('Enter');
+    await sb.focus();
+    await page.keyboard.press('Enter');
+    // O estado que chega à árvore de acessibilidade do navegador (o que o NVDA e o VoiceOver leem).
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const expanded = (name) => {
+      const n = nodes.find((x) => x.name && x.name.value === name && (x.properties || []).some((p) => p.name === 'expanded'));
+      return n ? n.properties.find((p) => p.name === 'expanded').value.value : 'sem estado';
+    };
+    const where = route === 'empresas' ? 'na empresa' : route === 'cargos' ? 'no cargo' : 'no squad';
+    expect(expanded(`2 pessoas ${where} ${a}`), `${route}: ${a}`).toBe(false);
+    expect(expanded(`2 pessoas ${where} ${b}`), `${route}: ${b}`).toBe(true);
+    await cdp.detach();
+    expect(await sa.evaluate((el) => el.parentElement.open), `${route} primeiro recolhido`).toBe(false);
+    expect(await sb.evaluate((el) => el.parentElement.open), `${route} segundo expandido`).toBe(true);
+    const states = await page.evaluate(() => [...document.querySelectorAll('summary')].map((s) => s.parentElement.open));
+    expect(states.filter(Boolean).length, route).toBe(1);
+    await axe(page, `${route} com um acordeão aberto`);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${route} 320 px`).toBeLessThanOrEqual(320);
+  }
+});

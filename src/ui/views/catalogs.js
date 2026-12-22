@@ -229,18 +229,30 @@ export function renderCatalog(ctx, main, kind) {
   function peopleCell(x, who) {
     if (!who.length) return h('td', {}, '0');
     const where = kind === 'company' ? `na empresa ${x.name}` : `no ${K.one} ${x.name}`;
-    const details = h('details', { class: 'acordeao-pessoas', dataset: { itemId: x.id, key: fold(x.name) }, open: open.has(x.id) || open.has(fold(x.name)) },
+    // name igual em todos: acordeão exclusivo do navegador (abrir um fecha o outro).
+    const details = h('details', { class: 'acordeao-pessoas', name: `pessoas-${kind}`, dataset: { itemId: x.id, key: fold(x.name) }, open: open.has(x.id) || open.has(fold(x.name)) },
       h('summary', {}, icon('down'), ` ${plural(who.length, 'pessoa', 'pessoas')}`, h('span', { class: 'visualmente-oculto' }, ` ${where}`)),
       h('ul', { class: 'lista-acordeao', 'aria-label': `Pessoas ${where}` }, ...byName(who).map((p) => h('li', {},
         h('a', { href: `#/pessoas/${encodeURIComponent(p.id)}`, dataset: { personId: p.id } }, p.name),
         p[extra] ? h('span', { class: 'acordeao-extra' }, ` ${p[extra]}`) : null))));
+    details.addEventListener('toggle', () => {
+      // O aviso de "abriu" chega um pouco depois: se a tabela já foi redesenhada, este acordeão
+      // saiu da tela e não pode fechar o novo (que já veio aberto no lugar dele).
+      if (!details.open || !details.isConnected) return;
+      // Navegador sem o name do details: fecha os outros aqui.
+      for (const d of area.querySelectorAll('details.acordeao-pessoas[open]')) if (d !== details) d.open = false;
+      // O de cima fechou e a tabela subiu: a linha aberta continua à vista, sem pular.
+      const s = details.querySelector('summary');
+      if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
+    });
     return h('td', { class: 'col-pessoas' }, details);
   }
 
   function paint(focusId = null) {
-    // Quais acordeões estão abertos agora (pelo id e pelo nome: uma empresa pode voltar com outro id).
+    // Qual acordeão está aberto agora (só um; pelo id e pelo nome: uma empresa pode voltar com outro id).
     open.clear();
-    for (const d of area.querySelectorAll('details.acordeao-pessoas[open]')) { open.add(d.dataset.itemId); open.add(d.dataset.key); }
+    const was = area.querySelector('details.acordeao-pessoas[open]');
+    if (was) { open.add(was.dataset.itemId); open.add(was.dataset.key); }
     const list = byName(store[K.list]);
     if (!list.length) {
       area.replaceChildren(h('p', { class: 'vazio' }, kind === 'company' ? 'Nenhuma empresa cadastrada. Use Nova empresa.' : `Nenhum ${K.one} cadastrado. Use ${K.New}.`));
