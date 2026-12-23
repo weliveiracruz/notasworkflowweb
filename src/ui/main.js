@@ -5,6 +5,7 @@ import { sanitizeData, byLane, parseIso, APP_VERSION } from '../core/model.js';
 import { importInto } from '../core/merge.js';
 import { buildExport } from '../core/exporter.js';
 import { buildTemplateXlsx, readXlsxRows, rowsFromJson, rowsToImport, importSummary } from '../core/planilha.js';
+import { buildProjectsTemplateXlsx, rowsToProjects, projectsImportSummary, PROJECTS_TEMPLATE_NAME } from '../core/planilha-projetos.js';
 import { formatFullDateTime } from '../core/dates.js';
 import { Persistence } from '../app/persistence.js';
 import {
@@ -616,6 +617,69 @@ ctx.importNotesFile = async (file) => {
     return msg;
   } catch (e) {
     announceError(e && e.message ? e.message : 'Não foi possível importar as notas.');
+    return null;
+  }
+};
+
+// ---- planilha de importação de projetos --------------------------------------------------
+
+ctx.downloadProjectsTemplate = () => {
+  const s = ctx.store;
+  const bytes = buildProjectsTemplateXlsx({ squads: s.data.squads, releases: s.data.releases, sprints: s.data.sprints, folders: s.folders, notebooks: s.notebooks });
+  downloadBlob(PROJECTS_TEMPLATE_NAME, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  announce(`Modelo baixado: ${PROJECTS_TEMPLATE_NAME}`);
+};
+
+/** Importa projetos de uma planilha .xlsx. Devolve o resumo, ou null se não deu. */
+ctx.importProjectsFile = async (file) => {
+  if (!ctx.started) return null;
+  const lower = file.name.toLowerCase();
+  try {
+    if (/\.(xls|ods|csv)$/.test(lower)) throw new Error('Use uma planilha .xlsx: abra o arquivo no Excel e salve como Pasta de Trabalho do Excel (.xlsx).');
+    if (!/\.xls[xm]$/.test(lower)) throw new Error('Escolha uma planilha do Excel (.xlsx).');
+    if (file.size > 50 * 1024 * 1024) throw new Error('O arquivo tem mais de 50 MB e não foi aberto. Divida a planilha em arquivos menores.');
+    announce('Lendo a planilha…');
+    const { rows } = await readXlsxRows(await file.arrayBuffer(), { sheet: 'projetos' });
+    const s = ctx.store;
+    const { incoming, report } = rowsToProjects(rows, { projects: s.data.projects, squads: s.data.squads, releases: s.data.releases, sprints: s.data.sprints, folders: s.folders, notebooks: s.notebooks }, { now: Date.now() });
+    if (!report.projects) throw new Error('Nenhum projeto para importar: a planilha não tem linhas preenchidas abaixo dos nomes das colunas.');
+    if (ctx.view && ctx.view.flush) ctx.view.flush();
+    const { data } = importInto(s.data, incoming);
+    s.load(data);
+    s.emit({ type: 'loaded', ids: [], lanes: [] });
+    // Desfazer: tira os projetos importados e o que a importação criou e ninguém mais usa.
+    const ids = {
+      projects: new Set(incoming.projects.map((x) => x.id)),
+      releases: new Set(incoming.releases.map((x) => x.id)),
+      sprints: new Set(incoming.sprints.map((x) => x.id)),
+      notebooks: new Set(incoming.notebooks.map((x) => x.id)),
+      folders: new Set(incoming.folders.map((x) => x.id)),
+    };
+    s.pushUndo(`Importação desfeita: ${report.projects.toLocaleString('pt-BR')} ${report.projects === 1 ? 'projeto removido' : 'projetos removidos'}`, () => {
+      const d = s.data;
+      const at = s.now();
+      const gone = [];
+      d.projects = d.projects.filter((p) => !(ids.projects.has(p.id) && gone.push({ id: p.id, kind: 'project', deletedAt: at })));
+      for (const [key, kind, field] of [['releases', 'release', 'release'], ['sprints', 'sprint', 'sprint']]) {
+        const used = new Set(d.projects.map((p) => (p[field] || '').toLowerCase()));
+        d[key] = d[key].filter((x) => !(ids[key].has(x.id) && !used.has(x.name.toLowerCase()) && gone.push({ id: x.id, kind, deletedAt: at })));
+      }
+      const linked = new Set(d.projects.flatMap((p) => p.notebookIds));
+      const withNotes = new Set(d.notes.map((n) => n.notebookId));
+      d.notebooks = d.notebooks.filter((nb) => !(ids.notebooks.has(nb.id) && !linked.has(nb.id) && !withNotes.has(nb.id) && gone.push({ id: nb.id, kind: 'notebook', deletedAt: at })));
+      const busy = new Set([...d.notebooks.map((nb) => nb.folderId), ...d.notes.map((n) => n.folderId)]);
+      d.folders = d.folders.filter((f) => !(ids.folders.has(f.id) && !busy.has(f.id) && gone.push({ id: f.id, kind: 'folder', deletedAt: at })));
+      d.deleted.push(...gone);
+      s.reindex();
+      s.version += 1;
+      s.emit({ type: 'loaded', ids: [], lanes: [] });
+    });
+    await ctx.persistence.save({ force: true });
+    const msg = projectsImportSummary(report);
+    announce(msg);
+    return msg;
+  } catch (e) {
+    announceError(e && e.message ? e.message : 'Não foi possível importar os projetos.');
     return null;
   }
 };
