@@ -611,3 +611,31 @@ main p, .janela p, .dica { max-width: 38em; }
 .anexo { flex-wrap: wrap; }
 .anexo-nome { font-weight: 600; overflow-wrap: anywhere; }
 .anexo-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-1); }
+
+/* Campo de conteúdo que mostra a formatação */
+.conteudo-ferramentas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: 0 0 var(--esp-2); }
+.menu-envoltorio[hidden] { display: none; }
+.campo-formatado {
+  position: relative; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-font-variant-ligatures: none; font-variant-ligatures: none;
+  color: var(--cor-texto); background: var(--cor-superficie); border: 1px solid var(--cor-borda-campo); border-radius: var(--raio);
+  padding: var(--esp-3); min-height: 18rem; max-height: 60vh; overflow: auto; resize: vertical; line-height: 1.6;
+}
+.campo-formatado[data-linhas="6"] { min-height: 10rem; }
+.campo-formatado[aria-invalid="true"] { border: 2px solid var(--cor-erro); }
+.campo-formatado[contenteditable="false"] { background: var(--cor-desativado); color: var(--cor-desativado-texto); }
+.campo-formatado p { margin: 0; max-width: none; }
+.campo-formatado h1, .campo-formatado h2, .campo-formatado h3, .campo-formatado h4, .campo-formatado h5, .campo-formatado h6 { margin: var(--esp-2) 0 var(--esp-1); line-height: 1.35; font-weight: 700; }
+.campo-formatado h1 { font-size: 1.5em; } .campo-formatado h2 { font-size: 1.3em; } .campo-formatado h3 { font-size: 1.15em; }
+.campo-formatado h4, .campo-formatado h5, .campo-formatado h6 { font-size: 1em; }
+.campo-formatado ul, .campo-formatado ol { margin: 0; padding-inline-start: 2.2em; }
+.campo-formatado blockquote { margin: var(--esp-1) 0; padding-inline-start: var(--esp-4); border-inline-start: 4px solid var(--itau-laranja); }
+.campo-formatado pre { margin: var(--esp-1) 0; padding: var(--esp-2) var(--esp-3); background: var(--cor-fundo-alt); border-radius: var(--raio); white-space: pre-wrap; font-family: var(--fonte-mono); }
+.campo-formatado table { border-collapse: collapse; margin: var(--esp-2) 0; width: 100%; }
+.campo-formatado th, .campo-formatado td { border: 1px solid var(--cor-borda-campo); padding: var(--esp-1) var(--esp-2); text-align: left; vertical-align: top; min-width: 3rem; }
+.campo-formatado th { font-weight: 700; background: var(--cor-fundo-alt); }
+.campo-formatado .selectedCell { background: var(--cor-secundario-hover); outline: 2px solid var(--cor-secundario); outline-offset: -2px; }
+.campo-formatado hr.ProseMirror-selectednode { outline: 2px solid var(--cor-secundario); outline-offset: 4px; }
+.campo-formatado a { color: var(--cor-link); text-decoration: underline; }
+.lista-notas-busca { list-style: none; margin: 0 0 var(--esp-4); padding: 0; max-height: 50vh; overflow: auto; }
+.lista-notas-busca .botao { width: 100%; justify-content: flex-start; text-align: start; white-space: normal; flex-wrap: wrap; }
+.nota-achada { font-weight: 700; overflow-wrap: anywhere; }

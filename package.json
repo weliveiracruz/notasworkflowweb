@@ -20,7 +20,17 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.63.0",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-transform": "^1.13.1",
+    "prosemirror-view": "^1.45.0"
   },
   "type": "module",
   "private": true

@@ -7,8 +7,8 @@ import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, promptDialog, menuButton } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { copyRich } from '../clipboard.js';
-import { attachRichPaste, attachFormatKeys } from '../richText.js';
-import { escapeHtml, escapeAttr, textToHtml, htmlToText } from '../../core/markup.js';
+import { contentField, labelledField } from '../contentField.js';
+import { escapeHtml, escapeAttr } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { dayLong, todayLocal } from '../../core/people.js';
 import { STAGES, NO_VALUE, stageName, listCandidates, isEmail, digits } from '../../core/candidates.js';
@@ -153,16 +153,13 @@ export function candidateDialog(ctx, candidate = null) {
       level.value = c.level || '';
       const stage = h('select', { required: true }, ...STAGES.map(([id, label]) => h('option', { value: id }, label)));
       stage.value = c.stage || 'contact';
-      const notes = h('textarea', { class: 'campo-conteudo', rows: 6, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang });
-      notes.value = c.notes ? htmlToText(c.notes) : '';
-      attachRichPaste(notes);
-      attachFormatKeys(notes, () => {});
+      const { field: notes, el: notesBox } = labelledField(ctx, 'Anotações da entrevista', { html: c.notes || '', rows: 6, maxlength: MAX_CONTENT, more: `Pode ficar em branco agora. ${PRIVACY}` });
       const fail = (key, el, msg) => {
         errors[key].hidden = false;
         errors[key].replaceChildren(icon('warn'), ` ${msg}`);
         el.setAttribute('aria-invalid', 'true');
       };
-      const state = () => JSON.stringify([name, phone, email, profile, level, stage, notes].map((x) => x.value));
+      const state = () => JSON.stringify([name, phone, email, profile, level, stage].map((x) => x.value).concat(notes.html));
       const submit = async () => {
         for (const e of Object.values(errors)) e.hidden = true;
         for (const el of [name, phone, email]) el.removeAttribute('aria-invalid');
@@ -175,9 +172,8 @@ export function candidateDialog(ctx, candidate = null) {
           const ok = await confirmDialog({ title: 'Contato repetido', confirmLabel: 'Salvar mesmo assim', cancelLabel: 'Voltar ao cadastro', message: `${twin.candidate.name} já tem este ${twin.by}. Salvar mesmo assim?` });
           if (!ok) return;
         }
-        const fields = { name: name.value, phone: phone.value, email: email.value, profile: profile.value, level: level.value, notes: textToHtml(notes.value) };
+        const fields = { name: name.value, phone: phone.value, email: email.value, profile: profile.value, level: level.value, notes: notes.empty ? '' : notes.html };
         try {
-          if (candidate && notes.value === htmlToText(c.notes || '')) delete fields.notes;
           const saved = candidate ? store.updateCandidate(c.id, fields) : store.createCandidate({ ...fields, stage: stage.value });
           close({ id: saved.id, stage: stage.value });
         } catch (e) { announceError(e.message); }
@@ -189,7 +185,7 @@ export function candidateDialog(ctx, candidate = null) {
         field('profile', 'Perfil', profile, { hint: 'O tipo de profissional, por exemplo Desenvolvedor, QA ou Designer.', extra: newProfile }),
         field('level', 'Nível', level),
         field('stage', 'Etapa (obrigatório)', stage),
-        field('notes', 'Anotações da entrevista', notes, { hint: `Pode ficar em branco agora. ${PRIVACY}` }),
+        notesBox,
         h('div', { class: 'janela-botoes' },
           h('button', { type: 'button', class: 'botao secundario', onclick: () => cancel() }, 'Cancelar'),
           h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
@@ -339,25 +335,24 @@ function renderCandidate(ctx, main, id) {
   const h1 = h('h1', { tabindex: '-1' });
   const info = h('section', { class: 'cartao-secao', 'aria-labelledby': 'candidato-cadastro' });
   const textId = nextId('campo');
-  const hintId = nextId('dica');
-  const text = h('textarea', { id: textId, class: 'campo-conteudo', rows: 16, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang, 'aria-describedby': hintId });
   const status = h('p', { class: 'situacao' });
-  let written = htmlToText(get().notes || '');
-  text.value = written;
   let timer = null;
+  const text = contentField(ctx, {
+    id: textId, labelledBy: 'candidato-entrevista', html: get().notes || '', rows: 16, maxlength: MAX_CONTENT, describedBy: ' ', more: `${PRIVACY} Salva sozinho; Esc salva e volta para a lista.`,
+    onInput: () => { status.replaceChildren(' Alterações não salvas…'); clearTimeout(timer); timer = setTimeout(flush, 300); },
+    onOpenLink: (nid) => { flush(); if (store.getNote(nid)) ctx.openNote(nid); },
+  });
+  let written = text.html;
   function flush() {
     clearTimeout(timer);
     timer = null;
-    if (!get() || text.value === written) return;
-    written = text.value;
-    store.updateCandidate(id, { notes: textToHtml(written) });
+    if (!get() || text.html === written) return;
+    written = text.html;
+    store.updateCandidate(id, { notes: written });
     status.replaceChildren(icon('check'), ' Salva automaticamente');
   }
-  text.addEventListener('input', () => { status.replaceChildren(' Alterações não salvas…'); clearTimeout(timer); timer = setTimeout(flush, 300); });
-  text.addEventListener('blur', flush);
-  attachRichPaste(text);
-  attachFormatKeys(text, () => text.dispatchEvent(new Event('input')));
-  text.addEventListener('keydown', (e) => {
+  text.el.addEventListener('focusout', flush);
+  text.el.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     flush();
@@ -379,8 +374,8 @@ function renderCandidate(ctx, main, id) {
           flush();
           const saved = await candidateDialog(ctx, get());
           if (!saved) return;
-          written = htmlToText(saved.notes || '');
-          text.value = written;
+          written = saved.notes || '';
+          text.set(written);
           paint();
           focusAfterDialog(() => info.querySelector('#alterar-candidato'));
         } }, 'Alterar'),
@@ -390,18 +385,17 @@ function renderCandidate(ctx, main, id) {
   }
   main.replaceChildren(back, h1, info,
     h('section', { class: 'cartao-secao', 'aria-labelledby': 'candidato-entrevista' },
-      h('h2', { id: 'candidato-entrevista' }, h('label', { for: textId }, 'Anotações da entrevista')),
-      h('p', { id: hintId, class: 'dica' }, `${PRIVACY} Salva sozinho; Esc salva e volta para a lista.`), text, status));
+      h('h2', { id: 'candidato-entrevista' }, 'Anotações da entrevista'), text.hint, text.tools, text.el, status));
   paint();
   return {
     title: get().name,
     flush,
-    update(change) {
+    update() {
       const c = get();
       if (!c) { h1.textContent = 'Candidato não encontrado'; info.replaceChildren(); return; }
       // Mudado em outro computador (ou desfeito): o texto acompanha, se não há nada pendente aqui.
-      const now = htmlToText(c.notes || '');
-      if (text.value === written && now !== written && change && change.type !== 'saved') { written = now; text.value = now; }
+      const now = c.notes || '';
+      if (text.html === written && now !== written && !text.el.contains(document.activeElement)) { written = now; text.set(now); }
       const key = focusKey(main);
       paint();
       refocus(main, key);

@@ -58,6 +58,11 @@ export function timeEl(iso, text) {
   return h('time', { datetime: iso }, text);
 }
 
+/** Avisa os campos de texto formatado de dentro que a tela vai sair (eles param de ouvir o documento). */
+export function releaseFields(root) {
+  for (const el of root.querySelectorAll('.campo-formatado')) el.dispatchEvent(new CustomEvent('fechar'));
+}
+
 export function isMac() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 }

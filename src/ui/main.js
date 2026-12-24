@@ -22,7 +22,7 @@ import { zipEntries, zipText } from '../core/zip.js';
 // O trabalho com os arquivos (listar, conferir, montar e gravar) roda num Web Worker.
 const fsVault = (dir) => new VaultWorkerClient({ kind: 'fs', label: dir.name, dir, code: VAULT_CODE });
 const serverVault = (token) => new VaultWorkerClient({ kind: 'server', label: 'servidor local', token, code: VAULT_CODE });
-import { h, icon, focusEl } from './dom.js';
+import { h, icon, focusEl, releaseFields } from './dom.js';
 import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
@@ -193,6 +193,11 @@ document.addEventListener('click', (e) => {
   const link = e.target && e.target.closest && e.target.closest('a[href^="#/"]');
   if (!link || !ctx.started) return;
   e.preventDefault();
+  // Link para uma nota no meio de um texto (anotações, descrições): fechar a nota volta para cá.
+  if (link.dataset.linkNota) {
+    if (ctx.store.getNote(link.dataset.linkNota)) ctx.openNote(link.dataset.linkNota); else announceError('Esta nota foi excluída.');
+    return;
+  }
   ctx.navigate(link.getAttribute('href'));
 });
 
@@ -364,6 +369,16 @@ function renderBase(route, main) {
 // navegador gravam o pendente e fecham a janela; a tela de baixo continua lá, atualizada.
 
 let noteDlg = null;
+/** Notas abertas por links, uma a partir da outra: fechar volta para a anterior. */
+const noteTrail = [];
+
+ctx.openLinkedNote = (from, to) => {
+  if (!ctx.store.getNote(to)) { announceError('Esta nota foi excluída.'); return; }
+  if (from === to) return;
+  noteTrail.push({ from, to, returnTo: ctx.returnTo });
+  ctx.returnTo = { hash: ctx.baseHash || '#/', noteId: to, laneId: null, laneOrder: [] };
+  ctx.navigate(`#/nota/${encodeURIComponent(to)}`);
+};
 
 function openNoteDialog(route) {
   if (!noteDlg) {
@@ -387,11 +402,17 @@ function openNoteDialog(route) {
     dlg.showModal();
     noteDlg = dlg;
   }
+  // Voltou pelo navegador para a nota de onde o link saiu: ela deixa de ser um passo pendente.
+  const top = noteTrail[noteTrail.length - 1];
+  if (top && top.from === route.arg) { noteTrail.pop(); ctx.returnTo = top.returnTo; }
+  if (ctx.view && ctx.view.dispose) ctx.view.dispose();
   return renderEditor(ctx, noteDlg, route.params, route.arg);
 }
 
 function closeNoteDialog() {
   if (!noteDlg) return false;
+  if (ctx.view && ctx.view.dispose) ctx.view.dispose();
+  noteTrail.length = 0;
   const dlg = noteDlg;
   noteDlg = null;
   // Sem isso o navegador devolve o foco ao link que abriu a nota e, logo depois, a ferramenta o
@@ -438,6 +459,7 @@ function render() {
       // Voltou da nota para a mesma tela: ela já está desenhada e atualizada.
       view = ctx.baseView;
     } else {
+      releaseFields(main);
       view = renderBase(route, main);
       ctx.baseView = view;
       ctx.baseHash = hash;
@@ -488,6 +510,14 @@ ctx.openNote = (id, { from, focusContent = false } = {}) => {
 };
 
 ctx.backFromNote = (id, { moved = false, deleted = false } = {}) => {
+  const step = noteTrail[noteTrail.length - 1];
+  if (step && step.to === id && ctx.store.getNote(step.from)) {
+    noteTrail.pop();
+    ctx.returnTo = step.returnTo;
+    ctx.pendingFocus = { selector: `.janela-nota [data-ligada="${CSS.escape(id)}"]` };
+    ctx.navigate(`#/nota/${encodeURIComponent(step.from)}`);
+    return;
+  }
   const back = ctx.returnTo && ctx.returnTo.noteId === id ? ctx.returnTo : { hash: '#/', laneOrder: [] };
   let target = { noteId: id };
   if (moved || deleted) {
@@ -854,7 +884,7 @@ function shortcutsDialog() {
 // ---- teclado global -----------------------------------------------------------------------
 
 function isTextField(el) {
-  return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|number|email|url)$/.test(el.type)) || el.isContentEditable);
+  return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|number|email|tel|url)$/.test(el.type)) || el.isContentEditable);
 }
 
 async function runAction(action) {

@@ -8,11 +8,10 @@ import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, menuButton } from '../dialogs.js';
 import { showUndo, laneBadge, noteRow, noteTable } from '../actions.js';
 import { safeFragment } from '../safeHtml.js';
-import { attachRichPaste, attachFormatKeys } from '../richText.js';
+import { labelledField } from '../contentField.js';
 import { linkNotebooksDialog, focusAfterDialog, focusKey, refocus } from './people.js';
 import { typeField, annotationHistory } from '../annotations.js';
 import { renderAnnotationTypes } from './annotation-types.js';
-import { textToHtml, htmlToText } from '../../core/markup.js';
 import { MAX_NAME, MAX_TITLE, MAX_CONTENT, LANES, laneName } from '../../core/model.js';
 import { formatDateTime } from '../../core/dates.js';
 import { todayLocal, dayLong, isDay } from '../../core/people.js';
@@ -97,13 +96,10 @@ export function projectDialog(ctx, project = null, { laneId = null } = {}) {
     className: 'janela-projeto',
     build(close) {
       const ids = {};
-      for (const k of ['title', 'desc', 'lane', 'priority', 'effort', 'impact', 'release', 'sprint', 'err', 'descHint', 'msHint']) ids[k] = nextId('campo');
+      for (const k of ['title', 'lane', 'priority', 'effort', 'impact', 'release', 'sprint', 'err', 'msHint']) ids[k] = nextId('campo');
       const title = h('input', { id: ids.title, type: 'text', maxlength: MAX_TITLE, autocomplete: 'off', lang: 'pt-BR', spellcheck: 'true', required: true, 'aria-describedby': ids.err, value: project ? project.title : '' });
       const err = h('p', { id: ids.err, class: 'erro-campo', hidden: true });
-      const desc = h('textarea', { id: ids.desc, class: 'campo-conteudo', rows: 6, maxlength: MAX_CONTENT, lang: 'pt-BR', spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', 'aria-describedby': ids.descHint });
-      desc.value = project ? htmlToText(project.description) : '';
-      attachRichPaste(desc);
-      attachFormatKeys(desc, () => {});
+      const { field: desc, el: descBox } = labelledField(ctx, 'Descrição', { html: project ? project.description : '', rows: 6, maxlength: MAX_CONTENT, describedBy: ' ' });
       const lane = select(ids.lane, LANES.map((l) => [l.id, l.name]), project ? project.laneId : laneId || 'todo');
       const level = (id, names, v) => select(id, LEVELS.map((x) => [x, names[x]]), v);
       const priority = level(ids.priority, PRIORITY_NAMES, project ? project.priority : 'medium');
@@ -175,7 +171,7 @@ export function projectDialog(ctx, project = null, { laneId = null } = {}) {
           const allSquads = [...byName(store.squads).map((s) => s.name), ...(project ? project.squads : [])];
           const fields = {
             title: title.value,
-            description: desc.value.trim() ? textToHtml(desc.value) : '',
+            description: desc.empty ? '' : desc.html,
             laneId: lane.value,
             priority: priority.value,
             effort: effort.value,
@@ -203,8 +199,7 @@ export function projectDialog(ctx, project = null, { laneId = null } = {}) {
         },
       },
       h('div', { class: 'campo' }, h('label', { for: ids.title }, 'Título (obrigatório)'), title, err),
-      h('div', { class: 'campo' }, h('label', { for: ids.desc }, 'Descrição'),
-        h('p', { id: ids.descHint, class: 'dica' }, 'Opcional. Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |.'), desc),
+      descBox,
       h('div', { class: 'grade-campos' },
         h('div', { class: 'campo' }, h('label', { for: ids.lane }, 'Status'), lane),
         h('div', { class: 'campo' }, h('label', { for: ids.priority }, 'Prioridade'), priority),
@@ -236,11 +231,11 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
     className: 'janela-anotacao',
     build(close) {
       const dateId = nextId('campo');
-      const textId = nextId('campo');
-      const hintId = nextId('dica');
       const dateInput = h('input', { id: dateId, type: 'date', value: current ? current.date : todayLocal(), required: true });
-      const textarea = h('textarea', { id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang, 'aria-describedby': hintId });
-      textarea.value = current ? htmlToText(current.content) : '';
+      const { field: text, el: textBox } = labelledField(ctx, 'Texto', {
+        html: current ? current.content : '', rows: 12, maxlength: MAX_CONTENT, more: 'Salva sozinho; Esc salva e fecha.',
+        onInput: () => schedule(), onOpenLink: (id) => { done(); if (store.getNote(id)) ctx.openNote(id); },
+      });
       const status = h('p', { class: 'situacao' });
       const kind = typeField(ctx, 'projects', current ? current.type : '', () => commit());
       let timer = null;
@@ -248,32 +243,27 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
       function commit() {
         clearTimeout(timer);
         timer = null;
-        const text = textarea.value;
         const date = isDay(dateInput.value) ? dateInput.value : null;
         if (!current) {
-          if (!text.trim()) return;
-          current = store.createProjectNote(project.id, { date: date || todayLocal(), content: textToHtml(text), type: kind.value });
+          if (text.empty) return;
+          current = store.createProjectNote(project.id, { date: date || todayLocal(), content: text.html, type: kind.value });
         } else {
-          current = store.updateProjectNote(current.id, { content: textToHtml(text), type: kind.value, ...(date ? { date } : {}) });
+          current = store.updateProjectNote(current.id, { content: text.html, type: kind.value, ...(date ? { date } : {}) });
         }
         if (onChange) onChange(current);
         paintStatus('Salva automaticamente');
       }
       const schedule = () => { clearTimeout(timer); timer = setTimeout(commit, 300); status.replaceChildren(' Alterações não salvas…'); };
-      textarea.addEventListener('input', schedule);
-      attachRichPaste(textarea);
-      attachFormatKeys(textarea, schedule);
       dateInput.addEventListener('change', () => { if (isDay(dateInput.value)) { commit(); if (current) announce(`Data: ${dayLong(dateInput.value)}`); } });
       const done = () => { commit(); close(current); };
       const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } },
         h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
         kind.field,
-        h('div', { class: 'campo' }, h('label', { for: textId }, 'Texto'),
-          h('p', { id: hintId, class: 'dica' }, 'Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. Salva sozinho; Esc salva e fecha.'), textarea),
+        textBox,
         status,
         h('div', { class: 'janela-botoes' }, h('button', { type: 'submit', class: 'botao primario' }, 'Fechar')));
       cancelHook = done;
-      return { body: form, initialFocus: textarea };
+      return { body: form, initialFocus: text };
     },
     onCancel: () => { if (cancelHook) cancelHook(); },
   });

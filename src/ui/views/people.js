@@ -6,7 +6,7 @@ import { h, nextId, icon, focusEl, highlighted } from '../dom.js';
 import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
 import { showUndo } from '../actions.js';
-import { attachRichPaste, attachFormatKeys } from '../richText.js';
+import { labelledField } from '../contentField.js';
 import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
 import { searchAnnotations, annotationExcerpt } from '../../core/annotation-types.js';
 import { terms, MAX_RESULTS } from '../../core/search.js';
@@ -17,7 +17,7 @@ import { agendaSection } from '../agenda.js';
 import { typeField, annotationHistory, annotationTitle } from '../annotations.js';
 import { renderAnnotationTypes } from './annotation-types.js';
 import { companyCounts, companyText } from '../../core/catalogs.js';
-import { textToHtml, htmlToText } from '../../core/markup.js';
+import { textToHtml } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import {
   listPeople, sortAnnotations, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
@@ -187,20 +187,19 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
     className: 'janela-anotacao',
     build(close) {
       const dateId = nextId('campo');
-      const textId = nextId('campo');
-      const hintId = nextId('dica');
       const errId = nextId('erro');
       const whoId = nextId('campo');
       const whoErrId = nextId('erro');
       const whoHintId = nextId('dica');
       const dateInput = h('input', { id: dateId, type: 'date', value: current ? current.date : todayLocal(), required: true });
-      const textarea = h('textarea', {
-        id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang,
-        'aria-describedby': `${hintId} ${errId}`,
-      });
-      textarea.value = draft ? draft.text : current ? htmlToText(current.content) : '';
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const status = h('p', { class: 'situacao' });
+      const start = draft ? textToHtml(draft.text) : current ? current.content : '';
+      const { field: text, el: textBox } = labelledField(ctx, 'Texto', {
+        html: start, rows: 12, maxlength: MAX_CONTENT, describedBy: errId, more: draft ? 'Salvar registra a conversa; Esc cancela.' : 'Salva sozinho; Esc salva e fecha.',
+        onInput: () => { err.hidden = true; text.control.removeAttribute('aria-invalid'); schedule(); },
+        onOpenLink: (id) => { done(); if (ctx.store.getNote(id)) ctx.openNote(id); },
+      });
       const kind = typeField(ctx, 'people', current ? current.type : '', () => commit());
 
       // Campo Pessoa: só na janela aberta de qualquer tela.
@@ -230,24 +229,20 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         clearTimeout(timer);
         timer = null;
         if (draft) return; // só no botão Salvar
-        const text = textarea.value;
         const date = isDay(dateInput.value) ? dateInput.value : null;
         if (!current) {
-          if (!text.trim()) return; // sem texto, a anotação não é criada
+          if (text.empty) return; // sem texto, a anotação não é criada
           if (!personId()) { paintStatus('Escolha a pessoa para salvar', false); return; }
-          current = store.createAnnotation(personId(), { date: date || todayLocal(), content: textToHtml(text), type: kind.value });
+          current = store.createAnnotation(personId(), { date: date || todayLocal(), content: text.html, type: kind.value });
           if (onChange) onChange(current);
         } else {
           const before = current;
-          current = store.updateAnnotation(current.id, { content: textToHtml(text), type: kind.value, ...(date ? { date } : {}) });
+          current = store.updateAnnotation(current.id, { content: text.html, type: kind.value, ...(date ? { date } : {}) });
           if (onChange && current !== before) onChange(current);
         }
         paintStatus('Salva automaticamente');
       }
       const schedule = () => { if (draft) return; clearTimeout(timer); timer = setTimeout(commit, 300); paintStatus('Alterações não salvas…'); };
-      textarea.addEventListener('input', () => { err.hidden = true; textarea.removeAttribute('aria-invalid'); schedule(); });
-      attachRichPaste(textarea);
-      attachFormatKeys(textarea, schedule);
       dateInput.addEventListener('change', () => {
         if (!isDay(dateInput.value)) return;
         // Trocar a data reposiciona a anotação na lista, sem tirar o foco daqui.
@@ -272,18 +267,18 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
       }
       const done = () => {
         if (draft) {
-          if (!textarea.value.trim()) {
+          if (text.empty) {
             err.hidden = false;
             err.replaceChildren(icon('warn'), ' Escreva o texto da anotação, ou cancele.');
-            textarea.setAttribute('aria-invalid', 'true');
-            textarea.focus();
+            text.control.setAttribute('aria-invalid', 'true');
+            text.focus();
             announceError('Escreva o texto da anotação, ou cancele.');
             return;
           }
-          close(draft.save({ date: isDay(dateInput.value) ? dateInput.value : todayLocal(), content: textToHtml(textarea.value), type: kind.value }));
+          close(draft.save({ date: isDay(dateInput.value) ? dateInput.value : todayLocal(), content: text.html, type: kind.value }));
           return;
         }
-        if (choose && !who.value && textarea.value.trim()) {
+        if (choose && !who.value && !text.empty) {
           clearTimeout(timer);
           failWho('Escolha a pessoa para salvar a anotação, ou apague o texto para fechar sem salvar.');
           return;
@@ -301,18 +296,15 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
           who, whoErr) : null,
         h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
         kind.field,
-        h('div', { class: 'campo' },
-          h('label', { for: textId }, 'Texto'),
-          h('p', { id: hintId, class: 'dica' }, `Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. ${draft ? 'Salvar registra a conversa; Esc cancela.' : 'Salva sozinho; Esc salva e fecha.'}`),
-          textarea, err),
+        textBox, err,
         status,
         h('div', { class: 'janela-botoes' }, draft ? h('button', { type: 'button', class: 'botao secundario', onclick: () => cancelHook() }, 'Cancelar') : null,
           h('button', { type: 'submit', class: 'botao primario' }, draft ? 'Salvar' : 'Fechar')));
       cancelHook = draft ? async () => {
-        if (textarea.value !== draft.text && !await confirmDialog({ title: 'Descartar a anotação?', message: 'O que você escreveu aqui não foi salvo. Os assuntos continuam na lista.', confirmLabel: 'Descartar', cancelLabel: 'Continuar escrevendo', danger: true })) return;
+        if (text.html !== start && !await confirmDialog({ title: 'Descartar a anotação?', message: 'O que você escreveu aqui não foi salvo. Os assuntos continuam na lista.', confirmLabel: 'Descartar', cancelLabel: 'Continuar escrevendo', danger: true })) return;
         close(undefined);
       } : done;
-      return { body: form, initialFocus: choose && !who.value ? who : textarea };
+      return { body: form, initialFocus: choose && !who.value ? who : text };
     },
     onCancel: () => { if (cancelHook) cancelHook(); },
   });
@@ -351,7 +343,7 @@ export function focusKey(root) {
 /** Depois de redesenhar: devolve o foco ao mesmo controle (ou à mesma linha), sem rolar a tela. */
 export function refocus(root, key) {
   if (!key || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== document.body)) return;
-  const all = [...root.querySelectorAll('a, button, input, select, textarea, [tabindex]')];
+  const all = [...root.querySelectorAll('a, button, input, select, textarea, [contenteditable="true"], [tabindex]')];
   const el = (key.id && root.querySelector(`#${CSS.escape(key.id)}`))
     || (key.label && all.find((x) => x.getAttribute('aria-label') === key.label))
     || all.find((x) => x.tagName === key.tag && x.textContent === key.text && !x.getAttribute('aria-label'))

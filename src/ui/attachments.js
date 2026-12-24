@@ -19,11 +19,13 @@ export function attachmentsSection(ctx, noteId, { beforeChange, fallback }) {
   const section = h('section', { class: 'tarefas', 'aria-labelledby': 'nota-anexos' }, heading, list);
   const input = h('input', { type: 'file', multiple: true, hidden: true });
   let missing = new Set();
+  let painted = null; // a lista que está na tela
   const items = () => ((store.getNote(noteId) || {}).attachments || []);
   const btn = (key, act) => list.querySelector(`li[data-anexo="${CSS.escape(key)}"] button[data-acao="${act}"]`);
 
   function paint() {
     const all = items();
+    painted = (store.getNote(noteId) || {}).attachments;
     section.hidden = !all.length;
     heading.textContent = `Anexos (${all.length})`;
     list.replaceChildren(...all.map((a) => {
@@ -144,5 +146,5 @@ export function attachmentsSection(ctx, noteId, { beforeChange, fallback }) {
   });
   paint();
   check();
-  return { section, input, pick: () => input.click(), refresh() { const a = document.activeElement; const at = a && list.contains(a) && a.closest('li') ? [a.closest('li').dataset.anexo, a.dataset.acao] : null; paint(); check(); if (at) focusEl(btn(...at) || fallback()); } };
+  return { section, input, pick: () => input.click(), refresh() { if ((store.getNote(noteId) || {}).attachments === painted) return; const a = document.activeElement; const at = a && list.contains(a) && a.closest('li') ? [a.closest('li').dataset.anexo, a.dataset.acao] : null; paint(); check(); if (at) focusEl(btn(...at) || fallback()); } };
 }

@@ -2,8 +2,9 @@
 // e reconstruído com createElement, só com as marcas do editor e sem atributos (RS-06).
 
 import { tokenize } from '../core/markup.js';
+import { linkTarget } from '../core/links.js';
 
-const ALLOWED = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre', 'code', 'strong', 'b', 'em', 'i', 's', 'strike', 'del', 'br', 'table', 'thead', 'tbody', 'tr', 'td', 'th']);
+const ALLOWED = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre', 'code', 'strong', 'b', 'em', 'i', 's', 'strike', 'del', 'br', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'a']);
 const VOID = new Set(['hr', 'br']);
 const SKIP = new Set(['script', 'style', 'template', 'head', 'title', 'iframe', 'object', 'noscript', 'svg', 'math', 'textarea']);
 
@@ -22,6 +23,8 @@ export function safeFragment(html, { headingShift = 0 } = {}) {
     if (/^h[1-6]$/.test(name)) name = `h${Math.min(6, Number(name[1]) + headingShift)}`;
     if (tok.type === 'start') {
       const el = document.createElement(name);
+      // Só links para outra nota; qualquer outro endereço vira texto, sem link.
+      if (name === 'a') { const id = linkTarget(tok.attrs.href); if (id) { el.setAttribute('href', `#/nota/${id}`); el.dataset.linkNota = id; } }
       if (name === 'ol' && tok.attrs.start && /^\d{1,9}$/.test(tok.attrs.start)) el.setAttribute('start', tok.attrs.start);
       if (name === 'th') el.setAttribute('scope', 'col');
       top().append(el);

@@ -1,7 +1,7 @@
 // Notas Workflow Web - janelas modais (elemento <dialog> nativo) e menus de ações.
 // Toda janela devolve o foco ao elemento que a abriu, na mesma posição do cursor.
 
-import { h, nextId, icon } from './dom.js';
+import { h, nextId, icon, releaseFields } from './dom.js';
 import { Tree } from './tree.js';
 import { LANES, MAX_TITLE, MAX_NAME, cleanDue } from '../core/model.js';
 import { sortTemplates } from '../core/templates.js';
@@ -44,6 +44,7 @@ export function modal({ title, build, className = '', isConfirm = false, onCance
       openCount -= 1;
       if (isConfirm) confirmOpen -= 1;
       dlg.close();
+      releaseFields(dlg);
       dlg.remove();
       restore();
       resolve(value);
