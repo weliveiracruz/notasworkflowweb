@@ -4,6 +4,7 @@
 
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { cleanType } from './annotation-types.js';
 
 export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad', 'empresa'];
 export const PERSON_FIELD_NAMES = { name: 'Nome', cargo: 'Cargo', nivel: 'Nível', papel: 'Papel', squad: 'Squad', empresa: 'Empresa' };
@@ -77,12 +78,13 @@ export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel
   };
 }
 
-export function makeAnnotation({ personId, date, content = '', now, device = '' }) {
+export function makeAnnotation({ personId, date, content = '', type = '', now, device = '' }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
     personId,
     date: isDay(date) ? date : todayLocal(now),
+    ...(cleanType(type) ? { type: cleanType(type) } : {}),
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     createdAt: stamp,
     updatedAt: stamp,
@@ -120,6 +122,7 @@ export function sanitizeAnnotation(raw, now) {
     id: raw.id,
     personId: raw.personId,
     date: isDay(raw.date) ? raw.date : created.slice(0, 10),
+    ...(cleanType(raw.type) ? { type: cleanType(raw.type) } : {}),
     content: typeof raw.content === 'string' ? raw.content.slice(0, MAX_CONTENT) : '',
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
@@ -293,9 +296,9 @@ export function installPeople(Store, StoreError) {
     return sortAnnotations(this.annotations.filter((a) => a.personId === personId), newestFirst);
   };
 
-  P.createAnnotation = function createAnnotation(personId, { date, content = '' } = {}) {
+  P.createAnnotation = function createAnnotation(personId, { date, content = '', type = '' } = {}) {
     if (!this.getPerson(personId)) throw new StoreError('Pessoa não encontrada.');
-    const a = makeAnnotation({ personId, date, content, now: this.clock(), device: this.device });
+    const a = makeAnnotation({ personId, date, content, type, now: this.clock(), device: this.device });
     this.data.annotations.push(a);
     this.annotationById.set(a.id, a);
     this.emit({ type: 'annotations-changed', ids: [a.id], personId });
@@ -313,13 +316,22 @@ export function installPeople(Store, StoreError) {
       if (!this.getPerson(patch.personId)) throw new StoreError('Pessoa não encontrada.');
       next.personId = patch.personId;
     }
-    if (next.content === cur.content && next.date === cur.date && next.personId === cur.personId) return cur;
+    if ('type' in patch) next.type = cleanType(patch.type);
+    if (next.content === cur.content && next.date === cur.date && next.personId === cur.personId && (next.type || '') === (cur.type || '')) return cur;
+    return this.putAnnotation(next);
+  };
+
+  /** Grava a versão nova de uma anotação (sem tipo, o campo nem existe). quiet: sem avisar as telas. */
+  P.putAnnotation = function putAnnotation(value, { quiet = false } = {}) {
+    const cur = this.getAnnotation(value.id);
+    const next = { ...value };
+    if (!next.type) delete next.type;
     next.updatedAt = this.now();
     next.updatedBy = cleanText(this.device, MAX_NAME);
     const i = this.data.annotations.indexOf(cur);
     this.data.annotations[i] = next;
-    this.annotationById.set(id, next);
-    this.emit({ type: 'annotations-changed', ids: [id], personId: next.personId, ...(next.personId !== cur.personId ? { fromPersonId: cur.personId } : {}) });
+    this.annotationById.set(next.id, next);
+    if (!quiet) this.emit({ type: 'annotations-changed', ids: [next.id], personId: next.personId, ...(next.personId !== cur.personId ? { fromPersonId: cur.personId } : {}) });
     return next;
   };
 

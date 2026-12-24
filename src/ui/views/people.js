@@ -2,19 +2,21 @@
 // (#/pessoas/<id>) com Cadastro, Cadernos vinculados e Anotações. Sempre permissivo: só o nome
 // e o texto da anotação são obrigatórios; nome repetido salva e avisa.
 
-import { h, nextId, icon, focusEl } from '../dom.js';
+import { h, nextId, icon, focusEl, highlighted } from '../dom.js';
 import { announce, announceError } from '../announce.js';
-import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
+import { modal, newNotebookDialog } from '../dialogs.js';
 import { showUndo } from '../actions.js';
-import { safeFragment } from '../safeHtml.js';
 import { attachRichPaste, attachFormatKeys } from '../richText.js';
 import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
+import { searchAnnotations, annotationExcerpt } from '../../core/annotation-types.js';
+import { terms, MAX_RESULTS } from '../../core/search.js';
+import { typeField, annotationHistory, annotationTitle } from '../annotations.js';
+import { renderAnnotationTypes } from './annotation-types.js';
 import { companyCounts, companyText } from '../../core/catalogs.js';
 import { textToHtml, htmlToText } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
-import { formatDateTime } from '../../core/dates.js';
 import {
-  listPeople, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
+  listPeople, sortAnnotations, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
   PERSON_KINDS, DEFAULT_PERSON_KIND, personKindName,
 } from '../../core/people.js';
 
@@ -194,6 +196,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
       textarea.value = current ? htmlToText(current.content) : '';
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const status = h('p', { class: 'situacao' });
+      const kind = typeField(ctx, 'people', current ? current.type : '', () => commit());
 
       // Campo Pessoa: só na janela aberta de qualquer tela.
       const who = choose ? h('select', { id: whoId, required: true, 'aria-describedby': `${whoHintId} ${whoErrId}` }) : null;
@@ -226,11 +229,11 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         if (!current) {
           if (!text.trim()) return; // sem texto, a anotação não é criada
           if (!personId()) { paintStatus('Escolha a pessoa para salvar', false); return; }
-          current = store.createAnnotation(personId(), { date: date || todayLocal(), content: textToHtml(text) });
+          current = store.createAnnotation(personId(), { date: date || todayLocal(), content: textToHtml(text), type: kind.value });
           if (onChange) onChange(current);
         } else {
           const before = current;
-          current = store.updateAnnotation(current.id, { content: textToHtml(text), ...(date ? { date } : {}) });
+          current = store.updateAnnotation(current.id, { content: textToHtml(text), type: kind.value, ...(date ? { date } : {}) });
           if (onChange && current !== before) onChange(current);
         }
         paintStatus('Salva automaticamente');
@@ -279,6 +282,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
           h('p', { id: whoHintId, class: 'dica' }, 'Digite a primeira letra do nome para pular até ela.'),
           who, whoErr) : null,
         h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
+        kind.field,
         h('div', { class: 'campo' },
           h('label', { for: textId }, 'Texto'),
           h('p', { id: hintId, class: 'dica' }, 'Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. Salva sozinho; Esc salva e fecha.'),
@@ -337,6 +341,7 @@ export function renderPeople(ctx, main, params, arg) {
   if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
   if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
   if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
+  if (arg === 'tipos') return renderAnnotationTypes(ctx, main, 'people');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
   const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '', kind: params.get('tipo') };
@@ -376,8 +381,72 @@ export function renderPeople(ctx, main, params, arg) {
     return `${who}: ${n} ${n === 1 ? 'pessoa' : 'pessoas'}.${squad ? ` Empresas: ${companyText(companyCounts(list))}.` : ''}`;
   }
 
+  // Buscar nas anotações: com texto, a tabela mostra as anotações das pessoas dos filtros.
+  const qId = nextId('campo');
+  const qInput = h('input', { id: qId, type: 'search', autocomplete: 'off', lang: 'pt-BR' });
+  let found = null;
+  function searchNow() {
+    const people = new Map(listPeople(store.people, filters()).map((p) => [p.id, p]));
+    const pool = sortAnnotations(store.annotations.filter((a) => people.has(a.personId)), true);
+    const list = searchAnnotations(pool, qInput.value, (a) => people.get(a.personId).name);
+    return { list, people, who: new Set(list.map((a) => a.personId)).size };
+  }
+  const foundText = () => (found.list.length
+    ? `${plural(found.list.length, 'anotação encontrada', 'anotações encontradas')}, de ${plural(found.who, 'pessoa', 'pessoas')}`
+    : 'Nenhuma anotação encontrada com estes filtros');
+  const openBtn = (annId) => area.querySelector(`button[data-annotation-id="${CSS.escape(annId)}"]`);
+  function paintFound() {
+    found = searchNow();
+    summary.hidden = false;
+    const extra = found.list.length - MAX_RESULTS;
+    summary.textContent = `${foundText()}.${extra > 0 ? ` Mostrando as ${MAX_RESULTS} mais recentes; ${extra} ficaram de fora.` : ''}`;
+    if (!found.list.length) { area.replaceChildren(); return; }
+    area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-anotacoes' },
+      h('caption', {}, `Anotações encontradas, ${found.list.length}`),
+      h('thead', {}, h('tr', {}, ...['Pessoa', 'Data', 'Trecho', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
+      h('tbody', {}, ...found.list.slice(0, MAX_RESULTS).map((a) => {
+        const p = found.people.get(a.personId);
+        const ex = annotationExcerpt(a, qInput.value);
+        return h('tr', { dataset: { annotationId: a.id } }, h('th', { scope: 'row' }, p.name), h('td', {}, annotationTitle(a)), h('td', {}, highlighted(ex.text, ex.marks)),
+          h('td', { class: 'col-acoes' }, h('button', { type: 'button', class: 'botao texto', dataset: { annotationId: a.id }, 'aria-label': `Abrir anotação de ${p.name}, ${annotationTitle(a)}`, onclick: () => openFound(a, p) }, 'Abrir')));
+      })))));
+  }
+  async function openFound(a, p) {
+    const order = found.list.map((x) => x.id);
+    await annotationDialog(ctx, p, store.getAnnotation(a.id));
+    paint();
+    focusAfterDialog(() => openBtn(a.id) || (found && found.list.length ? openBtn(found.list[Math.min(order.indexOf(a.id), found.list.length - 1, MAX_RESULTS - 1)].id) : qInput));
+  }
+  function clearSearch() {
+    qInput.value = '';
+    paint();
+    focusEl(qInput);
+    announce(`Busca limpa. ${plural(listPeople(store.people, filters()).length, 'pessoa', 'pessoas')} na lista`);
+  }
+  let qTimer = null;
+  qInput.addEventListener('input', () => {
+    paint();
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { if (qInput.isConnected) announce(found ? foundText() : 'Busca limpa'); }, 500);
+  });
+  qInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { const b = found && area.querySelector('button[data-annotation-id]'); if (b) { e.preventDefault(); b.focus(); } }
+    if (e.key === 'Escape' && qInput.value) { e.preventDefault(); e.stopPropagation(); clearTimeout(qTimer); clearSearch(); }
+  });
+  area.addEventListener('keydown', (e) => {
+    if (!found || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...area.querySelectorAll('button[data-annotation-id]')];
+    const i = all.indexOf(document.activeElement);
+    if (i === -1) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); (all[i + 1] || all[i]).focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); (all[i - 1] || qInput).focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); }
+  });
+
   function paint(focus = null) {
     fillSquads();
+    if (terms(qInput.value).length) { paintFound(); return; }
+    found = null;
     const list = listPeople(store.people, filters());
     summary.textContent = squadSummary(list);
     summary.hidden = !summary.textContent;
@@ -455,7 +524,7 @@ export function renderPeople(ctx, main, params, arg) {
     paint();
     focusAfterDialog(() => linkOf(saved.id));
   });
-  showSel.addEventListener('change', () => paint());
+  showSel.addEventListener('change', () => { paint(); if (found) announce(foundText()); });
   squadSel.addEventListener('change', () => {
     paint();
     // Escolheu um squad: diz na hora quantas pessoas e de quais empresas.
@@ -471,10 +540,12 @@ export function renderPeople(ctx, main, params, arg) {
   const squadsLink = h('a', { href: '#/pessoas/squads' });
   const cargosLink = h('a', { href: '#/pessoas/cargos' });
   const companiesLink = h('a', { href: '#/pessoas/empresas' });
+  const typesLink = h('a', { href: '#/pessoas/tipos' });
   const paintLinks = () => {
     squadsLink.textContent = `Squads (${store.squads.length})`;
     cargosLink.textContent = `Cargos (${store.cargos.length})`;
     companiesLink.textContent = `Empresas (${store.companies.length})`;
+    typesLink.textContent = `Tipos de anotação (${store.annotationTypes('people').length})`;
   };
   paintLinks();
   const catalogButton = (kind, id, text) => {
@@ -495,11 +566,12 @@ export function renderPeople(ctx, main, params, arg) {
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
     h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
-    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink),
+    h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink, ' · ', typesLink),
     h('div', { class: 'filtros-busca filtros-linha' },
       h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel),
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
-      h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
+      h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel),
+      h('div', { class: 'campo' }, h('label', { for: qId }, 'Buscar nas anotações'), qInput)),
     summary,
     area);
   paint();
@@ -521,7 +593,6 @@ function renderPerson(ctx, main, id) {
   const cadastro = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadastro' });
   const cadernos = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadernos' });
   const anotacoes = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-anotacoes' });
-  let newestFirst = Boolean(ctx.prefs.annotationsNewestFirst);
 
   const person = () => store.getPerson(id);
 
@@ -591,69 +662,19 @@ function renderPerson(ctx, main, id) {
     else if (focusAfter) focusEl(cadernos.querySelector(`a[data-notebook-id="${CSS.escape(focusAfter)}"]`) || linkBtn);
   }
 
+  const history = annotationHistory(ctx, {
+    section: anotacoes, headingId: 'pessoa-anotacoes', area: 'people', search: true, emptyText: 'Nenhuma anotação ainda.',
+    name: () => (person() || {}).name || '', list: (newest) => store.annotationsOf(id, newest),
+    open: (a) => openAnnotation(a), remove: (annId) => store.deleteAnnotation(annId), focusAfter: focusAfterDialog,
+  });
+  const paintAnotacoes = () => { if (person()) history.paint(); else anotacoes.replaceChildren(); };
+
   async function openAnnotation(a) {
     const p = person();
     if (!p) return;
     const saved = await annotationDialog(ctx, p, a, { onChange: () => paintAnotacoes() });
     paintAnotacoes();
-    focusAfterDialog(() => annotationTarget(saved ? saved.id : 'new'));
-  }
-
-  async function removeAnnotation(a) {
-    const ok = await confirmDialog({ title: 'Excluir anotação', danger: true, confirmLabel: 'Excluir', message: `Excluir a anotação de ${dayLong(a.date)}? Ela fica 30 dias na Lixeira.` });
-    if (!ok) return;
-    const list = store.annotationsOf(id, newestFirst).map((x) => x.id);
-    const i = list.indexOf(a.id);
-    store.deleteAnnotation(a.id);
-    announce(`Anotação de ${dayLong(a.date)} excluída`);
-    showUndo(ctx, 'Anotação excluída.');
-    const rest = store.annotationsOf(id, newestFirst);
-    const next = rest[Math.min(i, rest.length - 1)];
-    paintAnotacoes();
-    focusAfterDialog(() => annotationTarget(next ? next.id : 'new'));
-  }
-
-  /** O botão Alterar da anotação, ou Nova anotação ('new'). */
-  function annotationTarget(annId) {
-    if (annId === 'new') return anotacoes.querySelector('#nova-anotacao');
-    const art = anotacoes.querySelector(`article[data-annotation-id="${CSS.escape(annId)}"]`);
-    return art ? art.querySelector('button') || art : anotacoes.querySelector('#nova-anotacao');
-  }
-
-  function paintAnotacoes(focusId = null) {
-    const p = person();
-    if (!p) { anotacoes.replaceChildren(); return; }
-    const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-anotacao', onclick: () => openAnnotation(null) }, icon('plus'), ' Nova anotação');
-    const orderBtn = h('button', {
-      type: 'button', class: 'botao secundario', 'aria-pressed': String(newestFirst),
-      onclick: () => {
-        newestFirst = !newestFirst;
-        ctx.savePrefs({ annotationsNewestFirst: newestFirst });
-        announce(newestFirst ? 'Mais recentes primeiro' : 'Mais antigas primeiro');
-        paintAnotacoes();
-        focusEl(anotacoes.querySelector('[aria-pressed]'));
-      },
-    }, 'Mais recentes primeiro');
-    const list = store.annotationsOf(id, newestFirst);
-    const items = list.map((a) => {
-      const hid = `anotacao-${a.id}`;
-      const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar anotação de ${dayLong(a.date)}`, onclick: () => openAnnotation(a) }, 'Alterar');
-      const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir anotação de ${dayLong(a.date)}`, onclick: () => removeAnnotation(a) }, 'Excluir');
-      const art = h('article', { class: 'anotacao', 'aria-labelledby': hid, tabindex: '-1', dataset: { annotationId: a.id } },
-        h('h3', { id: hid }, dayLong(a.date)),
-        h('div', { class: 'anotacao-texto' }, safeFragment(a.content, { headingShift: 3 })),
-        h('p', { class: 'cartao-data' }, `Criada ${formatDateTime(a.createdAt).replace(/^(\d)/, 'em $1')}`),
-        h('div', { class: 'linha-botoes' }, edit, del));
-      art.addEventListener('keydown', (e) => {
-        if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); removeAnnotation(a); }
-      });
-      return art;
-    });
-    anotacoes.replaceChildren(
-      h('h2', { id: 'pessoa-anotacoes' }, `Anotações (${list.length})`),
-      h('div', { class: 'linha-botoes' }, newBtn, orderBtn),
-      ...(items.length ? items : [h('p', { class: 'vazio' }, 'Nenhuma anotação ainda.')]));
-    if (focusId) focusEl(annotationTarget(focusId));
+    focusAfterDialog(() => history.target(saved ? saved.id : null));
   }
 
   function paintAll() {

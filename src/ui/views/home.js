@@ -1,6 +1,7 @@
 // Notas Workflow Web - Home: o que está pendente, uma raia embaixo da outra, cada uma
 // numa tabela com uma linha por nota (seção 5 da especificação).
 
+import { OTHER_AREAS } from '../../core/model.js';
 import { h, icon } from '../dom.js';
 import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes, isDueSoon, todayKey, DUE_SOON_DAYS } from '../../core/model.js';
 
@@ -266,7 +267,7 @@ export function renderHome(ctx, main) {
     title: 'Home',
     count: shownCount,
     update(change) {
-      if (change && change.type === 'templates-changed') return; // os modelos não aparecem aqui
+      if (change && OTHER_AREAS.has(change.type)) return; // os modelos não aparecem aqui
       if (change && change.type === 'places-changed') cards.clear(); // locais mudaram de nome
       if (change && change.type === 'external') {
         // Mudanças de outro computador: uma coluna por tarefa, sem travar a tela.

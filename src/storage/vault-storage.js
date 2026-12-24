@@ -11,6 +11,7 @@ import {
 import {
   PEOPLE_DIR, PEOPLE_CONTROL, PEOPLE_BACKUP, PERSON_MARKER, readPeople, buildPeopleLayout, removablePeopleIds,
 } from '../core/people-vault.js';
+import { TYPES_FILE } from '../core/annotation-types.js';
 import { CATALOG_FILE_NAMES } from '../core/catalog-files.js';
 import {
   PROJECTS_DIR, PROJECTS_CONTROL, PROJECTS_BACKUP, PROJECT_MARKER, PROJECT_ROOT_FILES, readProjects, buildProjectsLayout, removableProjectIds,
@@ -34,11 +35,13 @@ export function isVaultFile(path) {
   return /\.md$/i.test(name);
 }
 
+const PEOPLE_LISTS = new Set([...CATALOG_FILE_NAMES, TYPES_FILE]);
+
 /** Arquivos da área Pessoas: só .md dentro da pasta de cada pessoa e o _controle.json. */
 export function isPeopleFile(path) {
   const parts = path.split('/');
   if (parts.some((p) => !p || p.startsWith('.') || p.startsWith('~$'))) return false;
-  if (parts.length === 1) return parts[0] === PEOPLE_CONTROL || CATALOG_FILE_NAMES.has(parts[0]);
+  if (parts.length === 1) return parts[0] === PEOPLE_CONTROL || PEOPLE_LISTS.has(parts[0]);
   return parts.length === 2 && /\.md$/i.test(parts[1]);
 }
 
@@ -87,6 +90,7 @@ export const PEOPLE_FORMAT = {
   prevOf: (data) => ({
     personIds: new Set((data.people || []).map((x) => x.id)),
     annotationIds: new Set((data.annotations || []).map((x) => x.id)),
+    types: new Set((data.annotationTypes || []).map((x) => x.id)),
     catalogs: Object.fromEntries(['squads', 'roles', 'cargos', 'levels', 'companies'].map((k) => [k, new Set((data[k] || []).map((x) => x.id))])),
   }),
 };
@@ -106,6 +110,7 @@ export const PROJECTS_FORMAT = {
     noteIds: new Set((data.projectNotes || []).map((x) => x.id)),
     releases: new Set((data.releases || []).map((x) => x.id)),
     sprints: new Set((data.sprints || []).map((x) => x.id)),
+    types: new Set((data.projectNoteTypes || []).map((x) => x.id)),
   }),
 };
 
@@ -518,10 +523,10 @@ export class ServerVaultBackend {
 
 // ---- as duas pastas juntas: notas/ e pessoas/ ---------------------------------------------
 
-const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company']);
-const PROJECT_KINDS = new Set(['project', 'projectNote', 'release', 'sprint']);
-const PROJECT_LISTS = ['projects', 'projectNotes', 'releases', 'sprints'];
-const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies'];
+const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'annotationType']);
+const PROJECT_KINDS = new Set(['project', 'projectNote', 'release', 'sprint', 'projectNoteType']);
+const PROJECT_LISTS = ['projects', 'projectNotes', 'releases', 'sprints', 'projectNoteTypes'];
+const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies', 'annotationTypes'];
 const join = (...parts) => {
   const list = parts.filter(Boolean);
   return { exists: true, mtime: hash(list.map((s) => s.mtime).join('|')), size: list.reduce((n, s) => n + s.size, 0) };

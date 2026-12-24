@@ -793,3 +793,34 @@ test('ACE-MO axe em Modelos (vazia e com modelos), em Nova nota com Usar modelo 
   await page.getByRole('menuitem', { name: 'Salvar como modelo…' }).click();
   await check('Salvar como modelo');
 });
+
+test('ACE-TIP tipos de anotação e busca nas anotações: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const p = s.createPerson({ name: 'Ana Souza' }).person;
+    s.createAnnotation(p.id, { content: '<p>Conduziu a crise com calma.</p>', type: 'Elogio' });
+    s.createAnnotation(p.id, { content: '<p>Sem tipo.</p>' });
+    return p.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/pessoas/tipos');
+    await check(`Tipos ${w}`);
+    await page.goto(`/#/pessoas/${id}`);
+    await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('Elogio');
+    await check(`Histórico filtrado ${w}`);
+    await page.getByRole('button', { name: /^Tipo da anotação/ }).click();
+    await check(`Menu Tipo ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#nova-anotacao').click();
+    await check(`Nova anotação ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto('/#/pessoas');
+    await page.getByLabel('Buscar nas anotações').fill('crise');
+    await check(`Busca ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});

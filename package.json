@@ -6,7 +6,7 @@
     "build": "node build.mjs",
     "test": "node tests/run-all.mjs",
     "test:rapido": "node tests/run-all.mjs --rapido",
-    "test:unidade": "node build.mjs && node --test tests/unit/core.test.mjs tests/unit/export.test.mjs tests/unit/more.test.mjs tests/unit/vault.test.mjs tests/unit/mdimport.test.mjs tests/unit/tabelas.test.mjs tests/unit/modelos.test.mjs",
+    "test:unidade": "node build.mjs && node --test tests/unit/*.test.mjs",
     "test:funcional": "node build.mjs && npx playwright test tests/e2e",
     "test:acessibilidade": "node build.mjs && npx playwright test tests/a11y",
     "test:seguranca": "node build.mjs && npx playwright test tests/security",

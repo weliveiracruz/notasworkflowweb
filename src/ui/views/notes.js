@@ -3,6 +3,7 @@
 // linha por nota). Enter num item da árvore mostra as notas dele nas raias; na árvore, F2
 // renomeia, Delete exclui e Ctrl+Shift+Seta muda a ordem.
 
+import { OTHER_AREAS } from '../../core/model.js';
 import { h, icon, nextId } from '../dom.js';
 import { LANES, byLane, sortNotes } from '../../core/model.js';
 import { Tree } from '../tree.js';
@@ -298,7 +299,7 @@ export function renderNotes(ctx, main, params) {
     },
     update(change) {
       paintModels();
-      if (change && change.type === 'templates-changed') return;
+      if (change && OTHER_AREAS.has(change.type)) return;
       if (!change || !change.lanes || change.type === 'places-changed' || change.type === 'external' || change.type === 'loaded') {
         // Pasta ou caderno mostrado que sumiu (excluído em outro computador): volta para Todas.
         const f = filter();

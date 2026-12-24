@@ -10,6 +10,8 @@ import { showUndo, laneBadge, noteRow, noteTable } from '../actions.js';
 import { safeFragment } from '../safeHtml.js';
 import { attachRichPaste, attachFormatKeys } from '../richText.js';
 import { linkNotebooksDialog, focusAfterDialog, focusKey, refocus } from './people.js';
+import { typeField, annotationHistory } from '../annotations.js';
+import { renderAnnotationTypes } from './annotation-types.js';
 import { textToHtml, htmlToText } from '../../core/markup.js';
 import { MAX_NAME, MAX_TITLE, MAX_CONTENT, LANES, laneName } from '../../core/model.js';
 import { formatDateTime } from '../../core/dates.js';
@@ -240,6 +242,7 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
       const textarea = h('textarea', { id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang, 'aria-describedby': hintId });
       textarea.value = current ? htmlToText(current.content) : '';
       const status = h('p', { class: 'situacao' });
+      const kind = typeField(ctx, 'projects', current ? current.type : '', () => commit());
       let timer = null;
       const paintStatus = (text) => status.replaceChildren(icon('check'), ` ${text}`);
       function commit() {
@@ -249,9 +252,9 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
         const date = isDay(dateInput.value) ? dateInput.value : null;
         if (!current) {
           if (!text.trim()) return;
-          current = store.createProjectNote(project.id, { date: date || todayLocal(), content: textToHtml(text) });
+          current = store.createProjectNote(project.id, { date: date || todayLocal(), content: textToHtml(text), type: kind.value });
         } else {
-          current = store.updateProjectNote(current.id, { content: textToHtml(text), ...(date ? { date } : {}) });
+          current = store.updateProjectNote(current.id, { content: textToHtml(text), type: kind.value, ...(date ? { date } : {}) });
         }
         if (onChange) onChange(current);
         paintStatus('Salva automaticamente');
@@ -264,6 +267,7 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
       const done = () => { commit(); close(current); };
       const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } },
         h('div', { class: 'campo' }, h('label', { for: dateId }, 'Data'), dateInput),
+        kind.field,
         h('div', { class: 'campo' }, h('label', { for: textId }, 'Texto'),
           h('p', { id: hintId, class: 'dica' }, 'Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. Salva sozinho; Esc salva e fecha.'), textarea),
         status,
@@ -280,6 +284,7 @@ function projectNoteDialog(ctx, project, note = null, { onChange } = {}) {
 export function renderProjects(ctx, main, params, arg) {
   if (arg === 'releases') return renderMilestones(ctx, main, 'releases');
   if (arg === 'sprints') return renderMilestones(ctx, main, 'sprints');
+  if (arg === 'tipos') return renderAnnotationTypes(ctx, main, 'projects');
   if (arg) return renderProject(ctx, main, arg);
   const { store } = ctx;
   const saved = ctx.prefs.projectFilters || {};
@@ -480,16 +485,18 @@ export function renderProjects(ctx, main, params, arg) {
 
   const releasesLink = h('a', { href: '#/projetos/releases' });
   const sprintsLink = h('a', { href: '#/projetos/sprints' });
+  const typesLink = h('a', { href: '#/projetos/tipos' });
   const paintLinks = () => {
     releasesLink.textContent = `Releases (${store.releases.length})`;
     sprintsLink.textContent = `Sprints (${store.sprints.length})`;
+    typesLink.textContent = `Tipos de anotação (${store.annotationTypes('projects').length})`;
   };
   paintLinks();
   const field = (id, label, el) => h('div', { class: 'campo' }, h('label', { for: id }, label), el);
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: 'projetos-titulo' }, 'Projetos'),
     h('div', { class: 'linha-botoes' }, newBtn),
-    h('p', { class: 'cadastros' }, 'Cadastros: ', releasesLink, ' · ', sprintsLink),
+    h('p', { class: 'cadastros' }, 'Cadastros: ', releasesLink, ' · ', sprintsLink, ' · ', typesLink),
     h('div', { class: 'filtros-busca filtros-linha filtros-projetos', role: 'group', 'aria-label': 'Filtros' },
       field(ids.q, 'Buscar no título', qInput),
       field(ids.show, 'Mostrar', showSel),
@@ -615,7 +622,6 @@ function renderProject(ctx, main, id) {
   const cadernos = h('section', { class: 'cartao-secao', 'aria-labelledby': 'projeto-cadernos' });
   const notas = h('section', { class: 'cartao-secao', 'aria-labelledby': 'projeto-notas' });
   const anotacoes = h('section', { class: 'cartao-secao', 'aria-labelledby': 'projeto-anotacoes' });
-  let newestFirst = Boolean(ctx.prefs.annotationsNewestFirst);
   const project = () => store.getProject(id);
 
   function paintHeader() {
@@ -766,64 +772,18 @@ function renderProject(ctx, main, id) {
     notas.replaceChildren(...parts);
   }
 
+  const history = annotationHistory(ctx, {
+    section: anotacoes, headingId: 'projeto-anotacoes', area: 'projects', emptyText: 'Nenhuma anotação ainda. Registre aqui decisões, conversas e mudanças de rumo.',
+    name: () => (project() || {}).title || '', list: (newest) => store.projectNotesOf(id, newest),
+    open: (a) => openNote(a), remove: (noteId) => store.deleteProjectNote(noteId), focusAfter: focusAfterDialog,
+  });
+  const paintAnotacoes = () => { if (project()) history.paint(); else anotacoes.replaceChildren(); };
   async function openNote(a) {
     const p = project();
     if (!p) return;
     const saved = await projectNoteDialog(ctx, p, a, { onChange: () => paintAnotacoes() });
     paintAnotacoes();
-    focusAfterDialog(() => noteTarget(saved ? saved.id : 'new'));
-  }
-  async function removeNote(a) {
-    const ok = await confirmDialog({ title: 'Excluir anotação', danger: true, confirmLabel: 'Excluir', message: `Excluir a anotação de ${dayLong(a.date)}? Ela fica 30 dias na Lixeira.` });
-    if (!ok) return;
-    const list = store.projectNotesOf(id, newestFirst).map((x) => x.id);
-    const i = list.indexOf(a.id);
-    store.deleteProjectNote(a.id);
-    announce(`Anotação de ${dayLong(a.date)} excluída`);
-    showUndo(ctx, 'Anotação excluída.');
-    const rest = store.projectNotesOf(id, newestFirst);
-    const next = rest[Math.min(i, rest.length - 1)];
-    paintAnotacoes();
-    focusAfterDialog(() => noteTarget(next ? next.id : 'new'));
-  }
-  function noteTarget(annId) {
-    if (annId === 'new') return anotacoes.querySelector('#nova-anotacao');
-    const art = anotacoes.querySelector(`article[data-annotation-id="${CSS.escape(annId)}"]`);
-    return art ? art.querySelector('button') || art : anotacoes.querySelector('#nova-anotacao');
-  }
-  function paintAnotacoes() {
-    const p = project();
-    if (!p) { anotacoes.replaceChildren(); return; }
-    const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-anotacao', onclick: () => openNote(null) }, icon('plus'), ' Nova anotação');
-    const orderBtn = h('button', {
-      type: 'button', class: 'botao secundario', 'aria-pressed': String(newestFirst),
-      onclick: () => {
-        newestFirst = !newestFirst;
-        ctx.savePrefs({ annotationsNewestFirst: newestFirst });
-        announce(newestFirst ? 'Mais recentes primeiro' : 'Mais antigas primeiro');
-        paintAnotacoes();
-        focusEl(anotacoes.querySelector('[aria-pressed]'));
-      },
-    }, 'Mais recentes primeiro');
-    const list = store.projectNotesOf(id, newestFirst);
-    const items = list.map((a) => {
-      const hid = `anotacao-${a.id}`;
-      const edit = h('button', { type: 'button', class: 'botao texto', 'aria-label': `Alterar anotação de ${dayLong(a.date)}`, onclick: () => openNote(a) }, 'Alterar');
-      const del = h('button', { type: 'button', class: 'botao texto perigo', 'aria-label': `Excluir anotação de ${dayLong(a.date)}`, onclick: () => removeNote(a) }, 'Excluir');
-      const art = h('article', { class: 'anotacao', 'aria-labelledby': hid, tabindex: '-1', dataset: { annotationId: a.id } },
-        h('h3', { id: hid }, dayLong(a.date)),
-        h('div', { class: 'anotacao-texto' }, safeFragment(a.content, { headingShift: 3 })),
-        h('p', { class: 'cartao-data' }, `Criada ${formatDateTime(a.createdAt).replace(/^(\d)/, 'em $1')}`),
-        h('div', { class: 'linha-botoes' }, edit, del));
-      art.addEventListener('keydown', (e) => {
-        if (e.key === 'Delete' && !e.altKey && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); removeNote(a); }
-      });
-      return art;
-    });
-    anotacoes.replaceChildren(
-      h('h2', { id: 'projeto-anotacoes' }, `Anotações (${list.length})`),
-      h('div', { class: 'linha-botoes' }, newBtn, orderBtn),
-      ...(items.length ? items : [h('p', { class: 'vazio' }, 'Nenhuma anotação ainda. Registre aqui decisões, conversas e mudanças de rumo.')]));
+    focusAfterDialog(() => history.target(saved ? saved.id : null));
   }
 
   function paintAll() {

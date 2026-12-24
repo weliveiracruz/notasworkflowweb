@@ -16,6 +16,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
 import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, DEFAULT_PERSON_KIND } from './people.js';
+import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
 import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
 
 export const PEOPLE_DIR = 'pessoas';
@@ -37,7 +38,7 @@ function personCheck(p) {
 }
 
 function annotationCheck(a, body) {
-  return hash(['anotacao', a.personId, a.date, body].join('\u0001'));
+  return hash(['anotacao', a.personId, a.date, body, ...(a.type ? [`tipo ${a.type}`] : [])].join('\u0001'));
 }
 
 const fileCache = new WeakMap();
@@ -83,6 +84,7 @@ export function annotationFile(a) {
     `id: ${a.id}`,
     `pessoa: ${a.personId}`,
     `data: ${a.date}`,
+    ...(a.type ? [`tipo_anotacao: ${q(a.type)}`] : []),
     `criada: ${a.createdAt}`,
     `atualizada: ${a.updatedAt}`,
   ];
@@ -147,6 +149,9 @@ export function buildPeopleLayout(snap, prev = new Map()) {
   }
   // Squads, papéis, cargos e níveis: um .md para cada lista.
   for (const [name, text] of buildCatalogFiles(snap)) { files.set(name, text); hashes.set(name, hash(text)); }
+  // Tipos de anotação: só existe depois da primeira mudança na lista.
+  const types = typesFile('people', snap.annotationTypes);
+  if (types) { files.set(TYPES_FILE, types); hashes.set(TYPES_FILE, hash(types)); }
   const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
@@ -215,6 +220,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       id,
       personId,
       date,
+      type: meta.tipo_anotacao,
       content: body ? textToHtml(body).slice(0, MAX_CONTENT) : '',
       createdAt: isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso),
       updatedAt: isoOr(meta.atualizada, hasMeta ? isoOr(meta.criada, NO_DATE) : mtimeIso),
@@ -246,7 +252,9 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
   const cat = readCatalogFiles(catFiles, { prev: prev && prev.catalogs ? prev.catalogs : null, now });
   const dead = new Set(deleted.map((t) => t && t.id));
   for (const t of cat.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
-  return { data: { people, annotations, ...cat.data, deleted, trash }, pathById, vanished };
+  const types = readTypesFile('people', byPath.get(TYPES_FILE), { prev: prev && prev.types ? prev.types : null, now });
+  for (const t of types.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
+  return { data: { people, annotations, ...cat.data, annotationTypes: types.list, deleted, trash }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */

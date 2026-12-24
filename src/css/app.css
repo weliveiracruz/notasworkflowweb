@@ -572,3 +572,15 @@ main p, .janela p, .dica { max-width: 38em; }
   .filtros-busca { grid-template-columns: minmax(0, 1fr); gap: var(--esp-4); }
   .filtros-busca select, .filtros-busca input { width: 100%; }
 }
+
+/* Tipos de anotação, filtros do histórico e contagem do ano (Pessoas e Projetos) */
+.campo-tipo .linha-botoes { margin: 0; }
+.campo-tipo select { flex: 1 1 12rem; max-width: 24rem; }
+.anotacao-tipo { font-weight: 700; padding: 0 var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); }
+.contagem-ano { display: flex; flex-wrap: wrap; gap: var(--esp-1) var(--esp-2); align-items: center; margin: 0 0 var(--esp-3); }
+.contagem-ano[hidden], .filtros-anotacoes[hidden] { display: none; }
+.lista-contagem { display: flex; flex-wrap: wrap; gap: var(--esp-1); list-style: none; margin: 0; padding: 0; }
+.filtros-anotacoes { margin: 0 0 var(--esp-3); }
+.filtros-anotacoes .filtros-busca { margin-bottom: var(--esp-2); }
+.tabela-anotacoes td { overflow-wrap: anywhere; }
+@media (max-width: 47.99rem) { .tabela-anotacoes td:nth-child(3) { min-width: 14rem; } }

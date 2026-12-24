@@ -348,7 +348,7 @@ test('FUN-PES-TP tipo de pessoa: marcar ao criar e ao alterar, ver na tabela e n
   await expect(filter).toHaveValue('team');
   expect(await names(page)).toEqual(['Ana Souza']);
   await expect(page.locator('#resumo-squad')).toHaveText('Time: 1 pessoa.');
-  expect(await page.locator('.filtros-linha label').allTextContents()).toEqual(['Tipo de pessoa', 'Mostrar', 'Squad']);
+  expect(await page.locator('.filtros-linha label').allTextContents()).toEqual(['Tipo de pessoa', 'Mostrar', 'Squad', 'Buscar nas anotações']);
   await filter.selectOption({ label: 'Todos' });
   const kinds = () => page.locator('.tabela-pessoas tbody tr td:nth-child(2)').allTextContents();
   expect(await kinds()).toEqual(['Time', 'Mentor', 'Pares e parceiros']);

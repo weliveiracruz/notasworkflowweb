@@ -3,6 +3,7 @@
 // histórico de anotações com data. Ideia e projeto são a mesma coisa: nasce em Backlog.
 // Releases e sprints são listas cadastradas na própria área Projetos.
 
+import { cleanType } from './annotation-types.js';
 import {
   newId, nowIso, cleanText, isValidId, parseIso, isoOr, MAX_NAME, MAX_TITLE, MAX_CONTENT, LANES, LANE_IDS, DEFAULT_LANE, PEOPLE_HOOKS,
 } from './model.js';
@@ -94,12 +95,13 @@ export function sanitizeProject(raw, now) {
   };
 }
 
-export function makeProjectNote({ projectId, date, content = '', now, device = '' }) {
+export function makeProjectNote({ projectId, date, content = '', type = '', now, device = '' }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
     projectId,
     date: isDay(date) ? date : todayLocal(now),
+    ...(cleanType(type) ? { type: cleanType(type) } : {}),
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     createdAt: stamp,
     updatedAt: stamp,
@@ -114,6 +116,7 @@ export function sanitizeProjectNote(raw, now) {
     id: raw.id,
     projectId: raw.projectId,
     date: isDay(raw.date) ? raw.date : created.slice(0, 10),
+    ...(cleanType(raw.type) ? { type: cleanType(raw.type) } : {}),
     content: typeof raw.content === 'string' ? raw.content.slice(0, MAX_CONTENT) : '',
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
@@ -402,9 +405,9 @@ export function installProjects(Store, StoreError) {
     return sortAnnotations(this.projectNotes.filter((a) => a.projectId === projectId), newestFirst);
   };
 
-  P.createProjectNote = function createProjectNote(projectId, { date, content = '' } = {}) {
+  P.createProjectNote = function createProjectNote(projectId, { date, content = '', type = '' } = {}) {
     if (!this.getProject(projectId)) throw new StoreError('Projeto não encontrado.');
-    const a = makeProjectNote({ projectId, date, content, now: this.clock(), device: this.device });
+    const a = makeProjectNote({ projectId, date, content, type, now: this.clock(), device: this.device });
     this.data.projectNotes.push(a);
     this.projectNoteById.set(a.id, a);
     this.emit({ type: 'project-notes-changed', ids: [a.id], projectId });
@@ -417,12 +420,20 @@ export function installProjects(Store, StoreError) {
     const next = { ...cur };
     if ('content' in patch) next.content = String(patch.content || '').slice(0, MAX_CONTENT);
     if ('date' in patch && isDay(patch.date)) next.date = patch.date;
-    if (next.content === cur.content && next.date === cur.date) return cur;
+    if ('type' in patch) next.type = cleanType(patch.type);
+    if (next.content === cur.content && next.date === cur.date && (next.type || '') === (cur.type || '')) return cur;
+    return this.putProjectNote(next);
+  };
+
+  P.putProjectNote = function putProjectNote(value, { quiet = false } = {}) {
+    const cur = this.getProjectNote(value.id);
+    const next = { ...value };
+    if (!next.type) delete next.type;
     next.updatedAt = this.now();
     next.updatedBy = cleanText(this.device, MAX_NAME);
     this.data.projectNotes[this.data.projectNotes.indexOf(cur)] = next;
-    this.projectNoteById.set(id, next);
-    this.emit({ type: 'project-notes-changed', ids: [id], projectId: next.projectId });
+    this.projectNoteById.set(next.id, next);
+    if (!quiet) this.emit({ type: 'project-notes-changed', ids: [next.id], projectId: next.projectId });
     return next;
   };
 
