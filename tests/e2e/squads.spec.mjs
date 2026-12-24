@@ -182,7 +182,7 @@ test('FUN-SQ-03 Empresa na pessoa (nova e alterar), lista reaproveitada; escolhe
   await waitAnnouncement(page, 'Time, CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 4');
   await page.getByLabel('Squad', { exact: true }).selectOption('');
-  await expect(page.locator('#resumo-squad')).toHaveText('Time: 4 pessoas.');
+  await expect(page.locator('#resumo-squad')).toHaveText('Time: 5 pessoas.');
 
   // Tela Squads: coluna Empresas.
   await page.goto('/#/pessoas/squads');

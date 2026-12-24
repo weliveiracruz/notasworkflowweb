@@ -42,6 +42,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#lixeira">Lixeira e desfazer</a></li>
 <li><a href="#documentos">Documentos: importar e exportar</a></li>
 <li><a href="#planilha">Importar notas de uma planilha</a></li>
+<li><a href="#planilha-projetos">Importar projetos de uma planilha</a></li>
 <li><a href="#dados">Onde as notas ficam e vários computadores</a></li>
 <li><a href="#config">Configurações</a></li>
 <li><a href="#atalhos">Atalhos de teclado</a></li>
@@ -270,6 +271,30 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 </tbody>
 </table>
 <p>Linhas vazias são ignoradas. Ao terminar, a ferramenta anuncia e mostra quantas notas, pastas e cadernos foram criados e avisa o que precisou de ajuste. Arquivos <code>.xls</code>, <code>.ods</code> e <code>.csv</code>: abra no Excel e salve como <code>.xlsx</code>. Um <code>.json</code> pode ter uma lista de objetos com as mesmas colunas, por exemplo <code>[{"Título": "Revisar", "Status": "Em andamento", "Pasta": "Projetos", "Caderno": "Site", "Conteúdo": "texto"}]</code>; um arquivo de dados do Notas Workflow ou do NotasWorkflowNVDA também é aceito e é importado como em Importar dados.</p>
+
+<h2 id="planilha-projetos">Importar projetos de uma planilha</h2>
+<p>Em <strong>Configurações</strong>, seção <strong>Importar projetos de uma planilha</strong> (fica só em Configurações, como as outras importações):</p>
+<ol>
+<li><strong>Baixar modelo de projetos</strong> baixa o arquivo <code>modelo-importacao-projetos.xlsx</code>. A aba <strong>Projetos</strong> é uma tabela do Excel com as colunas Título, Descrição, Status, Prioridade, Esforço, Impacto, Release, Sprint, Squads e Cadernos; Status, Prioridade, Esforço e Impacto têm uma lista de opções na célula. A aba <strong>Instruções</strong> explica cada coluna, e a aba <strong>Listas</strong> mostra os squads, releases, sprints e cadernos que já existem, para copiar os nomes.</li>
+<li>Preencha uma ideia ou projeto por linha e salve como <code>.xlsx</code>.</li>
+<li><strong>Importar projetos (Excel)…</strong> abre a janela para escolher o arquivo. Cada linha vira um projeto.</li>
+</ol>
+<table>
+<caption>Como cada coluna é usada</caption>
+<thead><tr><th scope="col">Coluna</th><th scope="col">O que acontece</th></tr></thead>
+<tbody>
+<tr><td>Título</td><td>Até 200 caracteres. Vazio: a primeira linha da Descrição vira o título. Maior ou com várias linhas: o título completo fica no começo da descrição.</td></tr>
+<tr><td>Descrição</td><td>O texto do projeto, com todas as linhas, exatamente como está.</td></tr>
+<tr><td>Status</td><td>Backlog, Em andamento, Bloqueado ou Concluído. Vazio vale Backlog. Outro texto: Backlog, com o texto guardado na descrição.</td></tr>
+<tr><td>Prioridade, Esforço e Impacto</td><td>Alta, Média ou Baixa (Alto, Médio ou Baixo). Vazio vale Média. Outro texto: Média, com o texto guardado na descrição.</td></tr>
+<tr><td>Release e Sprint</td><td>O nome. Se não estiver na lista de Releases ou de Sprints, é incluído nela.</td></tr>
+<tr><td>Squads</td><td>Um ou mais squads de Pessoas &gt; Squads, separados por ponto e vírgula (<code>CX Analytics; Pesquisa Core</code>). Um squad que não está cadastrado não é vinculado: o campo fica em branco e o nome fica guardado na descrição.</td></tr>
+<tr><td>Cadernos</td><td>Um ou mais, separados por ponto e vírgula. Para dizer a pasta: <code>Pasta / Caderno</code>. Usa o caderno que já existe; se não existir, é criado.</td></tr>
+<tr><td>Outras colunas</td><td>O nome da coluna e o valor entram no fim da descrição de cada projeto.</td></tr>
+</tbody>
+</table>
+<p><strong>Títulos repetidos:</strong> um projeto com o mesmo título de outro (já cadastrado ou repetido na planilha) entra como outro projeto, e o resumo avisa quantos são, para você comparar e resolver em Projetos.</p>
+<p>Ao terminar, a ferramenta anuncia e mostra quantos projetos, releases, sprints e cadernos foram criados e o que precisou de ajuste. <kbd>Ctrl+Z</kbd> (ou o aviso Desfazer) tira os projetos importados e o que a importação criou e não está em uso. Até 20.000 linhas e 50 MB por arquivo; <code>.xls</code>, <code>.ods</code> e <code>.csv</code>: abra no Excel e salve como <code>.xlsx</code>.</p>
 
 <h2 id="dados">Onde as notas ficam e vários computadores</h2>
 <p>Cada nota é um arquivo <code>.md</code> na pasta <code>notas</code>, dentro da pasta da ferramenta. As pastas e os cadernos são pastas do computador:</p>

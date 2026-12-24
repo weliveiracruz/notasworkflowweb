@@ -326,3 +326,59 @@ test('FUN-PJ-07 projeto editado por fora no .md aparece na ferramenta (outro com
   await expect(page.getByRole('heading', { name: 'Anotações (1)' })).toBeVisible();
   await expect(page.locator('article.anotacao')).toContainText('Anotação escrita em outro computador.');
 });
+
+test('FUN-PJ-08 Configurações: baixar o modelo de projetos, importar do Excel, ver em Projetos e desfazer', async ({ page }) => {
+  const { readXlsxRows } = await import('../../src/core/planilha.js');
+  const { PROJECT_COLUMNS } = await import('../../src/core/planilha-projetos.js');
+  const fs = await import('node:fs');
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }] });
+  await openApp(page, '/#/configuracoes');
+  await base(page);
+  await page.evaluate(() => window.__nww.store.createProject({ title: 'Painel de indicadores' }));
+  await page.goto('/#/configuracoes');
+  // Só em Configurações, ao lado das outras importações.
+  await expect(page.getByRole('heading', { name: 'Importar projetos de uma planilha' })).toBeVisible();
+  // 1. Modelo com as colunas e a aba Listas com os squads cadastrados
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar modelo de projetos' }).click();
+  const dl = await download;
+  expect(dl.suggestedFilename()).toBe('modelo-importacao-projetos.xlsx');
+  const model = fs.readFileSync(await dl.path());
+  expect((await readXlsxRows(model, { sheet: 'projetos' })).rows[0]).toEqual(PROJECT_COLUMNS);
+  expect((await readXlsxRows(model, { sheet: 'listas' })).rows.map((r) => r[0])).toEqual(['Squads', 'CX Analytics', 'CX RAIOS', 'Pesquisa Core']);
+  await waitAnnouncement(page, 'Modelo baixado: modelo-importacao-projetos.xlsx');
+  // 2. Importar a planilha preenchida
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar projetos (Excel)…' }).click();
+  await (await chooser).setFiles('tests/fixtures/projetos-openpyxl.xlsx');
+  const result = page.locator('#resultado-importacao-projetos');
+  await expect(result).toHaveText(/^Importados 4 projetos, com 1 caderno novo\. Atenção: 2 projetos têm o mesmo título de outro/);
+  await expect(result).toContainText('o squad Squad Fantasma não está cadastrado em Pessoas > Squads e não foi vinculado');
+  await waitAnnouncement(page, /Importados 4 projetos/);
+  await flushSave(page);
+  const saved = readProjectsData().data;
+  expect(saved.projects.map((p) => p.title).sort()).toEqual(['Painel de indicadores', 'Painel de indicadores', 'Portal do cliente', 'Portal do cliente', 'Sem título']);
+  const portal = saved.projects.find((p) => p.title === 'Portal do cliente' && p.laneId === 'inprogress');
+  expect(portal.squads).toEqual(['CX Analytics', 'Pesquisa Core']);
+  expect(portal.notebookIds).toEqual(['nb1']);
+  expect(saved.sprints.map((x) => x.name)).toEqual(['Sprint 12']);
+  // 3. Aparecem na tela Projetos (Todos), com os repetidos lado a lado para resolver
+  await page.goto('/#/projetos');
+  await page.getByLabel('Mostrar').selectOption('all');
+  await expect(page.locator('table.tabela-projetos tbody th a', { hasText: 'Portal do cliente' })).toHaveCount(2);
+  await expect(page.locator('table.tabela-projetos tbody th a', { hasText: 'Painel de indicadores' })).toHaveCount(2);
+  // 4. Desfazer tira os importados e o caderno criado; o projeto que já existia fica
+  await page.locator('main h1').focus();
+  await page.keyboard.press('Control+z');
+  await waitAnnouncement(page, /Importação desfeita: 4 projetos removidos/);
+  await expect(page.locator('table.tabela-projetos tbody th a')).toHaveText(['Painel de indicadores']);
+  expect(await page.evaluate(() => window.__nww.store.notebooks.map((n) => n.name))).toEqual(['Site']);
+  // 5. Arquivo errado: erro claro, nada importado
+  await page.goto('/#/configuracoes');
+  fs.writeFileSync('tests/.dados/projetos.csv', 'Título\nX');
+  const c2 = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar projetos (Excel)…' }).click();
+  await (await c2).setFiles('tests/.dados/projetos.csv');
+  await expect(page.locator('#anuncio-alerta')).toContainText('Use uma planilha .xlsx');
+  expect(await page.evaluate(() => window.__nww.store.projects.length)).toBe(1);
+});
