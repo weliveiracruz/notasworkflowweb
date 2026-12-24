@@ -4,6 +4,7 @@
 import { h, nextId, icon } from './dom.js';
 import { Tree } from './tree.js';
 import { LANES, MAX_TITLE, MAX_NAME, cleanDue } from '../core/model.js';
+import { sortTemplates } from '../core/templates.js';
 import { announce, announceError } from './announce.js';
 
 let openCount = 0;
@@ -279,8 +280,8 @@ export function newNotebookDialog(ctx, { folderId = null } = {}) {
   });
 }
 
-/** Nova nota: Título, Local, Novo caderno…, Nova pasta…, Status. Resolve com a nota criada. */
-export function newNoteDialog(ctx, { title = '', laneId, place } = {}) {
+/** Nova nota: Título, Usar modelo, Local, Novo caderno…, Nova pasta…, Status. Resolve com a nota criada. */
+export function newNoteDialog(ctx, { title = '', laneId, place, useTemplate = true } = {}) {
   const { store, prefs } = ctx;
   const startPlace = place || prefs.lastPlace || { notebookId: null, folderId: null };
   const startLane = laneId || prefs.lastLane || 'todo';
@@ -299,6 +300,22 @@ export function newNoteDialog(ctx, { title = '', laneId, place } = {}) {
       });
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const lane = h('select', { id: laneSelId }, ...LANES.map((l) => h('option', { value: l.id, selected: l.id === startLane }, l.name)));
+      // Usar modelo: a nota já nasce com o conteúdo e as tarefas do modelo. Com o título vazio (ou
+      // preenchido por outro modelo), ele recebe o nome do modelo; o que foi digitado fica.
+      const models = useTemplate ? sortTemplates(store.templates) : [];
+      const modelId = nextId('campo');
+      const modelHint = nextId('dica');
+      let filled = null;
+      const modelSelect = models.length ? h('select', { id: modelId, 'aria-describedby': modelHint },
+        h('option', { value: '' }, 'Nenhum (nota em branco)'),
+        ...models.map((t) => h('option', { value: t.id }, t.title))) : null;
+      if (modelSelect) modelSelect.addEventListener('change', () => {
+        const t = store.getTemplate(modelSelect.value);
+        if (input.value.trim() && input.value !== filled) return;
+        filled = t ? t.title : '';
+        input.value = filled;
+        if (t) announce(`Título preenchido: ${t.title}`);
+      });
       const submit = () => {
         const v = input.value.trim();
         if (!v) {
@@ -309,7 +326,8 @@ export function newNoteDialog(ctx, { title = '', laneId, place } = {}) {
           announceError('Digite um título para a nota.');
           return;
         }
-        const note = store.createNote({ title: v, laneId: lane.value, ...chosen });
+        const model = modelSelect && modelSelect.value ? store.getTemplate(modelSelect.value) : null;
+        const note = store.createNote({ title: v, laneId: lane.value, ...chosen, ...(model ? { content: model.content, tasks: model.tasks } : {}) });
         ctx.savePrefs({ lastLane: lane.value, lastPlace: chosen });
         close(note);
       };
@@ -321,6 +339,8 @@ export function newNoteDialog(ctx, { title = '', laneId, place } = {}) {
       });
       const form = h('form', { onsubmit: (e) => { e.preventDefault(); submit(); } },
         h('div', { class: 'campo' }, h('label', { for: titleId }, 'Título'), input, err),
+        modelSelect ? h('div', { class: 'campo' }, h('label', { for: modelId }, 'Usar modelo'), modelSelect,
+          h('p', { id: modelHint, class: 'dica' }, 'A nota já nasce com o texto e as tarefas do modelo.')) : null,
         h('div', { class: 'campo' }, h('p', { id: placeLabel, class: 'rotulo' }, 'Local'), tree.el),
         h('div', { class: 'linha-botoes' },
           h('button', {

@@ -33,6 +33,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#fixadas">Notas fixadas na Home</a></li>
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
+<li><a href="#modelos">Modelos de nota</a></li>
 <li><a href="#nota">A janela da nota</a></li>
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
 <li><a href="#organizar">Pastas e cadernos (na tela Notas)</a></li>
@@ -152,6 +153,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <thead><tr><th scope="col">Campo</th><th scope="col">Descrição</th></tr></thead>
 <tbody>
 <tr><td>Título</td><td>Obrigatório. Enter cria a nota.</td></tr>
+<tr><td>Usar modelo</td><td>Aparece quando há pelo menos um modelo. A nota já nasce com o texto e as tarefas do modelo escolhido.</td></tr>
 <tr><td>Local</td><td>Árvore com Nota solta, as pastas (com os cadernos dentro) e os cadernos sem pasta. Setas navegam; Seta para a direita abre uma pasta.</td></tr>
 <tr><td>Novo caderno… e Nova pasta…</td><td>Criam o lugar sem sair da janela. O título digitado continua lá.</td></tr>
 <tr><td>Status</td><td>Backlog, Em andamento, Bloqueado ou Concluído. Lembra a última escolha.</td></tr>
@@ -159,8 +161,18 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 </table>
 <p>Ao criar, a nota abre com o foco no Conteúdo. <kbd>Esc</kbd> cancela e devolve o foco exatamente para onde estava.</p>
 
+<h2 id="modelos">Modelos de nota</h2>
+<p>Um modelo guarda as seções de uma nota que você faz sempre, como um one-on-one ou uma reunião de squad, para a próxima já nascer pronta para preencher.</p>
+<ul>
+<li><strong>Criar:</strong> abra uma nota do jeito que você gosta e use <strong>Mais ações</strong> &gt; <strong>Salvar como modelo…</strong> (ou o botão “…” da nota, nas tabelas). O nome sugerido é o título da nota. O modelo guarda o conteúdo e as tarefas, sempre desmarcadas; status, local e vencimento não entram.</li>
+<li><strong>Usar:</strong> em Nova nota, escolha o modelo no campo <strong>Usar modelo</strong>, logo depois do Título. Se o título estiver vazio, ele recebe o nome do modelo, e dá para mudar. A nota é uma cópia: preencher a nota não muda o modelo.</li>
+<li><strong>Mudar o conteúdo:</strong> salve uma nota com o mesmo nome do modelo. A ferramenta pergunta antes de substituir, e dá para desfazer.</li>
+<li><strong>Renomear e excluir:</strong> o link <strong>Modelos de nota</strong>, no alto da tela Notas, abre a lista com as seções de cada modelo. <kbd>F2</kbd> na linha renomeia. Excluir pergunta antes, pode ser desfeito e não mexe nas notas já criadas; o modelo não vai para a Lixeira.</li>
+<li>Cada modelo é um arquivo <code>.md</code> na pasta <code>modelos</code>, ao lado de <code>notas</code>, e pode ser editado num editor de texto.</li>
+</ul>
+
 <h2 id="nota">A janela da nota</h2>
-<p>A nota abre numa janela por cima da tela de onde veio, com o título da nota como nome da janela. Campos, na ordem: Título, Local, Status, barra Formatação, Conteúdo, Visualizar, Inserir documento…, Mais ações (exportar, excluir), Situação do salvamento e Fechar. <kbd>Esc</kbd>, de qualquer campo, salva e fecha a janela; o botão Fechar e o Voltar do navegador fazem o mesmo. O foco volta para a nota na lista de onde ela foi aberta. Com a nota aberta, <kbd>Ctrl+Shift+B</kbd> fecha a nota e vai para a busca.</p>
+<p>A nota abre numa janela por cima da tela de onde veio, com o título da nota como nome da janela. Campos, na ordem: Título, Local, Status, barra Formatação, Conteúdo, Visualizar, Inserir documento…, Mais ações (salvar como modelo, exportar, excluir e outras), Situação do salvamento e Fechar. <kbd>Esc</kbd>, de qualquer campo, salva e fecha a janela; o botão Fechar e o Voltar do navegador fazem o mesmo. O foco volta para a nota na lista de onde ela foi aberta. Com a nota aberta, <kbd>Ctrl+Shift+B</kbd> fecha a nota e vai para a busca.</p>
 <h3>Salvamento automático</h3>
 <p>A cada 5 segundos, o que mudou vai para o arquivo. O salvamento não mexe no foco, no cursor nem na rolagem, e não interrompe o leitor de tela. A Situação do salvamento mostra: Salva, Alterações não salvas…, Salva em 05/12/2026 às 14:32 ou Não salva (tentando de novo). No topo de todas as telas aparece só “Salvo em 05/12/2026 às 14:32”, com a data e a hora da última gravação. Na Home, ao lado, aparece também quantas notas ela está mostrando, por exemplo “· 23 notas nesta visualização”: Backlog, Em andamento, Bloqueado e as concluídas nos últimos 15 dias, de acordo com o filtro Mostrar. Só falhas são anunciadas. <kbd>Ctrl+S</kbd> salva na hora e anuncia “Nota salva”. Sair da nota, trocar de aba ou fechar a janela também salvam.</p>
 <h3>Data da última atualização</h3>
@@ -345,6 +357,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Status atualizado para Em andamento</td><td>O status mudou.</td></tr>
 <tr><td>Posição 2 de 5</td><td>Uma nota, pasta ou caderno mudou de ordem.</td></tr>
 <tr><td>Agora em: Caderno Site (pasta Projetos)</td><td>A nota foi movida.</td></tr>
+<tr><td>Modelo One-on-one salvo / Título preenchido: One-on-one</td><td>Uma nota virou modelo / um modelo foi escolhido em Nova nota.</td></tr>
 <tr><td>Nota excluída: título</td><td>A nota foi para a Lixeira.</td></tr>
 <tr><td>Ana Souza arquivada / Ana Souza reativada</td><td>A pessoa foi arquivada ou voltou para as ativas.</td></tr>
 <tr><td>3 cadernos vinculados / PDI Ana desvinculado</td><td>Os cadernos da pessoa mudaram.</td></tr>

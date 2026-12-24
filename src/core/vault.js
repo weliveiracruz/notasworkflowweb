@@ -163,7 +163,7 @@ export function noteBody(note) {
 }
 
 /** Texto da nota com a seção "## Tarefas" no fim, quando houver tarefas. */
-function withTasks(text, tasks) {
+export function withTasks(text, tasks) {
   const t = tasksText(tasks);
   if (!t) return text;
   const base = text.replace(/\n+$/, '');

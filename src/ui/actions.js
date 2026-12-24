@@ -2,9 +2,9 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
 import { announce, announceError } from './announce.js';
-import { confirmDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
+import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
 
@@ -171,6 +171,7 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
         !recent && visibleIds && { label: 'Descer uma posição', action: () => reorderFlow(ctx, cur, 1, visibleIds()) },
         { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
         { label: cur.pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => pinFlow(ctx, cur) },
+        { label: 'Salvar como modelo…', action: () => saveTemplateFlow(ctx, cur) },
         { label: 'Excluir…', action: () => deleteNoteFlow(ctx, cur, { focusNext: neighbours ? neighbours() : null }) },
       ];
     },
@@ -276,5 +277,34 @@ export function pinFlow(ctx, note) {
   } catch (err) {
     announceError(err.message);
     return false;
+  }
+}
+
+/** Salvar como modelo…: pede o nome (vem o título da nota). Nome já usado: pergunta se substitui. */
+export async function saveTemplateFlow(ctx, note) {
+  const { store } = ctx;
+  if (!note.content && !(note.tasks || []).length) {
+    announceError('A nota está vazia. Escreva o conteúdo antes de salvar como modelo.');
+    return null;
+  }
+  let name = note.title;
+  for (;;) {
+    name = await promptDialog({ title: 'Salvar como modelo', label: 'Nome do modelo', value: name, okLabel: 'Salvar', max: MAX_TITLE });
+    if (!name) return null;
+    const same = store.templateByName(name);
+    if (same) {
+      const ok = await confirmDialog({ title: 'Substituir modelo', message: `Já existe o modelo ${same.title}. Substituir o conteúdo dele pelo desta nota?`, confirmLabel: 'Substituir' });
+      if (!ok) continue;
+    }
+    try {
+      const t = store.saveAsTemplate(note.id, { name, replaceId: same ? same.id : null });
+      const msg = same ? `Modelo ${t.title} substituído` : `Modelo ${t.title} salvo`;
+      announce(msg);
+      showUndo(ctx, `${msg}.`);
+      return t;
+    } catch (e) {
+      announceError(e.message);
+      return null;
+    }
   }
 }

@@ -35,6 +35,7 @@ import { renderHome, summaryText } from './views/home.js';
 import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
+import { renderTemplates } from './views/templates.js';
 import { renderTrash } from './views/trash.js';
 import { renderPeople, annotationDialog } from './views/people.js';
 import { renderProjects, projectDialog } from './views/projects.js';
@@ -329,7 +330,7 @@ let lastRouteName = null;
 
 function renderBase(route, main) {
   switch (route.name) {
-    case 'notas': return renderNotes(ctx, main, route.params);
+    case 'notas': return route.arg === 'modelos' ? renderTemplates(ctx, main) : renderNotes(ctx, main, route.params);
     case 'busca': return renderSearch(ctx, main, route.params);
     // O antigo Organizar agora é a árvore de pastas e cadernos dentro de Notas.
     case 'organizar': return renderNotes(ctx, main, new URLSearchParams('foco=pastas'));
@@ -519,7 +520,7 @@ ctx.noteFromDocument = ({ place } = {}) => {
     try {
       const doc = await readDocument(f);
       const before = ctx.store.notes.length;
-      const note = await newNoteDialog(ctx, { title: doc.title, place });
+      const note = await newNoteDialog(ctx, { title: doc.title, place, useTemplate: false });
       if (!note || ctx.store.notes.length === before) return;
       let text = doc.text;
       let cut = false;
