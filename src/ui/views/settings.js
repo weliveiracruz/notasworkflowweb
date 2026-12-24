@@ -139,6 +139,17 @@ export function renderSettings(ctx, main) {
     if (msg) { notesResult.textContent = msg; notesResult.hidden = false; }
   });
 
+  // Importar projetos de uma planilha (modelo .xlsx)
+  const projectsInput = h('input', { type: 'file', id: 'arquivo-importar-projetos', accept: '.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true });
+  const projectsResult = h('p', { id: 'resultado-importacao-projetos', class: 'resultado-importacao', hidden: true });
+  projectsInput.addEventListener('change', async () => {
+    const f = projectsInput.files && projectsInput.files[0];
+    projectsInput.value = '';
+    if (!f) return;
+    const msg = await ctx.importProjectsFile(f);
+    if (msg) { projectsResult.textContent = msg; projectsResult.hidden = false; }
+  });
+
   // Importar arquivos .md (vários, uma pasta inteira ou um .zip exportado)
   const mdResult = h('p', { id: 'resultado-importacao-md', class: 'resultado-importacao', hidden: true });
   const mdFiles = h('input', { type: 'file', id: 'arquivo-importar-md', multiple: true, accept: '.md,.markdown,.zip,text/markdown,application/zip', hidden: true });
@@ -174,6 +185,14 @@ export function renderSettings(ctx, main) {
         h('button', { type: 'button', class: 'botao secundario', onclick: () => notesInput.click() }, 'Importar notas (Excel ou .json)…'),
         notesInput),
       notesResult),
+    section('Importar projetos de uma planilha',
+      h('p', {}, 'Baixe o modelo, preencha uma ideia ou projeto por linha (Título, Descrição, Status, Prioridade, Esforço, Impacto, Release, Sprint, Squads e Cadernos) e importe. Releases, sprints e cadernos que não existirem são criados. Todo o texto da linha é guardado.'),
+      h('p', { class: 'dica' }, 'Vários squads ou cadernos na mesma célula: separe com ponto e vírgula. Um squad que não está cadastrado em Pessoas > Squads não é vinculado (o nome fica na descrição). Um título repetido entra como outro projeto, para você resolver em Projetos.'),
+      h('div', { class: 'linha-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => ctx.downloadProjectsTemplate() }, 'Baixar modelo de projetos'),
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => projectsInput.click() }, 'Importar projetos (Excel)…'),
+        projectsInput),
+      projectsResult),
     section('Importar arquivos .md',
       h('p', {}, 'Traz notas em Markdown para a ferramenta: notas da pasta notas (de outro computador ou de uma cópia antiga), arquivos de Exportar como documento em Markdown (uma nota por arquivo, um caderno ou uma pasta inteira num arquivo, ou o .zip com um arquivo por nota) e arquivos .md de qualquer programa.'),
       h('p', { class: 'dica' }, 'Ao escolher uma pasta, as subpastas dela viram pastas e cadernos (subpasta com subpastas vira pasta; sem subpastas, caderno), e os arquivos soltos viram notas soltas. Pastas e cadernos com o mesmo nome dos que já existem são reaproveitados. Uma nota que já existe aqui fica com a versão alterada por último; notas repetidas não são duplicadas.'),

@@ -757,3 +757,18 @@ test('ACE-PJ axe em Projetos (com e sem filtros), na janela de cadastro (com err
     await page.setViewportSize({ width: 1280, height: 800 });
   }
 });
+
+test('ACE-PIM importação de projetos: axe em Configurações com o resumo, resumo anunciado sem mover o foco', async ({ page }) => {
+  await openApp(page, '/#/configuracoes');
+  const btn = page.getByRole('button', { name: 'Importar projetos (Excel)…' });
+  await expect(btn).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await btn.click();
+  await (await chooser).setFiles('tests/fixtures/projetos-openpyxl.xlsx');
+  await waitAnnouncement(page, /^Importados 4 projetos/);
+  await expect(page.locator('#resultado-importacao-projetos')).toBeVisible();
+  await expect(btn).toBeFocused();
+  await axe(page, 'Configurações com o resumo da importação de projetos');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
