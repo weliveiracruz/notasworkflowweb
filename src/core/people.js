@@ -7,6 +7,23 @@ import { fold } from './search.js';
 
 export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad', 'empresa'];
 export const PERSON_FIELD_NAMES = { name: 'Nome', cargo: 'Cargo', nivel: 'Nível', papel: 'Papel', squad: 'Squad', empresa: 'Empresa' };
+/** Tipo de pessoa: a relação dela com quem usa a ferramenta. [id, nome na tela, palavra no .md]. */
+export const PERSON_KINDS = [
+  ['team', 'Time', 'time'],
+  ['partner', 'Pares e parceiros', 'parceiro'],
+  ['mentor', 'Mentor', 'mentor'],
+  ['mentee', 'Mentorado', 'mentorado'],
+];
+export const DEFAULT_PERSON_KIND = 'team';
+export const personKindName = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[1];
+export const personKindToFile = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[2];
+/** Id, nome ou palavra do arquivo (sem diferenciar maiúsculas e acentos); o resto vira Time. */
+export function cleanPersonKind(v) {
+  const t = typeof v === 'string' ? fold(v).trim() : '';
+  const hit = t && PERSON_KINDS.find((names) => names.some((n) => fold(n) === t));
+  return hit ? hit[0] : DEFAULT_PERSON_KIND;
+}
+
 export const NO_SQUAD = '__sem-squad__';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,11 +59,12 @@ export function dayShort(day) {
 
 const field = (v) => cleanText(typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v), MAX_NAME);
 
-export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
+export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
     name: field(name),
+    kind: cleanPersonKind(kind),
     cargo: field(cargo),
     nivel: field(nivel),
     papel: field(papel),
@@ -82,6 +100,7 @@ export function sanitizePerson(raw, now) {
   return {
     id: raw.id,
     name,
+    kind: cleanPersonKind(raw.kind),
     cargo: field(raw.cargo),
     nivel: field(raw.nivel),
     papel: field(raw.papel),
@@ -110,10 +129,11 @@ export function sanitizeAnnotation(raw, now) {
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
-/** Pessoas em ordem alfabética, com os filtros Mostrar (active|archived|all) e Squad. */
-export function listPeople(people, { show = 'active', squad = '' } = {}) {
+/** Pessoas em ordem alfabética, com os filtros Mostrar (active|archived|all), Tipo e Squad. */
+export function listPeople(people, { show = 'active', squad = '', kind = '' } = {}) {
   return people
     .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt))
+    .filter((p) => !kind || cleanPersonKind(p.kind) === kind)
     .filter((p) => (!squad ? true : squad === NO_SQUAD ? !p.squad : fold(p.squad) === fold(squad)))
     .sort((a, b) => collator.compare(a.name, b.name) || String(a.createdAt).localeCompare(String(b.createdAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -190,6 +210,7 @@ export function installPeople(Store, StoreError) {
       next.name = name;
     }
     for (const k of PERSON_FIELDS) if (k in fields) next[k] = field(fields[k]);
+    if ('kind' in fields) next.kind = cleanPersonKind(fields.kind);
     next.updatedAt = this.now();
     // Empresa nova entra na lista de empresas (a mesma de nome igual é reaproveitada).
     if (next.empresa && this.ensureChildren) this.ensureChildren('companies', [next.empresa]);

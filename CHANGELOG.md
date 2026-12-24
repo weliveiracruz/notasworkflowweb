@@ -2,6 +2,7 @@
 
 ## Próxima versão
 
+- **Tipo de pessoa**: em Nova pessoa e Alterar, o campo Tipo de pessoa (Time, Pares e parceiros, Mentor ou Mentorado), com a coluna Tipo na tabela e o filtro Tipo de pessoa acima da tabela, que abre sempre em Time, com a contagem anunciada (“Mentorado: 2 pessoas.”). Quem já estava cadastrado é Time, e nenhum arquivo muda por isso. No `_pessoa.md`, `tipo_pessoa: mentor` (só quando não é Time).
 - **Ajuste fino de layout**: coluna Ações alinhada em todas as tabelas; botões de texto alinhados ao conteúdo; cartões de resumo mais baixos (de 170 para 117 px), em duas colunas no celular; tabelas no celular sem espremer o título; barra de formatação numa linha; textos de ajuda com linhas de até cerca de 76 caracteres; filtros na largura toda no celular; e a palavra “null” que aparecia embaixo da tabela de Projetos.
 - **Projetos**: nova área para ideias e projetos, com os status das notas, prioridade, esforço, impacto, release alvo, sprint, squads (um ou mais) e cadernos vinculados. Tela com filtros, cartões por status e ordem pela prioridade; página de cada projeto com squads e pessoas, cadernos, notas dos cadernos por status e anotações; listas de releases e sprints. Alt+Shift+J, item Projetos no menu e Criar… > Ideia ou projeto…. Os projetos ficam na pasta `projetos`, ao lado de `notas` e `pessoas`.
 - **Só um acordeão aberto por vez** na coluna Pessoas de Squads, Cargos e Empresas: abrir um fecha o outro.

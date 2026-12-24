@@ -15,7 +15,7 @@
 import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
-import { isDay, sanitizePerson, sanitizeAnnotation } from './people.js';
+import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, DEFAULT_PERSON_KIND } from './people.js';
 import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
 
 export const PEOPLE_DIR = 'pessoas';
@@ -29,9 +29,11 @@ const split = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] :
 const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.trim() : v); return t === null ? fallback : new Date(t).toISOString(); };
 const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
 
+const hasKind = (p) => Boolean(p.kind && p.kind !== DEFAULT_PERSON_KIND);
+
 function personCheck(p) {
-  // Empresa só entra quando preenchida: os arquivos de antes dela continuam com a mesma verificação.
-  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : [])].join('\u0001'));
+  // Empresa (quando preenchida) e tipo (quando não é Time) só entram se existirem: os arquivos de antes deles continuam com a mesma verificação.
+  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : []), ...(hasKind(p) ? [`tipo ${p.kind}`] : [])].join('\u0001'));
 }
 
 function annotationCheck(a, body) {
@@ -48,6 +50,7 @@ export function personFile(p) {
     'tipo: pessoa',
     `id: ${p.id}`,
     `nome: ${q(p.name)}`,
+    ...(hasKind(p) ? [`tipo_pessoa: ${personKindToFile(p.kind)}`] : []),
     `cargo: ${q(p.cargo)}`,
     `nivel: ${q(p.nivel)}`,
     `papel: ${q(p.papel)}`,
@@ -180,6 +183,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
     const raw = {
       id,
       name: fits ? storedName : dir,
+      kind: meta.tipo_pessoa,
       cargo: meta.cargo || '',
       nivel: meta.nivel || '',
       papel: meta.papel || '',

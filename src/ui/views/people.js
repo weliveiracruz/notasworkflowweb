@@ -15,6 +15,7 @@ import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { formatDateTime } from '../../core/dates.js';
 import {
   listPeople, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
+  PERSON_KINDS, DEFAULT_PERSON_KIND, personKindName,
 } from '../../core/people.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -23,7 +24,7 @@ const SHOW_LABEL = { active: 'Pessoas ativas', archived: 'Pessoas arquivadas', a
 // ---- janela do cadastro (Nova pessoa e Alterar) ------------------------------------------------
 
 /** Resolve com a pessoa salva, ou undefined se cancelou. */
-export function personDialog(ctx, person = null) {
+export function personDialog(ctx, person = null, { kind = DEFAULT_PERSON_KIND } = {}) {
   const { store } = ctx;
   return modal({
     title: person ? `Alterar ${person.name}` : 'Nova pessoa',
@@ -51,6 +52,11 @@ export function personDialog(ctx, person = null) {
         if (key === 'nivel') parts.push(h('p', { class: 'dica' }, 'Número ou nome, por exemplo 3 ou Sênior.'));
         return h('div', { class: 'campo' }, ...parts);
       });
+      // Tipo de pessoa, logo depois do Nome: Time, Pares e parceiros, Mentor ou Mentorado.
+      const kindId = nextId('campo');
+      const current = person ? person.kind || DEFAULT_PERSON_KIND : kind;
+      const kindSel = h('select', { id: kindId }, ...PERSON_KINDS.map(([id, name]) => h('option', { value: id, selected: id === current }, name)));
+      fields.splice(1, 0, h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel));
       const fill = (key) => {
         const values = store.suggestionsFor(key, { squad: inputs.squad.value, cargo: inputs.cargo.value });
         lists[key].replaceChildren(...values.map((v) => h('option', { value: v })));
@@ -63,6 +69,7 @@ export function personDialog(ctx, person = null) {
           e.preventDefault();
           const values = {};
           for (const [k, el] of Object.entries(inputs)) values[k] = el.value;
+          values.kind = kindSel.value;
           if (!values.name.trim()) {
             err.hidden = false;
             err.replaceChildren(icon('warn'), ' Digite o nome da pessoa');
@@ -332,14 +339,19 @@ export function renderPeople(ctx, main, params, arg) {
   if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
-  const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '' };
+  const state = { show: params.get('mostrar') || 'active', squad: params.get('squad') || '', kind: params.get('tipo') };
   const headingId = 'pessoas-titulo';
   const showId = nextId('campo');
   const squadId = nextId('campo');
   const showSel = h('select', { id: showId },
     h('option', { value: 'active' }, 'Ativas'), h('option', { value: 'archived' }, 'Arquivadas'), h('option', { value: 'all' }, 'Todas'));
   showSel.value = ['active', 'archived', 'all'].includes(state.show) ? state.show : 'active';
+  const kindId = nextId('campo');
+  const kindSel = h('select', { id: kindId }, h('option', { value: '' }, 'Todos'), ...PERSON_KINDS.map(([id, name]) => h('option', { value: id }, name)));
+  // Abre sempre em Time; os outros tipos aparecem ao escolher aqui.
+  kindSel.value = state.kind === 'todos' ? '' : PERSON_KINDS.some(([id]) => id === state.kind) ? state.kind : DEFAULT_PERSON_KIND;
   const squadSel = h('select', { id: squadId });
+  const filters = () => ({ show: showSel.value, squad: squadSel.value, kind: kindSel.value });
   const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-pessoa' }, icon('plus'), ' Nova pessoa');
   const area = h('div', { class: 'area-pessoas' });
   const summary = h('p', { class: 'resumo-squad', id: 'resumo-squad', hidden: true });
@@ -354,18 +366,19 @@ export function renderPeople(ctx, main, params, arg) {
     if (squadSel.value !== cur) squadSel.value = '';
   }
 
-  /** Com um squad escolhido: quantas pessoas e de quais empresas (das que a tabela mostra). */
+  /** Com um tipo ou squad escolhido: quantas pessoas (e, no squad, de quais empresas) a tabela mostra. */
   function squadSummary(list) {
-    if (!squadSel.value) return '';
-    const who = squadSel.value === NO_SQUAD ? 'Sem squad' : squadSel.value;
+    if (!squadSel.value && !kindSel.value) return '';
+    const squad = squadSel.value === NO_SQUAD ? 'Sem squad' : squadSel.value;
+    const who = [kindSel.value ? personKindName(kindSel.value) : '', squad].filter(Boolean).join(', ');
     const n = list.length;
     if (!n) return `${who}: nenhuma pessoa.`;
-    return `${who}: ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Empresas: ${companyText(companyCounts(list))}.`;
+    return `${who}: ${n} ${n === 1 ? 'pessoa' : 'pessoas'}.${squad ? ` Empresas: ${companyText(companyCounts(list))}.` : ''}`;
   }
 
   function paint(focus = null) {
     fillSquads();
-    const list = listPeople(store.people, { show: showSel.value, squad: squadSel.value });
+    const list = listPeople(store.people, filters());
     summary.textContent = squadSummary(list);
     summary.hidden = !summary.textContent;
     if (!list.length) {
@@ -380,7 +393,7 @@ export function renderPeople(ctx, main, params, arg) {
           : h('button', { type: 'button', class: 'botao texto', 'aria-label': `Arquivar ${p.name}`, onclick: () => archive(p) }, 'Arquivar');
         const tr = h('tr', { dataset: { personId: p.id } },
           h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta-pessoa' }, ' arquivada') : ''),
-          h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
+          h('td', {}, personKindName(p.kind)), h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
           h('td', {}, String(count)),
           h('td', { class: 'col-acoes' }, edit, ' ', toggle));
         tr.addEventListener('keydown', (e) => {
@@ -391,7 +404,7 @@ export function renderPeople(ctx, main, params, arg) {
       const caption = `${SHOW_LABEL[showSel.value]}, ${list.length}`;
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, caption),
-        h('thead', {}, h('tr', {}, ...['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...rows))));
     }
     if (focus) {
@@ -403,36 +416,42 @@ export function renderPeople(ctx, main, params, arg) {
   const linkOf = (id) => area.querySelector(`a[data-person-id="${CSS.escape(id)}"]`);
 
   async function edit_(p) {
+    const i = listPeople(store.people, filters()).findIndex((x) => x.id === p.id);
     const saved = await personDialog(ctx, store.getPerson(p.id));
     if (!saved) return;
-    announce(`${saved.name} salva`);
+    // Mudou de tipo ou de squad e saiu do filtro: avisa, e o foco vai para quem ficou no lugar.
+    const rest = listPeople(store.people, filters());
+    const gone = !rest.some((x) => x.id === saved.id);
+    announce(gone ? `${saved.name} salva. Não aparece com os filtros atuais` : `${saved.name} salva`);
     paint();
-    focusAfterDialog(() => linkOf(saved.id));
+    const near = gone ? rest[Math.min(Math.max(i, 0), rest.length - 1)] : saved;
+    focusAfterDialog(() => (near && linkOf(near.id)) || newBtn);
   }
   function archive(p) {
     // Sem pergunta: arquivar não apaga nada e pode ser desfeito.
-    const visible = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    const visible = listPeople(store.people, filters()).map((x) => x.id);
     const i = visible.indexOf(p.id);
     store.archivePerson(p.id);
     announce(`${p.name} arquivada`);
     showUndo(ctx, `${p.name} arquivada.`);
-    const after = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    const after = listPeople(store.people, filters()).map((x) => x.id);
     const next = after.includes(p.id) ? p.id : after[Math.min(i, after.length - 1)];
     paint(next || 'new');
   }
   function reactivate(p) {
     store.reactivatePerson(p.id);
     announce(`${p.name} reativada`);
-    const after = listPeople(store.people, { show: showSel.value, squad: squadSel.value }).map((x) => x.id);
+    const after = listPeople(store.people, filters()).map((x) => x.id);
     paint(after.includes(p.id) ? p.id : after[0] || 'new');
   }
 
   newBtn.addEventListener('click', async () => {
-    const saved = await personDialog(ctx);
+    // Com um tipo no filtro, a pessoa nova já vem com ele escolhido.
+    const saved = await personDialog(ctx, null, { kind: kindSel.value || undefined });
     if (!saved) return;
     announce(`${saved.name} cadastrada`);
-    // Para a pessoa nova aparecer, volta para as ativas se outro filtro a escondesse.
-    if (!listPeople(store.people, { show: showSel.value, squad: squadSel.value }).some((x) => x.id === saved.id)) { showSel.value = 'active'; squadSel.value = ''; }
+    // Para a pessoa nova aparecer, mostra as ativas do tipo dela se algum filtro a escondesse.
+    if (!listPeople(store.people, filters()).some((x) => x.id === saved.id)) { showSel.value = 'active'; squadSel.value = ''; kindSel.value = saved.kind; }
     paint();
     focusAfterDialog(() => linkOf(saved.id));
   });
@@ -441,6 +460,11 @@ export function renderPeople(ctx, main, params, arg) {
     paint();
     // Escolheu um squad: diz na hora quantas pessoas e de quais empresas.
     if (summary.textContent) announce(summary.textContent);
+  });
+
+  kindSel.addEventListener('change', () => {
+    paint();
+    announce(summary.textContent || `Todos os tipos: ${plural(listPeople(store.people, filters()).length, 'pessoa', 'pessoas')}.`);
   });
 
   // Novo squad e Novo cargo, ao lado de Nova pessoa; as telas Squads e Cargos pelos links.
@@ -473,6 +497,7 @@ export function renderPeople(ctx, main, params, arg) {
     h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
     h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink),
     h('div', { class: 'filtros-busca filtros-linha' },
+      h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel),
       h('div', { class: 'campo' }, h('label', { for: showId }, 'Mostrar'), showSel),
       h('div', { class: 'campo' }, h('label', { for: squadId }, 'Squad'), squadSel)),
     summary,
@@ -521,6 +546,7 @@ function renderPerson(ctx, main, id) {
       ? h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.reactivatePerson(id); announce(`${p.name} reativada`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Reativar')
       : h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.archivePerson(id); announce(`${p.name} arquivada`); showUndo(ctx, `${p.name} arquivada.`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Arquivar');
     const dl = h('dl', { class: 'cadastro' },
+      h('dt', {}, 'Tipo de pessoa'), h('dd', {}, personKindName(p.kind)),
       ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]));
     cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, h('div', { class: 'linha-botoes' }, editBtn, toggle));
   }

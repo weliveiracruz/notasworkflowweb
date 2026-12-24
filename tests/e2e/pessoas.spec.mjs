@@ -79,7 +79,7 @@ test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome;
   expect(await names(page)).toEqual(['Ana Souza', 'Bruno Lima']);
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 2');
   const heads = await page.locator('.tabela-pessoas thead th').allTextContents();
-  expect(heads).toEqual(['Nome', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações']);
+  expect(heads).toEqual(['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações']);
 
   // Nome repetido: salva e avisa.
   await newPerson(page, { Nome: 'ana souza' });
@@ -114,7 +114,7 @@ test('FUN-PES-02 alterar mantém anotações e cadernos; arquivar, desfazer, arq
   await fillPerson(page, { 'Nome': 'Ana Souza', 'Cargo': 'Engenheira', 'Nível': 'Sênior', 'Papel': 'QA', 'Squad': 'Pesquisa' });
   await expect(page.locator('.tabela-pessoas a', { hasText: 'Ana Souza' })).toBeFocused();
   const row = page.locator('.tabela-pessoas tbody tr', { hasText: 'Ana Souza' });
-  await expect(row.locator('td')).toHaveText(['Engenheira', 'Sênior', 'QA', 'Pesquisa', '', '1', /Alterar/]);
+  await expect(row.locator('td')).toHaveText(['Time', 'Engenheira', 'Sênior', 'QA', 'Pesquisa', '', '1', /Alterar/]);
   const kept = await page.evaluate((id) => ({ nb: window.__nww.store.getPerson(id).notebookIds, an: window.__nww.store.annotationsOf(id).length }), ana);
   expect(kept).toEqual({ nb: ['nb1'], an: 1 });
 
@@ -325,4 +325,56 @@ test('FUN-PES-05 tudo continua depois de reabrir; arquivos em pessoas/ e nada em
   await page2.keyboard.press('Enter');
   await expect(page2.locator('main')).not.toContainText('confidencial');
   await page2.close();
+});
+
+test('FUN-PES-TP tipo de pessoa: marcar ao criar e ao alterar, ver na tabela e na página, filtrar com anúncio', async ({ page }) => {
+  await openApp(page, '/#/pessoas');
+  const add = async (name, kind) => {
+    await page.locator('#nova-pessoa').click();
+    await expect(dialog(page).getByLabel('Tipo de pessoa').locator('option')).toHaveText(['Time', 'Pares e parceiros', 'Mentor', 'Mentorado']);
+    if (kind) await dialog(page).getByLabel('Tipo de pessoa').selectOption({ label: kind });
+    await fillPerson(page, { Nome: name });
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  await add('Ana Souza');
+  await add('Bia Reis', 'Mentor');
+  await add('Caio Melo', 'Pares e parceiros');
+  // Cadastrar outro tipo leva o filtro para ele; ao abrir a tela, é sempre Time.
+  const filter = page.locator('main').getByLabel('Tipo de pessoa');
+  await expect(filter).toHaveValue('partner');
+  expect(await names(page)).toEqual(['Caio Melo']);
+  await page.goto('/#/notas');
+  await page.goto('/#/pessoas');
+  await expect(filter).toHaveValue('team');
+  expect(await names(page)).toEqual(['Ana Souza']);
+  await expect(page.locator('#resumo-squad')).toHaveText('Time: 1 pessoa.');
+  expect(await page.locator('.filtros-linha label').allTextContents()).toEqual(['Tipo de pessoa', 'Mostrar', 'Squad']);
+  await filter.selectOption({ label: 'Todos' });
+  const kinds = () => page.locator('.tabela-pessoas tbody tr td:nth-child(2)').allTextContents();
+  expect(await kinds()).toEqual(['Time', 'Mentor', 'Pares e parceiros']);
+  // O foco fica no filtro.
+  await filter.focus();
+  await filter.selectOption({ label: 'Mentor' });
+  expect(await names(page)).toEqual(['Bia Reis']);
+  await waitAnnouncement(page, 'Mentor: 1 pessoa.');
+  await expect(filter).toBeFocused();
+  // Pessoa nova com o filtro ligado já vem com o tipo do filtro.
+  await page.locator('#nova-pessoa').click();
+  await expect(dialog(page).getByLabel('Tipo de pessoa')).toHaveValue('mentor');
+  await page.keyboard.press('Escape');
+  // Alterar: sai do filtro.
+  await page.getByRole('button', { name: 'Alterar Bia Reis' }).focus();
+  await page.keyboard.press('F2');
+  await dialog(page).getByLabel('Tipo de pessoa').selectOption({ label: 'Mentorado' });
+  await dialog(page).getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.locator('.area-pessoas')).toHaveText('Nenhuma pessoa com estes filtros.');
+  await expect(page.locator('#nova-pessoa')).toBeFocused();
+  await waitAnnouncement(page, 'Bia Reis salva. Não aparece com os filtros atuais');
+  await filter.selectOption({ label: 'Todos' });
+  await waitAnnouncement(page, 'Todos os tipos: 3 pessoas.');
+  await openPerson(page, 'Bia Reis');
+  await expect(page.locator('dl.cadastro dd').first()).toHaveText('Mentorado');
+  await flushSave(page);
+  const kindOf = Object.fromEntries(readPeopleData().data.people.map((p) => [p.name, p.kind]));
+  expect(kindOf).toEqual({ 'Ana Souza': 'team', 'Bia Reis': 'mentee', 'Caio Melo': 'partner' });
 });
