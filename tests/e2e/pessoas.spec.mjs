@@ -134,7 +134,7 @@ test('FUN-PES-02 alterar mantém anotações e cadernos; arquivar, desfazer, arq
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas arquivadas, 1');
   await openPerson(page, 'Ana Souza');
   await expect(page.locator('.aviso-arquivada')).toHaveText('Pessoa arquivada');
-  await expect(page.locator('section h2')).toHaveText(['Cadastro', 'Cadernos vinculados', 'Próxima conversa (0)', 'Anotações (1)']);
+  await expect(page.locator('section h2')).toHaveText(['Cadastro', 'Nível e próximo passo', 'Cadernos vinculados', 'Próxima conversa (0)', 'Anotações (1)']);
   await expect(page.locator('.anotacao-texto')).toHaveText('primeira conversa');
   await expect(page.locator('a.caderno-nome')).toHaveText('1:1 Ana');
   // Reativar devolve às ativas.

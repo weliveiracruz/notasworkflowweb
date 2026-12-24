@@ -11,6 +11,7 @@ import {
 import {
   PEOPLE_DIR, PEOPLE_CONTROL, PEOPLE_BACKUP, PERSON_MARKER, readPeople, buildPeopleLayout, removablePeopleIds,
 } from '../core/people-vault.js';
+import { EXPECTATIONS_FILE } from '../core/expectations.js';
 import { TYPES_FILE } from '../core/annotation-types.js';
 import { CATALOG_FILE_NAMES } from '../core/catalog-files.js';
 import {
@@ -35,7 +36,7 @@ export function isVaultFile(path) {
   return /\.md$/i.test(name);
 }
 
-const PEOPLE_LISTS = new Set([...CATALOG_FILE_NAMES, TYPES_FILE]);
+const PEOPLE_LISTS = new Set([...CATALOG_FILE_NAMES, TYPES_FILE, EXPECTATIONS_FILE]);
 
 /** Arquivos da área Pessoas: só .md dentro da pasta de cada pessoa e o _controle.json. */
 export function isPeopleFile(path) {
@@ -86,10 +87,11 @@ export const PEOPLE_FORMAT = {
   read: readPeople,
   build: buildPeopleLayout,
   removable: removablePeopleIds,
-  always: (name, p) => name === PERSON_MARKER || p === PEOPLE_CONTROL,
+  always: (name, p) => name === PERSON_MARKER || p === PEOPLE_CONTROL || p === EXPECTATIONS_FILE,
   prevOf: (data) => ({
     personIds: new Set((data.people || []).map((x) => x.id)),
     annotationIds: new Set((data.annotations || []).map((x) => x.id)),
+    expectations: new Set((data.expectations || []).map((x) => x.id)),
     types: new Set((data.annotationTypes || []).map((x) => x.id)),
     catalogs: Object.fromEntries(['squads', 'roles', 'cargos', 'levels', 'companies'].map((k) => [k, new Set((data[k] || []).map((x) => x.id))])),
   }),
@@ -523,10 +525,10 @@ export class ServerVaultBackend {
 
 // ---- as duas pastas juntas: notas/ e pessoas/ ---------------------------------------------
 
-const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'annotationType']);
+const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'annotationType', 'expectation']);
 const PROJECT_KINDS = new Set(['project', 'projectNote', 'release', 'sprint', 'projectNoteType']);
 const PROJECT_LISTS = ['projects', 'projectNotes', 'releases', 'sprints', 'projectNoteTypes'];
-const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies', 'annotationTypes'];
+const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies', 'annotationTypes', 'expectations'];
 const join = (...parts) => {
   const list = parts.filter(Boolean);
   return { exists: true, mtime: hash(list.map((s) => s.mtime).join('|')), size: list.reduce((n, s) => n + s.size, 0) };

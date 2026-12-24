@@ -8,6 +8,7 @@ import {
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
+import { installExpectations } from './expectations.js';
 import { installAgenda } from './agenda.js';
 import { installAnnotationTypes } from './annotation-types.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
@@ -31,7 +32,7 @@ export class NotesStore {
     if (!this.data.people) this.data.people = [];
     if (!this.data.annotations) this.data.annotations = [];
     for (const k of CATALOG_KEYS) if (!this.data[k]) this.data[k] = [];
-    for (const k of ['projects', 'projectNotes', 'releases', 'sprints', 'templates', 'annotationTypes', 'projectNoteTypes']) if (!this.data[k]) this.data[k] = [];
+    for (const k of ['projects', 'projectNotes', 'releases', 'sprints', 'templates', 'annotationTypes', 'projectNoteTypes', 'expectations']) if (!this.data[k]) this.data[k] = [];
     this.reindex();
     this.version = (this.version || 0) + 1;
   }
@@ -616,6 +617,7 @@ export class NotesStore {
       templates: this.data.templates || [],
       annotationTypes: this.data.annotationTypes || [],
       projectNoteTypes: this.data.projectNoteTypes || [],
+      expectations: this.data.expectations || [],
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,
@@ -640,3 +642,4 @@ installProjects(NotesStore, StoreError);
 installTemplates(NotesStore, StoreError);
 installAnnotationTypes(NotesStore, StoreError);
 installAgenda(NotesStore, StoreError);
+installExpectations(NotesStore, StoreError);

@@ -852,3 +852,34 @@ test('ACE-AGE próxima conversa: axe, alvos de 24 px e 320 px', async ({ page })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
   }
 });
+
+test('ACE-NIV o que se espera de cada nível: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const [id, cargo] = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const c = s.createCargo({ name: 'Engenheiro', newChildren: ['Júnior', 'Pleno', 'Sênior'] }).item;
+    const p = s.createPerson({ name: 'Ana Souza', cargo: 'Engenheiro', nivel: 'Pleno' }).person;
+    const a = s.createAnnotation(p.id, { content: '<p>Conduziu a crise.</p>', type: 'Elogio' });
+    const es = c.levelIds.map((l) => s.addExpectation(c.id, l, 'Resolve sozinho os problemas da squad, mesmo os mais compridos de explicar'));
+    s.setGrowthState(p.id, es[0].id, 'ok'); s.setGrowthExamples(p.id, es[1].id, [a.id]);
+    return [p.id, c.id];
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto(`/#/pessoas/expectativas?cargo=${cargo}`);
+    await check(`Expectativas ${w}`);
+    await page.getByRole('button', { name: 'Nova expectativa de Pleno' }).click();
+    await check(`Nova expectativa ${w}`);
+    await page.goto(`/#/pessoas/${id}`);
+    await page.locator('.niveis-anteriores summary').click();
+    await check(`Nível e próximo passo ${w}`);
+    await page.getByRole('button', { name: /^Ligar anotação/ }).first().click();
+    await check(`Ligar anotação ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto('/#/pessoas/cargos');
+    await check(`Cargos ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});

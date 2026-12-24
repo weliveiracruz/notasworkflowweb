@@ -4,6 +4,7 @@
 
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { cleanGrowth, hasGrowth } from './expectations.js';
 import { cleanAgenda, openTopics } from './agenda.js';
 import { cleanType } from './annotation-types.js';
 
@@ -112,6 +113,7 @@ export function sanitizePerson(raw, now) {
     notebookIds: Array.isArray(raw.notebookIds) ? [...new Set(raw.notebookIds.filter(isValidId))] : [],
     archivedAt: raw.archivedAt ? isoOr(raw.archivedAt, null) : null,
     ...(cleanAgenda(raw.agenda).length ? { agenda: cleanAgenda(raw.agenda) } : {}),
+    ...(hasGrowth(cleanGrowth(raw.growth)) ? { growth: cleanGrowth(raw.growth) } : {}),
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
   };

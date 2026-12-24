@@ -11,6 +11,7 @@ import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
 import { searchAnnotations, annotationExcerpt } from '../../core/annotation-types.js';
 import { terms, MAX_RESULTS } from '../../core/search.js';
 import { openTopics } from '../../core/agenda.js';
+import { renderExpectations, growthSection } from './expectations.js';
 import { agendaSection } from '../agenda.js';
 import { typeField, annotationHistory, annotationTitle } from '../annotations.js';
 import { renderAnnotationTypes } from './annotation-types.js';
@@ -361,6 +362,7 @@ export function renderPeople(ctx, main, params, arg) {
   if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
   if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
   if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
+  if (arg === 'expectativas') return renderExpectations(ctx, main, params.get('cargo'));
   if (arg === 'tipos') return renderAnnotationTypes(ctx, main, 'people');
   if (arg) return renderPerson(ctx, main, arg);
   const { store } = ctx;
@@ -613,6 +615,7 @@ function renderPerson(ctx, main, id) {
   const cadastro = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadastro' });
   const cadernos = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadernos' });
   const anotacoes = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-anotacoes' });
+  const growth = growthSection(ctx, id);
   const agenda = agendaSection(ctx, id, {
     onClosed: (a) => { paintAnotacoes(); focusAfterDialog(() => history.target(a.id)); },
     onChange: () => {},
@@ -705,13 +708,14 @@ function renderPerson(ctx, main, id) {
     paintHeader();
     paintCadastro();
     paintCadernos();
+    growth.refresh();
     agenda.refresh();
     paintAnotacoes();
   }
 
   main.replaceChildren(
     h('p', { class: 'voltar' }, h('a', { href: '#/pessoas' }, 'Pessoas')),
-    h1, archivedNote, cadastro, cadernos, agenda.section, anotacoes);
+    h1, archivedNote, cadastro, growth.section, cadernos, agenda.section, anotacoes);
   paintAll();
   const p = person();
   return {

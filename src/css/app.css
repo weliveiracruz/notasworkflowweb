@@ -591,3 +591,13 @@ main p, .janela p, .dica { max-width: 38em; }
 @media (max-width: 47.99rem) { .tarefa { flex-wrap: wrap; } .tarefa .opcao, .linha-texto { flex-basis: 12rem; } }
 .tarefa .opcao input[type="checkbox"] { flex: none; }
 .botao[hidden] { display: none; }
+
+/* O que se espera de cada nível */
+.lista-expectativas { list-style: none; margin: 0 0 var(--esp-4); padding: 0; }
+.expectativa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); gap: var(--esp-2) var(--esp-4); align-items: center; padding: var(--esp-3) 0; border-bottom: 1px solid var(--cor-borda); }
+.expectativa-texto { overflow-wrap: anywhere; margin: 0; }
+.expectativa-exemplos { grid-column: 1 / -1; }
+.expectativa-exemplos p, .expectativa-exemplos ul { margin: 0; padding: 0; list-style: none; }
+.expectativa > .botao { justify-self: start; margin-inline-start: calc(-1 * var(--recuo)); }
+.niveis-anteriores > summary { min-height: 24px; font-weight: 700; cursor: pointer; }
+@media (max-width: 47.99rem) { .expectativa { grid-template-columns: minmax(0, 1fr); } }

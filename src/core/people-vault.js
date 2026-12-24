@@ -16,6 +16,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
 import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, DEFAULT_PERSON_KIND } from './people.js';
+import { growthToFile, growthFromFile, growthCheck, hasGrowth, expectationsFile, readExpectationsFile, EXPECTATIONS_FILE } from './expectations.js';
 import { agendaText, parseAgenda, agendaCheck } from './agenda.js';
 import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
 import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
@@ -35,7 +36,7 @@ const hasKind = (p) => Boolean(p.kind && p.kind !== DEFAULT_PERSON_KIND);
 
 function personCheck(p) {
   // Empresa (quando preenchida) e tipo (quando não é Time) só entram se existirem: os arquivos de antes deles continuam com a mesma verificação.
-  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : []), ...(hasKind(p) ? [`tipo ${p.kind}`] : []), ...agendaCheck(p.agenda)].join('\u0001'));
+  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : []), ...(hasKind(p) ? [`tipo ${p.kind}`] : []), ...agendaCheck(p.agenda), ...growthCheck(p.growth)].join('\u0001'));
 }
 
 function annotationCheck(a, body) {
@@ -59,6 +60,7 @@ export function personFile(p) {
     `squad: ${q(p.squad)}`,
     `empresa: ${q(p.empresa)}`,
     `cadernos: ${JSON.stringify(p.notebookIds)}`,
+    ...(hasGrowth(p.growth) ? [`expectativas: ${growthToFile(p.growth)}`] : []),
     `arquivada: ${p.archivedAt || '""'}`,
     `criada: ${p.createdAt}`,
     `atualizada: ${p.updatedAt}`,
@@ -154,6 +156,8 @@ export function buildPeopleLayout(snap, prev = new Map()) {
   // Tipos de anotação: só existe depois da primeira mudança na lista.
   const types = typesFile('people', snap.annotationTypes);
   if (types) { files.set(TYPES_FILE, types); hashes.set(TYPES_FILE, hash(types)); }
+  const expect = expectationsFile(snap);
+  if (expect) { files.set(EXPECTATIONS_FILE, expect); hashes.set(EXPECTATIONS_FILE, hash(expect)); }
   const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
@@ -198,6 +202,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       empresa: meta.empresa || '',
       notebookIds: Array.isArray(meta.cadernos) ? meta.cadernos : [],
       archivedAt: meta.arquivada ? meta.arquivada : null,
+      growth: growthFromFile(meta.expectativas),
       agenda: parseAgenda(body, marker ? new Date(Number(marker.mtime) || now).toISOString().slice(0, 10) : ''),
       createdAt: isoOr(meta.criada, NO_DATE),
       updatedAt: isoOr(meta.atualizada, isoOr(meta.criada, NO_DATE)),
@@ -257,7 +262,9 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
   for (const t of cat.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
   const types = readTypesFile('people', byPath.get(TYPES_FILE), { prev: prev && prev.types ? prev.types : null, now });
   for (const t of types.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
-  return { data: { people, annotations, ...cat.data, annotationTypes: types.list, deleted, trash }, pathById, vanished };
+  const expect = readExpectationsFile(byPath.get(EXPECTATIONS_FILE), { cargos: cat.data.cargos, levels: cat.data.levels, prev: prev && prev.expectations ? prev.expectations : null, now });
+  for (const t of expect.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
+  return { data: { people, annotations, ...cat.data, annotationTypes: types.list, expectations: expect.list, deleted, trash }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */
