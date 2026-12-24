@@ -772,3 +772,24 @@ test('ACE-PIM importação de projetos: axe em Configurações com o resumo, res
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('ACE-MO axe em Modelos (vazia e com modelos), em Nova nota com Usar modelo e em Salvar como modelo; alvos de 24 px; 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'One-on-one', content: '<h2>Combinados</h2><p>x</p>' }] });
+  await openApp(page, '/#/notas/modelos');
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  await check('Modelos vazia');
+  await page.evaluate(() => window.__nww.store.saveAsTemplate('n1', { name: 'One-on-one com a pessoa, modelo de nome bem comprido' }));
+  await check('Modelos');
+  await page.keyboard.press('Control+Shift+KeyF');
+  await expect(page.locator('dialog[open]').getByLabel('Usar modelo')).toBeVisible();
+  await check('Nova nota com Usar modelo');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await axe(page, 'Modelos em 320 px');
+  await page.goto('/#/nota/n1');
+  await page.locator('.janela-nota').getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Salvar como modelo…' }).click();
+  await check('Salvar como modelo');
+});

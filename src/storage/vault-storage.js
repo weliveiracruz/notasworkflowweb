@@ -15,6 +15,9 @@ import { CATALOG_FILE_NAMES } from '../core/catalog-files.js';
 import {
   PROJECTS_DIR, PROJECTS_CONTROL, PROJECTS_BACKUP, PROJECT_MARKER, PROJECT_ROOT_FILES, readProjects, buildProjectsLayout, removableProjectIds,
 } from '../core/project-vault.js';
+import {
+  TEMPLATES_DIR, TEMPLATES_CONTROL, TEMPLATES_BACKUP, readTemplates, buildTemplatesLayout, removableTemplateIds,
+} from '../core/template-vault.js';
 
 export const LEGACY_FILE = 'notas-workflow-web.json';
 const TOO_BIG = Symbol('grande');
@@ -45,6 +48,12 @@ export function isProjectFile(path) {
   if (parts.some((p) => !p || p.startsWith('.') || p.startsWith('~$'))) return false;
   if (parts.length === 1) return PROJECT_ROOT_FILES.has(parts[0]);
   return parts.length === 2 && /\.md$/i.test(parts[1]);
+}
+
+/** Arquivos da área Modelos: um .md por modelo, sem subpastas, e o controle. */
+export function isTemplateFile(path) {
+  if (path.includes('/') || path.startsWith('.') || path.startsWith('~$')) return false;
+  return path === TEMPLATES_CONTROL || /\.md$/i.test(path);
 }
 
 /** O que muda entre a pasta notas e a pasta pessoas. */
@@ -98,6 +107,19 @@ export const PROJECTS_FORMAT = {
     releases: new Set((data.releases || []).map((x) => x.id)),
     sprints: new Set((data.sprints || []).map((x) => x.id)),
   }),
+};
+
+export const TEMPLATES_FORMAT = {
+  dir: TEMPLATES_DIR,
+  control: TEMPLATES_CONTROL,
+  backup: TEMPLATES_BACKUP,
+  legacy: false,
+  isFile: isTemplateFile,
+  read: readTemplates,
+  build: buildTemplatesLayout,
+  removable: removableTemplateIds,
+  always: (name, p) => p === TEMPLATES_CONTROL,
+  prevOf: (data) => ({ templateIds: new Set((data.templates || []).map((x) => x.id)) }),
 };
 
 function signature(files) {
@@ -500,34 +522,36 @@ const PEOPLE_KINDS = new Set(['person', 'annotation', 'squad', 'role', 'cargo', 
 const PROJECT_KINDS = new Set(['project', 'projectNote', 'release', 'sprint']);
 const PROJECT_LISTS = ['projects', 'projectNotes', 'releases', 'sprints'];
 const CATALOGS = ['squads', 'roles', 'cargos', 'levels', 'companies'];
-const join = (a, b, c = null) => (c
-  ? { exists: true, mtime: hash(`${a.mtime}|${b.mtime}|${c.mtime}`), size: a.size + b.size + c.size }
-  : { exists: true, mtime: hash(`${a.mtime}|${b.mtime}`), size: a.size + b.size });
-const onlyNotes = (k) => !PEOPLE_KINDS.has(k) && !PROJECT_KINDS.has(k);
+const join = (...parts) => {
+  const list = parts.filter(Boolean);
+  return { exists: true, mtime: hash(list.map((s) => s.mtime).join('|')), size: list.reduce((n, s) => n + s.size, 0) };
+};
+const onlyNotes = (k) => !PEOPLE_KINDS.has(k) && !PROJECT_KINDS.has(k) && k !== 'template';
 
 /**
  * Notas (notas/) e Pessoas (pessoas/) com a mesma interface de um armazenamento só. Pessoas e
  * anotações, as marcas de exclusão delas e as anotações na Lixeira ficam só em pessoas/.
  */
 export class VaultSet {
-  constructor({ kind, label, notesBackend, peopleBackend, projectsBackend }) {
+  constructor({ kind, label, notesBackend, peopleBackend, projectsBackend, templatesBackend }) {
     this.kind = kind;
     this.label = label;
     this.vault = true;
     this.notes = new VaultStorage(notesBackend, { kind, label, format: NOTES_FORMAT });
     this.people = new VaultStorage(peopleBackend, { kind, label, format: PEOPLE_FORMAT });
     this.projects = projectsBackend ? new VaultStorage(projectsBackend, { kind, label, format: PROJECTS_FORMAT }) : null;
+    this.templates = templatesBackend ? new VaultStorage(templatesBackend, { kind, label, format: TEMPLATES_FORMAT }) : null;
   }
 
   static fs(dir, label) {
     return new VaultSet({
-      kind: 'fs', label, notesBackend: new FsVaultBackend(dir, NOTES_FORMAT), peopleBackend: new FsVaultBackend(dir, PEOPLE_FORMAT), projectsBackend: new FsVaultBackend(dir, PROJECTS_FORMAT),
+      kind: 'fs', label, notesBackend: new FsVaultBackend(dir, NOTES_FORMAT), peopleBackend: new FsVaultBackend(dir, PEOPLE_FORMAT), projectsBackend: new FsVaultBackend(dir, PROJECTS_FORMAT), templatesBackend: new FsVaultBackend(dir, TEMPLATES_FORMAT),
     });
   }
 
   static server(token, origin = '', label = 'servidor local') {
     return new VaultSet({
-      kind: 'server', label, notesBackend: new ServerVaultBackend(token, origin, NOTES_FORMAT), peopleBackend: new ServerVaultBackend(token, origin, PEOPLE_FORMAT), projectsBackend: new ServerVaultBackend(token, origin, PROJECTS_FORMAT),
+      kind: 'server', label, notesBackend: new ServerVaultBackend(token, origin, NOTES_FORMAT), peopleBackend: new ServerVaultBackend(token, origin, PEOPLE_FORMAT), projectsBackend: new ServerVaultBackend(token, origin, PROJECTS_FORMAT), templatesBackend: new ServerVaultBackend(token, origin, TEMPLATES_FORMAT),
     });
   }
 
@@ -535,12 +559,12 @@ export class VaultSet {
     const a = this.notes.lastWrite || { written: 0, removed: 0 };
     const b = this.people.lastWrite || { written: 0, removed: 0 };
     const c = (this.projects && this.projects.lastWrite) || { written: 0, removed: 0 };
-    return { written: a.written + b.written + c.written, removed: a.removed + b.removed + c.removed, people: b, projects: c };
+    const d = (this.templates && this.templates.lastWrite) || { written: 0, removed: 0 };
+    return { written: a.written + b.written + c.written + d.written, removed: a.removed + b.removed + c.removed + d.removed, people: b, projects: c, templates: d };
   }
 
   async stat() {
-    const [a, b, c] = await Promise.all([this.notes.stat(), this.people.stat(), this.projects ? this.projects.stat() : null]);
-    return join(a, b, c);
+    return join(...await Promise.all([this.notes, this.people, this.projects, this.templates].map((v) => (v ? v.stat() : null))));
   }
 
   /** Liga o cache do navegador desta pasta (FileCache), se der para saber com certeza qual é a pasta. */
@@ -563,6 +587,7 @@ export class VaultSet {
     this.notes.cache = cache;
     this.people.cache = cache;
     if (this.projects) this.projects.cache = cache;
+    if (this.templates) this.templates.cache = cache;
   }
 
   /** Abre pelo cache do navegador (sem ler a pasta). null se não houver cache desta pasta. */
@@ -572,7 +597,8 @@ export class VaultSet {
     if (!n) return null;
     const p = await this.people.loadCached();
     const j = this.projects ? await this.projects.loadCached() : null;
-    return this.combine(n, p, j, { cached: true, timing: n.timing });
+    const m = this.templates ? await this.templates.loadCached() : null;
+    return this.combine(n, p, j, m, { cached: true, timing: n.timing });
   }
 
   async load() {
@@ -580,26 +606,29 @@ export class VaultSet {
     if (!n) return null;
     const p = await this.people.load();
     const j = this.projects ? await this.projects.load() : null;
-    return this.combine(n, p, j);
+    const m = this.templates ? await this.templates.load() : null;
+    return this.combine(n, p, j, m);
   }
 
-  combine(n, p, j = null, extra = {}) {
+  combine(n, p, j = null, m = null, extra = {}) {
     const pd = p ? p.data : { people: [], annotations: [], deleted: [], trash: [] };
     const jd = j ? j.data : { deleted: [], trash: [] };
+    const md = m ? m.data : { templates: [], deleted: [] };
     const data = {
       ...n.data,
+      templates: md.templates,
       people: pd.people,
       annotations: pd.annotations,
       ...Object.fromEntries(CATALOGS.map((k) => [k, pd[k] || []])),
       ...Object.fromEntries(PROJECT_LISTS.map((k) => [k, jd[k] || []])),
-      deleted: [...(n.data.deleted || []), ...pd.deleted, ...(jd.deleted || [])],
+      deleted: [...(n.data.deleted || []), ...pd.deleted, ...(jd.deleted || []), ...md.deleted],
       trash: [...(n.data.trash || []), ...pd.trash, ...(jd.trash || [])],
     };
     return {
       data,
-      stamp: join(n.stamp, p ? p.stamp : signature([]), this.projects ? (j ? j.stamp : signature([])) : null),
+      stamp: join(n.stamp, p ? p.stamp : signature([]), this.projects ? (j ? j.stamp : signature([])) : null, this.templates ? (m ? m.stamp : signature([])) : null),
       migrated: n.migrated,
-      vanished: [...(n.vanished || []), ...((p && p.vanished) || []), ...((j && j.vanished) || [])],
+      vanished: [...(n.vanished || []), ...((p && p.vanished) || []), ...((j && j.vanished) || []), ...((m && m.vanished) || [])],
       ...extra,
     };
   }
@@ -612,6 +641,7 @@ export class VaultSet {
     delete notesSnap.annotations;
     for (const k of CATALOGS) delete notesSnap[k];
     for (const k of PROJECT_LISTS) delete notesSnap[k];
+    delete notesSnap.templates;
     const peopleSnap = {
       people: snap.people || [],
       annotations: snap.annotations || [],
@@ -624,25 +654,31 @@ export class VaultSet {
       deleted: deleted.filter((t) => PROJECT_KINDS.has(t.kind)),
       trash: trash.filter((e) => PROJECT_KINDS.has(e.kind)),
     };
-    return { notesSnap, peopleSnap, projectsSnap };
+    const templatesSnap = { templates: snap.templates || [], deleted: deleted.filter((t) => t.kind === 'template') };
+    return { notesSnap, peopleSnap, projectsSnap, templatesSnap };
   }
 
   async saveSnapshot(snap) {
-    const { notesSnap, peopleSnap, projectsSnap } = this.split(snap);
+    const { notesSnap, peopleSnap, projectsSnap, templatesSnap } = this.split(snap);
     const a = await this.notes.saveSnapshot(notesSnap);
-    // As pastas pessoas/ e projetos/ só nascem no primeiro cadastro.
+    // As pastas pessoas/, projetos/ e modelos/ só nascem no primeiro cadastro.
     const any = peopleSnap.people.length || peopleSnap.annotations.length || CATALOGS.some((k) => peopleSnap[k].length) || this.people.records.size;
     const b = any ? await this.people.saveSnapshot(peopleSnap) : signature([]);
-    if (!this.projects) return join(a, b);
-    const anyProject = PROJECT_LISTS.some((k) => projectsSnap[k].length) || this.projects.records.size;
-    const c = anyProject ? await this.projects.saveSnapshot(projectsSnap) : signature([]);
-    return join(a, b, c);
+    let c = null;
+    if (this.projects) {
+      const anyProject = PROJECT_LISTS.some((k) => projectsSnap[k].length) || this.projects.records.size;
+      c = anyProject ? await this.projects.saveSnapshot(projectsSnap) : signature([]);
+    }
+    let d = null;
+    if (this.templates) d = templatesSnap.templates.length || this.templates.records.size ? await this.templates.saveSnapshot(templatesSnap) : signature([]);
+    return join(a, b, c, d);
   }
 
   async backup() {
     await this.notes.backup();
     if (this.people.records.size) await this.people.backup();
     if (this.projects && this.projects.records.size) await this.projects.backup();
+    if (this.templates && this.templates.records.size) await this.templates.backup();
   }
 
   loadBackup() {

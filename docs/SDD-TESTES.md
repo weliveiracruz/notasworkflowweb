@@ -95,6 +95,17 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-LISTA, CONFIG | Tela Notas com Mostrar mais; intervalo e atalhos configuráveis |
 | FUN-MODO-A, MODO-C | Pasta escolhida pelo navegador; só o navegador |
 
+### Modelos de nota (MOD, FUN-MO, ACE-MO)
+
+| ID | Caso |
+| --- | --- |
+| MOD-01, 02 | Salvar, substituir, renomear, excluir e desfazer; a nota criada é uma cópia; nota vazia e nome repetido recusados |
+| MOD-03 | `.md` do modelo: ida e volta, nomes iguais no disco, arquivo novo, copiado e apagado por fora |
+| MOD-04, 05 | Mesclagem entre computadores; exportar e importar dados |
+| MOD-06, 07 | Pasta `modelos/` pelo servidor local: criada só no primeiro modelo, edição por fora, caminhos recusados |
+| FUN-MO-01 a 03 | Salvar e usar só com o teclado; substituir; tela Modelos |
+| ACE-MO | axe, alvos de 24 px e 320 px na tela e nas janelas |
+
 ### Acessibilidade (ACE)
 
 | ID | Caso |

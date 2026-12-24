@@ -7,6 +7,7 @@ import {
 } from './model.js';
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
+import { installTemplates } from './templates.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
 
 export class StoreError extends Error {}
@@ -28,7 +29,7 @@ export class NotesStore {
     if (!this.data.people) this.data.people = [];
     if (!this.data.annotations) this.data.annotations = [];
     for (const k of CATALOG_KEYS) if (!this.data[k]) this.data[k] = [];
-    for (const k of ['projects', 'projectNotes', 'releases', 'sprints']) if (!this.data[k]) this.data[k] = [];
+    for (const k of ['projects', 'projectNotes', 'releases', 'sprints', 'templates']) if (!this.data[k]) this.data[k] = [];
     this.reindex();
     this.version = (this.version || 0) + 1;
   }
@@ -121,11 +122,13 @@ export class NotesStore {
 
   // ---- notas ----------------------------------------------------------------------------
 
-  createNote({ title, laneId = 'todo', notebookId = null, folderId = null, content = '' }) {
+  createNote({ title, laneId = 'todo', notebookId = null, folderId = null, content = '', tasks = [] }) {
     const t = cleanText(title, MAX_TITLE);
     if (!t) throw new StoreError('O título não pode ficar vazio.');
     const place = this.validPlace({ notebookId, folderId });
-    const note = makeNote({ title: t, laneId, ...place, content, now: this.clock(), device: this.device });
+    // Nota criada em Concluído não fica com tarefa aberta.
+    const list = laneId === 'done' ? tasks.map((x) => ({ ...x, done: true })) : tasks;
+    const note = makeNote({ title: t, laneId, ...place, content, tasks: list, now: this.clock(), device: this.device });
     this.data.notes.push(note);
     this.noteById.set(note.id, note);
     this.emit({ type: 'note-created', ids: [note.id], lanes: [note.laneId] });
@@ -608,6 +611,7 @@ export class NotesStore {
       projectNotes: this.data.projectNotes || [],
       releases: this.data.releases || [],
       sprints: this.data.sprints || [],
+      templates: this.data.templates || [],
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,
@@ -620,6 +624,7 @@ export class NotesStore {
     for (const a of this.data.annotations) m.set(a.id, a.updatedAt);
     for (const a of this.data.projectNotes || []) m.set(a.id, a.updatedAt);
     for (const p of this.data.projects || []) m.set(p.id, p.updatedAt);
+    for (const t of this.data.templates || []) m.set(t.id, t.updatedAt);
     return m;
   }
 }
@@ -627,3 +632,4 @@ export class NotesStore {
 installPeople(NotesStore, StoreError);
 installCatalogs(NotesStore, StoreError);
 installProjects(NotesStore, StoreError);
+installTemplates(NotesStore, StoreError);

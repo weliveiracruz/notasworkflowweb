@@ -36,6 +36,7 @@ ARQUIVOS DESTA PASTA
     _squads.md _papeis.md _cargos.md _niveis.md _empresas.md
                             os cadastros, um item por linha (dá para editar)
     _controle.json ........ Lixeira das anotações e exclusões (não apague)
+- modelos/ ................ os modelos de nota, um .md por modelo (criada no primeiro)
 - notas-workflow-web.json . notas da versão anterior: na primeira abertura viram
                             arquivos .md (o .json fica como está)
 - fonte/ .................. código-fonte, testes e relatórios

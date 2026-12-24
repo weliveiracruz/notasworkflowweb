@@ -12,7 +12,7 @@ import { attachRichPaste } from '../richText.js';
 import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dates.js';
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
-import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow } from '../actions.js';
+import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow, saveTemplateFlow } from '../actions.js';
 import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
@@ -309,6 +309,7 @@ export function renderEditor(ctx, main, params, noteId) {
     items: () => [
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
+      { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
       { label: 'Exportar esta nota…', action: () => { commit(); ctx.exportNote(noteId); } },
       { label: 'Excluir esta nota…', action: async () => { commit(); const n = store.getNote(noteId); if (n && await deleteNoteFlow(ctx, n)) ctx.backFromNote(noteId, { deleted: true, original }); } },
     ],

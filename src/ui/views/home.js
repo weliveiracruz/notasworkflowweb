@@ -266,6 +266,7 @@ export function renderHome(ctx, main) {
     title: 'Home',
     count: shownCount,
     update(change) {
+      if (change && change.type === 'templates-changed') return; // os modelos não aparecem aqui
       if (change && change.type === 'places-changed') cards.clear(); // locais mudaram de nome
       if (change && change.type === 'external') {
         // Mudanças de outro computador: uma coluna por tarefa, sem travar a tela.

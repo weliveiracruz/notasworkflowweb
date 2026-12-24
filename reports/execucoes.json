@@ -1283,5 +1283,60 @@
         "resumo": "found 0 vulnerabilities"
       }
     ]
+  },
+  {
+    "versao": "2.0.0",
+    "inicio": "2026-12-24T04:43:55.653Z",
+    "duracaoS": 166,
+    "nota": "",
+    "rapido": true,
+    "ok": true,
+    "suites": [
+      {
+        "suite": "Build",
+        "ok": true,
+        "seconds": 0.1
+      },
+      {
+        "suite": "Unidade (UNI)",
+        "ok": true,
+        "seconds": 5.3,
+        "passed": 128,
+        "failed": 0,
+        "coverage": 98.73,
+        "coreLines": 0
+      },
+      {
+        "suite": "Funcional (FUN)",
+        "ok": true,
+        "seconds": 107.6,
+        "passed": 100,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Acessibilidade (ACE)",
+        "ok": true,
+        "seconds": 48.7,
+        "passed": 48,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Segurança (SEG)",
+        "ok": true,
+        "seconds": 4,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Dependências (npm audit)",
+        "ok": true,
+        "seconds": 0.3,
+        "failed": 0,
+        "resumo": "found 0 vulnerabilities"
+      }
+    ]
   }
 ]
