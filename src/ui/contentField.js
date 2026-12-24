@@ -133,5 +133,5 @@ export function labelledField(ctx, label, opts) {
   const name = h('label', { for: id, id: `${id}-r` }, label);
   const field = contentField(ctx, { id, labelledBy: name.id, ...opts });
   name.addEventListener('click', () => field.focus());
-  return { field, el: h('div', { class: 'campo' }, name, field.hint, field.tools, field.el) };
+  return { field, el: h('div', { class: 'campo' }, name, field.hint, field.el, field.tools) };
 }

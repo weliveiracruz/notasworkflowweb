@@ -175,7 +175,7 @@ export async function createNote(page, title, { laneLabel } = {}) {
   if (laneLabel) await novo.locator('select').selectOption({ label: laneLabel });
   await novo.locator('button[type="submit"]').click();
   await expect(novo).toHaveCount(0);
-  await expect(page.locator('textarea.campo-conteudo')).toBeFocused();
+  await expect(page.locator('.campo-conteudo')).toBeFocused();
 }
 
 /** Fecha a janela da nota com Esc e espera ela sumir (o que inclui gravar o pendente). */

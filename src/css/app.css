@@ -613,7 +613,7 @@ main p, .janela p, .dica { max-width: 38em; }
 .anexo-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-1); }
 
 /* Campo de conteúdo que mostra a formatação */
-.conteudo-ferramentas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: 0 0 var(--esp-2); }
+.conteudo-ferramentas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-2) 0; }
 .menu-envoltorio[hidden] { display: none; }
 .campo-formatado {
   position: relative; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-font-variant-ligatures: none; font-variant-ligatures: none;

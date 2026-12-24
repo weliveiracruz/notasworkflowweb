@@ -74,7 +74,7 @@ test('FUN-AC-02 sem pessoas: célula com 0 e sem acordeão; incluir uma pessoa c
   await page.goto('/#/pessoas/squads');
   await expect(row(page, 'Vazio').locator('summary')).toHaveText('1 pessoa no squad Vazio');
   await row(page, 'Vazio').locator('summary').click();
-  await expect(row(page, 'Vazio').getByRole('link')).toHaveText(['Davi Reis']);
+  await expect(row(page, 'Vazio').locator('.col-pessoas').getByRole('link')).toHaveText(['Davi Reis']);
 });
 
 test('FUN-AC-03 com o acordeão aberto, incluir, mudar de squad e arquivar atualizam o número e a lista; continua aberto e o foco fica', async ({ page }) => {
@@ -87,7 +87,7 @@ test('FUN-AC-03 com o acordeão aberto, incluir, mudar de squad e arquivar atual
     const summary = row(page, item).locator('summary');
     await summary.focus();
     await page.keyboard.press('Enter');
-    const links = row(page, item).getByRole('link');
+    const links = row(page, item).locator('.col-pessoas').getByRole('link');
     await expect(links).toHaveText(['Ana Souza', 'Carla Dias']);
     // Incluir (outra pessoa chega por outro computador ou por outra aba).
     await page.evaluate(([f, v]) => window.__nww.store.createPerson({ name: 'Eva Melo', [f]: v }), [field, item]);

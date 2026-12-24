@@ -1320,7 +1320,7 @@ test('FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marc
   // Sem tarefas: a seção não aparece; o botão fica entre Inserir documento… e Mais ações.
   await expect(dlg.locator('section.tarefas')).toBeHidden();
   const order = await dlg.locator('.formulario-nota > .linha-botoes').first().locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
-  expect(order.slice(order.indexOf('Inserir documento…'), order.indexOf('Inserir documento…') + 3)).toEqual(['Inserir documento…', 'Nova tarefa', 'Mais ações']);
+  expect(order.slice(order.indexOf('Inserir documento…'), order.indexOf('Inserir documento…') + 4)).toEqual(['Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações']);
   await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
   const field = dlg.getByRole('textbox', { name: 'Nova tarefa' });
   await expect(field).toBeFocused();

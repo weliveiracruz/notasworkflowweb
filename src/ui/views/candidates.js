@@ -385,7 +385,7 @@ function renderCandidate(ctx, main, id) {
   }
   main.replaceChildren(back, h1, info,
     h('section', { class: 'cartao-secao', 'aria-labelledby': 'candidato-entrevista' },
-      h('h2', { id: 'candidato-entrevista' }, 'Anotações da entrevista'), text.hint, text.tools, text.el, status));
+      h('h2', { id: 'candidato-entrevista' }, 'Anotações da entrevista'), text.hint, text.el, text.tools, status));
   paint();
   return {
     title: get().name,

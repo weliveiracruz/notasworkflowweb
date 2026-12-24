@@ -264,14 +264,14 @@ test('ACE-10 ordem de tabulação da nota (2.4.3) e foco visível (2.4.7)', asyn
   await createNote(page, 'Ordem');
   await page.locator('input.campo-titulo').focus();
   const order = [];
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const info = await activeInfo(page);
     order.push(info.tag === 'TEXTAREA' ? 'Conteúdo' : info.className.includes('campo-titulo') ? 'Título' : info.tag === 'SELECT' ? 'Status' : info.text || info.tag);
     const ring = await page.evaluate(() => { const st = getComputedStyle(document.activeElement); return parseFloat(st.outlineWidth) >= 2 || st.boxShadow !== 'none'; });
     expect(ring, `foco visível em ${order[order.length - 1]}`).toBe(true);
     await page.keyboard.press('Tab');
   }
-  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Visualizar', 'Inserir documento…', 'Nova tarefa', 'Mais ações', 'Fechar']);
+  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Editar marcação', 'Visualizar', 'Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações', 'Fechar']);
 });
 
 test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async ({ page }) => {
@@ -382,7 +382,7 @@ test('ACE-18 campo Conteúdo da nota: ao receber o foco, o leitor de tela fala s
   await expect(content).toHaveAccessibleDescription('');
   for (const attr of ['aria-describedby', 'aria-description', 'aria-label', 'title', 'placeholder']) expect(await content.getAttribute(attr), attr).toBeNull();
   // A dica de marcação continua na tela, logo depois do campo
-  await expect(content.locator('xpath=following-sibling::p[contains(@class, "dica")]')).toContainText('Marcação');
+  await expect(page.locator('.janela-nota .campo > p.dica')).toContainText('Marcação');
 });
 
 test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o nome do campo; os resultados continuam anunciados', async ({ page, browserName }) => {
