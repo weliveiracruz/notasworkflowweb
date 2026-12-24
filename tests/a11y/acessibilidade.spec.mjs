@@ -930,3 +930,34 @@ test('ACE-ANX anexos: axe, alvos de 24 px e 320 px', async ({ page }) => {
     expect(await page.evaluate(() => { const d = document.querySelector('.janela-nota'); return d.scrollWidth - d.clientWidth; })).toBeLessThanOrEqual(0);
   }
 });
+
+test.describe('com o campo que mostra a formatação (o padrão)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('ACE-EDT editor formatado, menu Tabela, Linkar nota e seções de links: axe, elementos de verdade, 24 px e 320 px, claro e escuro', async ({ page }) => {
+    seed({ notes: [{ id: 'n1', title: 'Ata', content: '<h2>Decisões</h2><ul><li><p>um</p></li><li><p>dois</p></li></ul><table><thead><tr><th>Coluna A</th><th>Coluna B</th></tr></thead><tbody><tr><td>1</td><td>palavra bem compridaaaaaaaaaaaaaaaaaaaa</td></tr></tbody></table><p>Ver <a href="nota:n2">Kickoff</a></p>' }, { id: 'n2', title: 'Kickoff', content: '<p><a href="nota:n1">ata</a></p>' }] });
+    await openApp(page);
+    const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+    for (const [w, scheme] of [[1280, 'light'], [320, 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: w, height: 800 });
+      await page.goto('/#/');
+      await page.goto('/#/nota/n1?foco=conteudo');
+      const f = page.locator('.janela-nota').getByRole('textbox', { name: 'Conteúdo' });
+      await expect(f).toBeFocused();
+      // O leitor de tela encontra título, lista e tabela dentro do campo.
+      await expect(f.getByRole('heading', { level: 2, name: 'Decisões' })).toHaveCount(1);
+      await expect(f.getByRole('listitem')).toHaveCount(2);
+      await expect(f.getByRole('columnheader', { name: 'Coluna A' })).toHaveCount(1);
+      await check(`Editor ${w}`);
+      await f.locator('td').first().click();
+      await page.locator('.janela-nota').getByRole('button', { name: 'Tabela', exact: true }).click();
+      await expect(page.getByRole('menuitem')).toHaveText(['Incluir linha acima', 'Incluir linha abaixo', 'Incluir coluna antes', 'Incluir coluna depois', 'Excluir linha', 'Excluir coluna', 'Excluir tabela']);
+      await check(`Menu Tabela ${w}`);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Linkar nota…' }).click();
+      await check(`Linkar nota ${w}`);
+      await page.keyboard.press('Escape');
+      expect(await page.evaluate(() => { const d = document.querySelector('.janela-nota'); return d.scrollWidth - d.clientWidth; }), `${w}`).toBeLessThanOrEqual(0);
+    }
+  });
+});

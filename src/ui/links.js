@@ -80,9 +80,9 @@ export function pickNoteDialog(ctx, { title = 'Linkar nota', exceptId = null } =
 export function linksSection(ctx, noteId, { field, open, commit, fallback }) {
   const { store } = ctx;
   const out = h('ul', { class: 'lista-tarefas', 'aria-labelledby': 'nota-links' });
-  const outSec = h('section', { class: 'tarefas', 'aria-labelledby': 'nota-links' }, h('h3', { id: 'nota-links' }, 'Notas linkadas'), out);
+  const outSec = h('section', { class: 'secao-nota', 'aria-labelledby': 'nota-links' }, h('h3', { id: 'nota-links' }, 'Notas linkadas'), out);
   const back = h('ul', { class: 'lista-tarefas', 'aria-labelledby': 'nota-citada' });
-  const backSec = h('section', { class: 'tarefas', 'aria-labelledby': 'nota-citada' }, h('h3', { id: 'nota-citada' }, 'Citada em'), back);
+  const backSec = h('section', { class: 'secao-nota', 'aria-labelledby': 'nota-citada' }, h('h3', { id: 'nota-citada' }, 'Citada em'), back);
   const section = h('div', {}, outSec, backSec);
   let last = null;
 

@@ -439,7 +439,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 /* Menu Ações dentro das tabelas: fixo na tela para não sair cortado pela rolagem da tabela */
 .menu.menu-fixo { position: fixed; overflow-y: auto; }
 /* ---- tarefas dentro da nota ---- */
-.tarefas { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
+.tarefas, .secao-nota { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
 .tarefas-titulo { font-size: var(--texto-lg); line-height: 1.4; margin-bottom: var(--esp-2); }
 .lista-tarefas { list-style: none; margin: 0; padding: 0; }
 .tarefa { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-3); min-height: 3rem; border-bottom: 1px solid var(--cor-borda); }
@@ -453,8 +453,8 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .tarefa-nova .dica { flex-basis: 100%; margin: var(--esp-1) 0 0; }
 .cartao-tarefas { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
 .lista-tarefas-abertas { margin: 0 0 var(--esp-3); max-height: 14rem; overflow: auto; }
-@media (max-width: 47.99rem) { .tarefas { padding: var(--esp-3) var(--esp-4); } }
-@media (forced-colors: active) { .tarefas { border: 2px solid CanvasText; } }
+@media (max-width: 47.99rem) { .tarefas, .secao-nota { padding: var(--esp-3) var(--esp-4); } }
+@media (forced-colors: active) { .tarefas, .secao-nota { border: 2px solid CanvasText; } }
 /* ---- vencimento ---- */
 @media (min-width: 64rem) { .cartoes-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-4); } }
 .cartao-resumo-vencimento .icone { color: var(--cor-erro); }
@@ -639,3 +639,5 @@ main p, .janela p, .dica { max-width: 38em; }
 .lista-notas-busca { list-style: none; margin: 0 0 var(--esp-4); padding: 0; max-height: 50vh; overflow: auto; }
 .lista-notas-busca .botao { width: 100%; justify-content: flex-start; text-align: start; white-space: normal; flex-wrap: wrap; }
 .nota-achada { font-weight: 700; overflow-wrap: anywhere; }
+.campo-formatado a, .visualizacao a { padding-block: 3px; }
+.tarefa .linha-texto a { display: inline-block; min-height: 24px; line-height: 24px; }

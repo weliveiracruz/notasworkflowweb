@@ -16,7 +16,7 @@ export function attachmentsSection(ctx, noteId, { beforeChange, fallback }) {
   const { store } = ctx;
   const heading = h('h3', { id: 'nota-anexos' });
   const list = h('ul', { class: 'lista-tarefas' });
-  const section = h('section', { class: 'tarefas', 'aria-labelledby': 'nota-anexos' }, heading, list);
+  const section = h('section', { class: 'secao-nota', 'aria-labelledby': 'nota-anexos' }, heading, list);
   const input = h('input', { type: 'file', multiple: true, hidden: true });
   let missing = new Set();
   let painted = null; // a lista que está na tela

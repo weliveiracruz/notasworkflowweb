@@ -106,6 +106,23 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-MO-01 a 03 | Salvar e usar só com o teclado; substituir; tela Modelos |
 | ACE-MO | axe, alvos de 24 px e 320 px na tela e nas janelas |
 
+### Notas de 24/12/2026 (Pessoas, Projetos, anexos, links e editor)
+
+| ID | Caso |
+| --- | --- |
+| FUN-NAV-01, 02 | Só neste navegador: todas as listas voltam ao recarregar, e a exportação continua sem elas; links internos na mesma janela, também por file:// |
+| TIP-01 a 09, FUN-TIP-01, 02, ACE-TIP | Tipos de anotação: listas separadas, arquivos antigos iguais, criar, renomear, excluir, filtros, contagem, cópia |
+| BAN-01, FUN-BAN-01 | Busca nas anotações: acentos, frase, filtros, foco, 5 mil em até 50 ms, busca do topo sem Pessoas |
+| AGE-01 a 06, FUN-AGE-01, 02, ACE-AGE | Próxima conversa: arquivos, encerrar, cancelar, adiados, mesclagem, privacidade |
+| NIV-01 a 07, FUN-NIV-01, ACE-NIV | Expectativas por cargo e nível, situação, exemplos, mudança de nível, edição por fora |
+| CAN-01 a 08, FUN-CAN-01, 02, ACE-CAN | Candidatos: etapas, contratar e desfazer, repetidos, busca, exclusão de vez, privacidade |
+| EML-01, 02, FUN-EML-01, 02 | E-mail: HTML com estilo na marca, assunto, nota vazia, cópia negada |
+| ANX-01 a 06, FUN-ANX-01, 02, SEG-ANX, ACE-ANX | Anexos: seção no .md, limpeza só com certeza, pasta, servidor e navegador, caminhos e tipos recusados |
+| LNK-01 a 04, FUN-LNK-01, 02 | Links: ida e volta, endereços hostis, citada em com 50 mil notas, Lixeira, voltar para a nota anterior |
+| EDT-01 a 04, FUN-EDT-01 a 06, ACE-EDT, PERF-EDT | Editor: 4 mil textos sorteados e os documentos do projeto sem nenhuma diferença, digitar, tabelas, colar, alternar, 1 MB |
+
+Os testes de antes do editor rodam com Editar marcação ligado (`playwright.config.mjs`); o padrão novo é testado em `editor.spec.mjs`.
+
 ### Acessibilidade (ACE)
 
 | ID | Caso |

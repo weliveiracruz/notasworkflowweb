@@ -34,10 +34,11 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#modelos">Modelos de nota</a></li>
+<li><a href="#anexos">Anexos, links e e-mail</a></li>
 <li><a href="#nota">A janela da nota</a></li>
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
 <li><a href="#organizar">Pastas e cadernos (na tela Notas)</a></li>
-<li><a href="#pessoas">Pessoas: o time, cadernos e anotações</a></li>
+<li><a href="#pessoas">Pessoas: o time, cadernos, anotações, próxima conversa, níveis e candidatos</a></li>
 <li><a href="#projetos">Projetos: ideias, acompanhamento e anotações</a></li>
 <li><a href="#busca">Buscar</a></li>
 <li><a href="#lixeira">Lixeira e desfazer</a></li>
@@ -172,6 +173,19 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Cada modelo é um arquivo <code>.md</code> na pasta <code>modelos</code>, ao lado de <code>notas</code>, e pode ser editado num editor de texto.</li>
 </ul>
 
+<h2 id="anexos">Anexos, links e e-mail</h2>
+<h3>Anexar arquivos</h3>
+<p><strong>Mais ações</strong> &gt; <strong>Anexar arquivo…</strong> copia um ou mais arquivos para a nota (o original fica onde estava). A seção <strong>Anexos</strong> aparece depois das Tarefas, com <strong>Abrir</strong>, <strong>Renomear</strong> (<kbd>F2</kbd>) e <strong>Remover</strong> (<kbd>Delete</kbd>, com Desfazer).</p>
+<ul>
+<li>Abrir baixa uma cópia pelo navegador; abra pela lista de downloads. A ferramenta nunca mostra nem executa o arquivo.</li>
+<li>Até 50 MB por arquivo. Acima de 10 MB, um aviso lembra que a sincronização demora. Programas e scripts não são aceitos.</li>
+<li>Os arquivos ficam na pasta <code>anexos</code>, ao lado de <code>notas</code>. Se um ainda não sincronizou ou foi apagado por fora, a linha diz.</li>
+<li>Com a nota na Lixeira, os anexos continuam guardados; saem quando ela é apagada de vez.</li>
+</ul>
+<h3>Linkar uma nota em outra</h3>
+<p><strong>Linkar nota…</strong> abre uma busca: digite, seta para baixo e <kbd>Enter</kbd>. O link entra onde estava o cursor, com o título; um trecho selecionado vira o texto do link. Abaixo do Conteúdo, <strong>Notas linkadas</strong> abre cada uma, e fechar volta para a primeira. Na nota citada aparece <strong>Citada em</strong>. Renomear ou mover não quebra o link. No campo que mostra a formatação, <kbd>Ctrl+Enter</kbd> em cima do link também abre.</p>
+<h3>Enviar por e-mail</h3>
+<p><strong>Mais ações</strong> &gt; <strong>Enviar por e-mail…</strong> copia a nota formatada e abre uma mensagem nova com o título no assunto: cole com <kbd>Ctrl+V</kbd>. <strong>Copiar como texto formatado</strong> só copia. As tarefas vão no fim, com “Concluída” ou “Aberta”. A ferramenta nunca envia nada sozinha.</p>
 <h2 id="nota">A janela da nota</h2>
 <p>A nota abre numa janela por cima da tela de onde veio, com o título da nota como nome da janela. Campos, na ordem: Título, Local, Status, barra Formatação, Conteúdo, Visualizar, Inserir documento…, Mais ações (salvar como modelo, exportar, excluir e outras), Situação do salvamento e Fechar. <kbd>Esc</kbd>, de qualquer campo, salva e fecha a janela; o botão Fechar e o Voltar do navegador fazem o mesmo. O foco volta para a nota na lista de onde ela foi aberta. Com a nota aberta, <kbd>Ctrl+Shift+B</kbd> fecha a nota e vai para a busca.</p>
 <h3>Salvamento automático</h3>
@@ -184,6 +198,13 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <p>Se você muda o status ou o local de uma nota e volta, o foco vai para a próxima nota da mesma coluna. Assim dá para tratar uma coluna em sequência.</p>
 
 <h2 id="formatacao">Formatação do conteúdo</h2>
+<p>O campo Conteúdo mostra a formatação enquanto você escreve: título é título, lista é lista e tabela é tabela, também para o leitor de tela. A marcação continua valendo: <code>## </code>, <code>- </code>, <code>1. </code>, <code>&gt; </code> e <code>**texto**</code> viram formatação na hora, e <kbd>Ctrl+Z</kbd> desfaz a conversão.</p>
+<ul>
+<li><kbd>Tab</kbd> sai do campo. Dentro de uma tabela, vai para a próxima célula e, na última, sai da tabela. <kbd>Esc</kbd> salva e fecha.</li>
+<li>O botão <strong>Tabela</strong> inclui uma tabela ou, dentro de uma, inclui e exclui linhas e colunas. A primeira linha é sempre o cabeçalho.</li>
+<li><strong>Editar marcação</strong> volta para o campo de texto simples, com os sinais à mostra. A escolha fica lembrada neste computador e vale também para as anotações de Pessoas e Projetos.</li>
+<li>Abrir uma nota nunca muda o arquivo: só o que for editado é gravado.</li>
+</ul>
 <table>
 <caption>Marcação leve</caption>
 <thead><tr><th scope="col">Digite</th><th scope="col">Para ter</th></tr></thead>
@@ -230,6 +251,15 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <p>Nas telas <strong>Squads</strong>, <strong>Cargos</strong> e <strong>Empresas</strong>, a coluna <strong>Pessoas</strong> mostra o número (“2 pessoas”) num acordeão. Acione com <kbd>Enter</kbd>, <kbd>Espaço</kbd> ou o mouse para abrir e ver quem são, em ordem alfabética, com o papel (em Squads), o nível (em Cargos) ou o squad (em Empresas); cada nome abre o cadastro da pessoa. Acione de novo para fechar. Só um fica aberto por vez em cada tela: abrir outro fecha o anterior, para a tabela não ficar comprida. Ao incluir, mudar ou arquivar uma pessoa, o número e a lista se atualizam, e o acordeão aberto continua aberto. Sem pessoas, a coluna mostra só 0.</p>
 <p>Na pasta <code>pessoas</code>, cada lista é um arquivo <code>.md</code>: <code>_squads.md</code>, <code>_papeis.md</code>, <code>_cargos.md</code>, <code>_niveis.md</code> e <code>_empresas.md</code>. Dá para editar num editor de texto: em <code>_squads.md</code>, cada <code>## Nome</code> é um squad e cada <code>- Papel</code> embaixo dele, um papel dele (em <code>_cargos.md</code>, o mesmo com os níveis, em ordem). O comentário no fim de cada linha identifica o item; numa linha nova, não precisa escrever nada além do nome.</p>
 
+<h3 id="tipos">Tipos de anotação, busca e cópia</h3>
+<p>Cada anotação pode ter um <strong>Tipo</strong>: Elogio, Feedback, Combinado ou outro que você criar em <strong>Novo tipo…</strong>. Ele aparece junto da data. Acima do histórico ficam a busca, os filtros por tipo e período e a contagem do ano; <strong>Copiar anotações filtradas</strong> leva o que está na tela para o Word ou o e-mail. Em Projetos é igual, com os tipos Decisão e Risco. Para renomear ou excluir tipos, use o link <strong>Tipos de anotação</strong>.</p>
+<p>Na tela Pessoas, <strong>Buscar nas anotações</strong> procura em todas as pessoas dos filtros: seta para baixo vai aos resultados, <kbd>Enter</kbd> abre e <kbd>Esc</kbd> limpa. A busca do topo continua sem nada de Pessoas.</p>
+<h3 id="proxima-conversa">Próxima conversa</h3>
+<p>Na página da pessoa, <strong>Novo assunto</strong> inclui um assunto por linha. Marcar quer dizer conversado. <strong>Encerrar conversa</strong> abre uma anotação com os assuntos marcados; ao salvar, eles saem da lista e os outros ficam para a próxima. De qualquer tela: <strong>Criar…</strong> &gt; <strong>Assunto para uma pessoa…</strong> (o atalho você escolhe em Configurações).</p>
+<h3 id="niveis">O que se espera de cada nível</h3>
+<p>Em Cargos, <strong>Expectativas…</strong> abre uma lista por nível do cargo. Na página da pessoa, <strong>Nível e próximo passo</strong> mostra as expectativas do nível atual e do próximo, cada uma com a situação (Ainda não avaliado, Em desenvolvimento ou Atende) e as anotações ligadas como exemplo. A ferramenta não calcula nota e não compara pessoas.</p>
+<h3 id="candidatos">Candidatos</h3>
+<p>O botão <strong>Candidatos</strong>, na tela Pessoas, abre a lista com nome, telefone, e-mail, perfil, nível e etapa. Mover para <strong>Contratado</strong> cria a pessoa no Time, com <strong>Desfazer</strong>. Na página do candidato, as anotações da entrevista salvam sozinhas. Candidatos ficam na pasta <code>candidatos</code>, fora da busca, da Home e da exportação. Antes de guardar dados de candidatos numa pasta do trabalho, confirme com o RH e a área de privacidade.</p>
 <h2 id="projetos">Projetos: ideias, acompanhamento e anotações</h2>
 <p>A tela <strong>Projetos</strong> (<kbd>Alt+Shift+J</kbd>, no Mac <kbd>Option+Shift+J</kbd>) guarda as ideias e os projetos e acompanha cada um com os mesmos status das notas: Backlog, Em andamento, Bloqueado e Concluído. Ideia e projeto são a mesma coisa: a ideia nasce em Backlog e vira projeto quando anda.</p>
 <ul>
