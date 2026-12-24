@@ -1,5 +1,6 @@
 // Testes de unidade de Modelos de nota (MOD-xx): salvar, substituir, renomear, excluir, usar,
 // gravação em modelos/ (pelo servidor local), edição por fora e mesclagem entre computadores.
+import { randomPort } from './porta.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -121,7 +122,7 @@ test('MOD-05 exportar e importar dados levam os modelos; sem modelos, o arquivo 
 
 // ---- pelo servidor local: a pasta modelos/ ---------------------------------------------------
 
-const PORT = 6600 + Math.floor(Math.random() * 300);
+const PORT = randomPort(6600, 300);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DIR = path.join(os.tmpdir(), `nww-modelos-${process.pid}`);
 const M = path.join(DIR, 'modelos');
@@ -139,7 +140,7 @@ test.before(async () => {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
   server = spawn(process.execPath, [path.resolve('dist/servidor.mjs'), '--porta', String(PORT), '--nao-abrir'], { env: { ...process.env, NWW_DATA_DIR: DIR }, stdio: 'pipe' });
-  for (let i = 0; i < 50 && !token; i += 1) {
+  for (let i = 0; i < 300 && !token; i += 1) {
     try { token = /name="nww-token" content="([^"]+)"/.exec(await (await fetch(`${ORIGIN}/`)).text())[1]; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
 });

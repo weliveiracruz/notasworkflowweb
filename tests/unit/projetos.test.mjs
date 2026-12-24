@@ -1,5 +1,6 @@
 // Testes de unidade de Projetos (PRJ-xx): modelo, filtros, releases e sprints, gravação em
 // projetos/ (pelo servidor local), edição por fora e mesclagem entre computadores.
+import { randomPort } from './porta.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -176,7 +177,7 @@ test('PRJ-04 mesclagem entre computadores: fica a versão mais recente; projeto 
 
 // ---- pelo servidor local: a pasta projetos/ --------------------------------------------------
 
-const PORT = 6200 + Math.floor(Math.random() * 300);
+const PORT = randomPort(6200, 300);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DIR = path.join(os.tmpdir(), `nww-projetos-${process.pid}`);
 let server;
@@ -195,7 +196,7 @@ test.before(async () => {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
   server = spawn(process.execPath, [path.resolve('dist/servidor.mjs'), '--porta', String(PORT), '--nao-abrir'], { env: { ...process.env, NWW_DATA_DIR: DIR }, stdio: 'pipe' });
-  for (let i = 0; i < 50 && !token; i += 1) {
+  for (let i = 0; i < 300 && !token; i += 1) {
     try { token = /name="nww-token" content="([^"]+)"/.exec(await (await fetch(`${ORIGIN}/`)).text())[1]; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
 });
