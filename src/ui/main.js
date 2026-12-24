@@ -183,6 +183,17 @@ document.addEventListener('click', (e) => {
   if (main) { main.focus(); main.scrollIntoView({ block: 'start' }); }
 });
 
+// Os links de dentro da ferramenta (#/…) trocam a tela aqui mesmo. Sem isto, a navegação fica por
+// conta do navegador, e há Edge que abre outra janela com o index.html aberto direto do disco.
+// Ctrl, Shift ou Alt com o clique, e o botão do meio, continuam com o navegador.
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const link = e.target && e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!link || !ctx.started) return;
+  e.preventDefault();
+  ctx.navigate(link.getAttribute('href'));
+});
+
 // Foco não encoberto (2.4.11): se o elemento focado ficou fora da janela, traz para dentro.
 document.addEventListener('focusin', (e) => {
   const el = e.target;
@@ -539,13 +550,12 @@ ctx.noteFromDocument = ({ place } = {}) => {
 
 ctx.exportData = () => {
   if (ctx.view && ctx.view.flush) ctx.view.flush();
-  // Pessoas e anotações ficam fora da exportação de notas (falam de pessoas do time).
-  const snap = { ...ctx.store.snapshot() };
-  delete snap.people;
-  delete snap.annotations;
-  for (const k of ['squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints']) delete snap[k];
-  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint'].includes(t.kind));
-  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation' && e.kind !== 'projectNote');
+  // Só as notas, os lugares e os modelos: pessoas, candidatos e projetos ficam de fora.
+  const all = ctx.store.snapshot();
+  const KINDS = ['note', 'notebook', 'folder', 'template'];
+  const snap = Object.fromEntries(['format', 'version', 'app', 'savedAt', 'orderedAt', 'folders', 'notebooks', 'notes', 'templates'].map((k) => [k, all[k]]));
+  snap.deleted = all.deleted.filter((t) => KINDS.includes(t.kind));
+  snap.trash = all.trash.filter((e) => KINDS.includes(e.kind));
   const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
