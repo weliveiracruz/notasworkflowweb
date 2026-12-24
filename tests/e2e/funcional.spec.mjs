@@ -787,7 +787,7 @@ test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pas
     const btn = page.locator('header').getByRole('button', { name: 'Criar…' });
     await expect(btn, route).toHaveCount(1);
     await btn.click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Ideia ou projeto…', 'Anotação para uma pessoa…', 'Nota a partir de documento…']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Ideia ou projeto…', 'Anotação para uma pessoa…', 'Assunto para uma pessoa…', 'Nota a partir de documento…']);
     await page.keyboard.press('Escape');
     await expect(btn).toBeFocused();
   }

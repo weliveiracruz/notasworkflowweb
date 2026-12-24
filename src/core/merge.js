@@ -3,6 +3,7 @@
 // (deleted); a ordem das listas vem do lado que a mudou por último; quando a mesma nota
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
+import { mergeAttachments } from './attachments.js';
 import { mergeGrowth } from './expectations.js';
 import { mergeAgenda } from './agenda.js';
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE, cleanTasks } from './model.js';
@@ -82,7 +83,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
-          if (key === 'notes' && bothChanged) chosen = withMergedTasks(chosen, chosen === l ? r : l);
+          if (key === 'notes' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeAttachments(withMergedTasks(chosen, other), other); }
           // Pessoa mudada nos dois: os assuntos e as situações dos dois ficam.
           if (key === 'people' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeGrowth(mergeAgenda(chosen, other), other); }
           const differs = key === 'people' ? false : key === 'candidates' ? l.notes !== r.notes : key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content

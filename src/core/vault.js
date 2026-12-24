@@ -18,6 +18,7 @@
 // o campo "verificacao" mostra que o arquivo mudou fora da ferramenta, e a nota ganha uma
 // data de atualização nova (assim a mesclagem fica com a versão de fora).
 
+import { attachmentsText, splitAttachments, withAttachments } from './attachments.js';
 import { textToHtml, htmlToText } from './markup.js';
 import { fold } from './search.js';
 import {
@@ -156,7 +157,7 @@ const bodyCache = new WeakMap();
 export function noteBody(note) {
   let b = bodyCache.get(note);
   if (b === undefined) {
-    b = withTasks(htmlToText(note.content || '').replace(/\r\n?/g, '\n'), note.tasks);
+    b = withTasks(withAttachments(htmlToText(note.content || '').replace(/\r\n?/g, '\n'), note.attachments), note.tasks);
     bodyCache.set(note, b);
   }
   return b;
@@ -235,16 +236,21 @@ export function placeFile(kind, item) {
  * gravação (para saber o que foi apagado por fora). now: ms.
  * Devolve {data (formato do .json), pathById, vanished}.
  */
+/** Versão do que parseNoteText entende (muda quando a marcação ganha algo novo). */
+const PARSED = 2;
+
 /** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
 function parseNoteText(f) {
-  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta && Array.isArray(f.parsed.tasks)) return f.parsed;
+  // Leitura guardada por uma versão que ainda não conhecia anexos e links: lê de novo só esses arquivos.
+  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta && Array.isArray(f.parsed.tasks) && (f.parsed.v === PARSED || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) return f.parsed;
   const { meta, body, hasMeta } = parseFrontMatter(f.text);
   // A seção final "## Tarefas" vira a lista de tarefas; o resto é o conteúdo.
   const split = splitTasks(body);
-  const content = split.text ? textToHtml(split.text).slice(0, MAX_CONTENT) : '';
-  const written = withTasks(htmlToText(content), split.tasks);
+  const files = splitAttachments(split.text);
+  const content = files.text ? textToHtml(files.text).slice(0, MAX_CONTENT) : '';
+  const written = withTasks(withAttachments(htmlToText(content), files.attachments), split.tasks);
   // Na maioria dos arquivos gravados pela ferramenta o texto volta igual: não guarda de novo.
-  f.parsed = { meta, body, hasMeta, content, tasks: split.tasks, written: written === body ? null : written };
+  f.parsed = { v: PARSED, meta, body, hasMeta, content, tasks: split.tasks, ...(files.attachments.length ? { attachments: files.attachments } : {}), written: written === body ? null : written };
   return f.parsed;
 }
 
@@ -364,6 +370,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       id, title, content, tags, tasks, dueDate, pinned, laneId: LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE,
       notebookId, folderId, createdAt: created, updatedAt: updated, completedAt,
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
+      ...(parsed.attachments ? { attachments: parsed.attachments } : {}),
     });
     pathById.set(id, p);
   }
@@ -495,6 +502,12 @@ export function buildLayout(snap, prevPathById = new Map()) {
     for (const [id, p] of place(list, 'Sem título')) {
       pathById.set(id, p);
       const note = noteById.get(id);
+      if (note.attachments && note.attachments.length) {
+        // Os links dos anexos saem da pasta notas: "../" para cada nível do arquivo, para abrirem em outros editores.
+        const up = '../'.repeat(p.split('/').length);
+        files.set(p, noteFile(note).replace(attachmentsText(note.attachments), () => attachmentsText(note.attachments, up)));
+        continue;
+      }
       files.set(p, noteFile(note));
       hashes.set(p, noteFileHash(note));
     }

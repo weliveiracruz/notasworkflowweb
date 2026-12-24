@@ -8,6 +8,7 @@ import {
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
+import { installAttachments, cleanAttachments } from './attachments.js';
 import { installCandidates } from './candidates.js';
 import { installExpectations } from './expectations.js';
 import { installAgenda } from './agenda.js';
@@ -177,6 +178,10 @@ export class NotesStore {
     if ('tasks' in patch) {
       const t = cleanTasks(patch.tasks);
       if (JSON.stringify(t) !== JSON.stringify(note.tasks || [])) { next.tasks = t; changed = true; }
+    }
+    if ('attachments' in patch) {
+      const list = cleanAttachments(patch.attachments);
+      if (JSON.stringify(list) !== JSON.stringify(note.attachments || [])) { if (list.length) next.attachments = list; else delete next.attachments; changed = true; }
     }
     if ('laneId' in patch && LANE_IDS.includes(patch.laneId) && patch.laneId !== note.laneId) {
       next.laneId = patch.laneId;
@@ -648,3 +653,4 @@ installAnnotationTypes(NotesStore, StoreError);
 installAgenda(NotesStore, StoreError);
 installExpectations(NotesStore, StoreError);
 installCandidates(NotesStore, StoreError);
+installAttachments(NotesStore, StoreError);

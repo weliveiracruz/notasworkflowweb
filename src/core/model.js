@@ -369,6 +369,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     updatedAt: updated,
     completedAt,
     updatedBy: cleanText(raw.updatedBy, MAX_NAME),
+    ...(PEOPLE_HOOKS.attachments && Array.isArray(raw.attachments) && PEOPLE_HOOKS.attachments(raw.attachments).length ? { attachments: PEOPLE_HOOKS.attachments(raw.attachments) } : {}),
   };
 }
 

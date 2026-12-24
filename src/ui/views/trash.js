@@ -58,6 +58,7 @@ export function renderTrash(ctx, main) {
     const ok = await confirmDialog({ title: 'Esvaziar a Lixeira', danger: true, confirmLabel: 'Esvaziar', message: `Apagar para sempre ${n} ${n === 1 ? 'item' : 'itens'} da Lixeira? Isso não pode ser desfeito.` });
     if (!ok) return;
     store.emptyTrash();
+    ctx.sweepAttachments(); // os anexos das notas apagadas vão junto
     announce('Lixeira esvaziada');
     render();
     document.getElementById('lixeira-titulo').focus();

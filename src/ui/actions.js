@@ -5,6 +5,7 @@ import { h, icon, nextId } from './dom.js';
 import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
+import { attachmentCount } from './attachments.js';
 import { mailNoteFlow, copyNoteFlow } from './share.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
@@ -189,6 +190,7 @@ export function noteRow(ctx, note, opts = {}) {
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
       note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
+      attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
       // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
       note.dueDate ? dueLine(note) : null,
       note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),

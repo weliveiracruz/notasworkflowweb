@@ -606,3 +606,8 @@ main p, .janela p, .dica { max-width: 38em; }
 .etapa { display: inline-block; padding: 0 var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); }
 .contato a { display: inline-block; min-height: 24px; line-height: 24px; overflow-wrap: anywhere; }
 .cadastro dd a { display: inline-block; min-height: 24px; line-height: 24px; }
+
+/* Anexos da nota */
+.anexo { flex-wrap: wrap; }
+.anexo-nome { font-weight: 600; overflow-wrap: anywhere; }
+.anexo-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-1); }

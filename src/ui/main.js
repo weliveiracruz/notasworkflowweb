@@ -36,6 +36,7 @@ import { renderHome, summaryText } from './views/home.js';
 import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
+import { FsAttachments, ServerAttachments, LocalAttachments, sweepAttachments } from '../storage/attachments.js';
 import { topicDialog } from './agenda.js';
 import { renderTemplates } from './views/templates.js';
 import { renderTrash } from './views/trash.js';
@@ -256,6 +257,7 @@ async function chooseStorage() {
 
 async function start(storage) {
   ctx.storage = storage;
+  ctx.attachments = !storage.vault ? new LocalAttachments() : storage.kind === 'fs' ? new FsAttachments(storage.opts.dir) : new ServerAttachments(storage.opts.token);
   ctx.store = new NotesStore(undefined, { device: ctx.prefs.device });
   ctx.persistence = new Persistence(ctx.store, storage, {
     onStatus,
@@ -303,6 +305,8 @@ async function start(storage) {
   onStatus({ state: ctx.persistence.dirty ? 'dirty' : 'saved', lastSavedAt: ctx.persistence.lastSavedAt });
   ctx.persistence.start();
   ctx.persistence.warmUp();
+  // Anexos de notas que já saíram da Lixeira: apagados com calma, depois de abrir.
+  setTimeout(() => ctx.sweepAttachments(), 20000);
   if (info.created || info.recovered || info.migrated) ctx.persistence.save();
   ctx.started = true;
   render();
@@ -498,6 +502,10 @@ ctx.backFromNote = (id, { moved = false, deleted = false } = {}) => {
   ctx.pendingFocus = target;
   ctx.returnTo = null;
   ctx.navigate(back.hash.startsWith('#/nota') ? (ctx.baseHash || '#/') : back.hash);
+};
+
+ctx.sweepAttachments = async () => {
+  try { return await sweepAttachments(ctx.attachments, ctx.store.data); } catch { return 0; }
 };
 
 ctx.focusSearchInput = () => $('campo-busca').focus();

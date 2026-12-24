@@ -915,3 +915,18 @@ test('ACE-CAN candidatos: axe, alvos de 24 px e 320 px', async ({ page }) => {
   }
 });
 async function dialogSubmit(page) { await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click(); }
+
+test('ACE-ANX anexos: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  await page.evaluate(() => window.__nww.store.addAttachments('n1', [{ dir: 'n1', file: 'a.pdf', name: 'Relatório trimestral de indicadores com um nome bem comprido.pdf', size: 5000, addedAt: '2026-01-10T10:00:00Z' }]));
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/');
+    await page.goto('/#/nota/n1');
+    await expect(page.locator('.anexo')).toContainText('O arquivo não está nesta pasta.');
+    await check(`Anexos ${w}`);
+    expect(await page.evaluate(() => { const d = document.querySelector('.janela-nota'); return d.scrollWidth - d.clientWidth; })).toBeLessThanOrEqual(0);
+  }
+});

@@ -14,6 +14,7 @@ import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
 import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow, saveTemplateFlow } from '../actions.js';
 import { mailNoteFlow, copyNoteFlow } from '../share.js';
+import { attachmentsSection } from '../attachments.js';
 import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
@@ -93,6 +94,7 @@ export function renderEditor(ctx, main, params, noteId) {
   const status = h('p', { class: 'situacao', id: 'situacao-salvamento' });
   // Tarefas: seção abaixo do Conteúdo e botão Nova tarefa entre Inserir documento… e Mais ações.
   const tasks = tasksSection(ctx, noteId, { beforeChange: () => commit() });
+  const attachments = attachmentsSection(ctx, noteId, { beforeChange: () => commit(), fallback: () => actions.querySelector('button') });
   const backBtn = h('button', { type: 'button', class: 'botao primario' }, 'Fechar');
 
   // ---- situação do salvamento (sem anúncio, sem foco) ----------------------------------
@@ -310,6 +312,7 @@ export function renderEditor(ctx, main, params, noteId) {
     items: () => [
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
+      { label: 'Anexar arquivo…', action: () => attachments.pick() },
       { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
       { label: 'Enviar por e-mail…', action: () => { commit(); const n = store.getNote(noteId); if (n) mailNoteFlow(n); } },
       { label: 'Copiar como texto formatado', action: () => { commit(); const n = store.getNote(noteId); if (n) copyNoteFlow(n); } },
@@ -329,6 +332,8 @@ export function renderEditor(ctx, main, params, noteId) {
       textarea,
       h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
     tasks.section,
+    attachments.section,
+    attachments.input,
     dueSection,
     h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, actions),
     preview,
@@ -369,6 +374,7 @@ export function renderEditor(ctx, main, params, noteId) {
       if (change.type === 'external' || change.type === 'loaded' || change.type === 'undo' || (change.ids && change.ids.includes(noteId))) {
         if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
         tasks.refresh();
+        attachments.refresh();
         paintDue();
       }
       paintUpdated();

@@ -197,11 +197,82 @@ async function handleVault(req, res, route, query) {
   return send(res, 404, '');
 }
 
+// ---- anexos das notas (pasta anexos/, uma subpasta por nota) -------------------------------------
+
+const ATTACHMENTS = path.join(DATA_DIR, 'anexos');
+const MAX_ATTACHMENT = 50 * 1024 * 1024;
+// Programas e scripts são recusados aqui também, não só na página.
+const BLOCKED = /\.(exe|bat|cmd|com|msi|msp|msu|msix|appx|scr|pif|js|jse|mjs|vbs|vbe|ws|wsf|wsh|wsc|ps1|psm1|psd1|hta|jar|jnlp|lnk|url|scf|reg|cpl|inf|ins|isp|dll|sys|drv|ocx|gadget|msc|application|sh|bash|zsh|command|app|dmg|pkg|deb|rpm|apk|scpt|scptd|workflow|action|py|pyw|rb|pl|php)[.\s]*$/i;
+
+function attachmentPath(dir, file = null) {
+  const bad = () => { throw Object.assign(new Error('caminho'), { status: 400 }); };
+  if (typeof dir !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(dir)) bad();
+  if (file === null) return path.join(ATTACHMENTS, dir);
+  // eslint-disable-next-line no-control-regex
+  if (typeof file !== 'string' || !file || file.length > 255 || /[\\/:\u0000-\u001f]/.test(file) || file.startsWith('.') || BLOCKED.test(file)) bad();
+  const full = path.join(ATTACHMENTS, dir, file);
+  if (path.dirname(full) !== path.join(ATTACHMENTS, dir)) bad();
+  return full;
+}
+
+async function handleAttachments(req, res, route, query) {
+  if (route === '/api/anexos/pastas' && req.method === 'GET') {
+    let list = [];
+    try { list = (await fs.readdir(ATTACHMENTS, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name); } catch { /* ainda não existe */ }
+    return send(res, 200, JSON.stringify(list), 'application/json');
+  }
+  if (route === '/api/anexos/lista' && req.method === 'GET') {
+    const dir = query.get('nota');
+    const full = attachmentPath(dir);
+    const out = [];
+    try {
+      for (const e of await fs.readdir(full, { withFileTypes: true })) {
+        if (!e.isFile() || e.name.startsWith('.')) continue;
+        const s = await fs.stat(path.join(full, e.name));
+        out.push({ dir, file: e.name.normalize('NFC'), size: s.size, mtime: Math.floor(s.mtimeMs) });
+      }
+    } catch { /* sem anexos */ }
+    return send(res, 200, JSON.stringify(out), 'application/json');
+  }
+  if (route !== '/api/anexos/arquivo') return send(res, 404, '');
+  const full = attachmentPath(query.get('nota'), query.get('nome'));
+  if (req.method === 'GET') {
+    let s;
+    try { s = await fs.lstat(full); } catch { return send(res, 404, ''); }
+    if (!s.isFile()) return send(res, 404, '');
+    // Sempre como arquivo para baixar: nunca como página.
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': String(s.size), 'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    createReadStream(full).pipe(res);
+    return undefined;
+  }
+  if (req.method === 'PUT') {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_ATTACHMENT) throw Object.assign(new Error('grande demais'), { status: 413 });
+      chunks.push(chunk);
+    }
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    const tmp = path.join(path.dirname(full), `.${crypto.randomBytes(6).toString('hex')}.tmp`);
+    await fs.writeFile(tmp, Buffer.concat(chunks));
+    await fs.rename(tmp, full);
+    return send(res, 204);
+  }
+  if (req.method === 'DELETE') {
+    try { await fs.unlink(full); } catch { /* já não existe */ }
+    try { await fs.rmdir(path.dirname(full)); } catch { /* ainda tem arquivos */ }
+    return send(res, 204);
+  }
+  return send(res, 404, '');
+}
+
 async function handleApi(req, res, route, query) {
   if (req.headers['x-nww-token'] !== TOKEN) return send(res, 403, 'token');
   const origin = req.headers.origin;
   if (origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) return send(res, 403, 'origem');
   if (route.startsWith('/api/vault/')) return handleVault(req, res, route, query);
+  if (route.startsWith('/api/anexos/')) return handleAttachments(req, res, route, query);
   if (route === '/api/stat' && req.method === 'GET') {
     return send(res, 200, JSON.stringify(await stat(DATA)), 'application/json');
   }
