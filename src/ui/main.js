@@ -36,6 +36,7 @@ import { renderHome, summaryText } from './views/home.js';
 import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
+import { topicDialog } from './agenda.js';
 import { renderTemplates } from './views/templates.js';
 import { renderTrash } from './views/trash.js';
 import { renderPeople, annotationDialog } from './views/people.js';
@@ -821,7 +822,7 @@ function shortcutsDialog() {
   return modal({
     title: 'Atalhos de teclado',
     build(close) {
-      const rows = SHORTCUT_ACTIONS.map(([a, label]) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, displayCombo(ctx.prefs.shortcuts[a]))));
+      const rows = SHORTCUT_ACTIONS.map(([a, label]) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, displayCombo(ctx.prefs.shortcuts[a]) || 'sem atalho')));
       const more = [
         ['Abrir a nota', 'Enter no título'],
         ['Status seguinte ou anterior', 'Alt+Shift+Seta para a direita ou esquerda'],
@@ -864,8 +865,18 @@ async function runAction(action) {
   else if (action === 'people') ctx.navigate('#/pessoas');
   else if (action === 'projects') ctx.navigate('#/projetos');
   else if (action === 'newAnnotation') await quickAnnotation();
+  else if (action === 'newTopic') await quickTopic();
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
+}
+
+/** Assunto para a próxima conversa com uma pessoa, de qualquer tela. */
+async function quickTopic() {
+  if (isConfirmOpen()) { announce('Responda a pergunta aberta antes de incluir um assunto'); return; }
+  if (document.querySelector('dialog.janela-assunto[open]')) return;
+  const route = parseRoute();
+  const saved = await topicDialog(ctx, { preset: route.name === 'pessoas' && route.arg ? route.arg : null });
+  if (saved) for (const v of [ctx.view, ctx.baseView !== ctx.view ? ctx.baseView : null]) if (v && v.update) v.update({ type: 'people-changed', ids: [saved] });
 }
 
 /** Nova anotação para uma pessoa, de qualquer tela (atalho ou Criar…). */
@@ -976,6 +987,7 @@ function createMenu() {
         if (saved) { announce(`Ideia cadastrada: ${saved.title}`); ctx.navigate(`#/projetos/${encodeURIComponent(saved.id)}`); }
       } },
       { label: 'Anotação para uma pessoa…', action: () => runAction('newAnnotation') },
+      { label: 'Assunto para uma pessoa…', action: () => runAction('newTopic') },
       { label: 'Nota a partir de documento…', action: () => { if (ctx.started) ctx.noteFromDocument({ place: createPlace() || undefined }); } },
     ],
   });

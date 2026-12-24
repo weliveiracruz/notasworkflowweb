@@ -584,3 +584,10 @@ main p, .janela p, .dica { max-width: 38em; }
 .filtros-anotacoes .filtros-busca { margin-bottom: var(--esp-2); }
 .tabela-anotacoes td { overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) { .tabela-anotacoes td:nth-child(3) { min-width: 14rem; } }
+
+/* Linhas com o teclado das tarefas (Próxima conversa e expectativas) */
+.tarefa-nota { color: var(--cor-texto-suave); font-size: var(--texto-xs); }
+.linha-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 47.99rem) { .tarefa { flex-wrap: wrap; } .tarefa .opcao, .linha-texto { flex-basis: 12rem; } }
+.tarefa .opcao input[type="checkbox"] { flex: none; }
+.botao[hidden] { display: none; }

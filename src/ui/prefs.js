@@ -15,6 +15,7 @@ export const DEFAULT_SHORTCUTS = {
   // Ctrl+Shift+O: no Chrome, no Edge e no Firefox do Windows abre os favoritos, mas a página pode
   // usar a combinação (não é reservada como Ctrl+Shift+N, T, W e P). No Mac (Control) está livre.
   newAnnotation: 'Ctrl+Shift+KeyO',
+  newTopic: '', // sem atalho até a pessoa escolher um em Configurações
   summary: 'Alt+Shift+KeyR',
   shortcuts: 'Alt+Shift+KeyK',
 };

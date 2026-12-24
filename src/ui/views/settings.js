@@ -89,6 +89,14 @@ export function renderSettings(ctx, main) {
     const input = h('input', { id, type: 'text', value: displayCombo(prefs.shortcuts[action]), autocomplete: 'off', spellcheck: 'false', 'aria-describedby': errId, class: 'campo-atalho' });
     const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
     input.addEventListener('change', () => {
+      // Ação que vem sem atalho: o campo pode voltar a ficar vazio.
+      if (!input.value.trim() && !DEFAULT_SHORTCUTS[action]) {
+        err.hidden = true;
+        input.removeAttribute('aria-invalid');
+        ctx.savePrefs({ shortcuts: { ...ctx.prefs.shortcuts, [action]: '' } });
+        announce(`${label}: sem atalho`);
+        return;
+      }
       const r = parseCombo(input.value);
       let error = r.error;
       if (!error) {

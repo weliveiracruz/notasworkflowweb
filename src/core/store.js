@@ -8,6 +8,7 @@ import {
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
+import { installAgenda } from './agenda.js';
 import { installAnnotationTypes } from './annotation-types.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
 
@@ -625,6 +626,7 @@ export class NotesStore {
   stamps() {
     const m = new Map(this.data.notes.map((n) => [n.id, n.updatedAt]));
     for (const a of this.data.annotations) m.set(a.id, a.updatedAt);
+    for (const p of this.data.people) m.set(p.id, p.updatedAt);
     for (const a of this.data.projectNotes || []) m.set(a.id, a.updatedAt);
     for (const p of this.data.projects || []) m.set(p.id, p.updatedAt);
     for (const t of this.data.templates || []) m.set(t.id, t.updatedAt);
@@ -637,3 +639,4 @@ installCatalogs(NotesStore, StoreError);
 installProjects(NotesStore, StoreError);
 installTemplates(NotesStore, StoreError);
 installAnnotationTypes(NotesStore, StoreError);
+installAgenda(NotesStore, StoreError);

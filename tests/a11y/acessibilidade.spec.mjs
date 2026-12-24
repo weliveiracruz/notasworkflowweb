@@ -498,8 +498,8 @@ test('ACE-22 Pessoas só com o teclado: Alt+Shift+P, cadastrar, abrir, anotar e 
   await expect(page).toHaveTitle('Ana Souza — Notas Workflow');
   // Tab a partir do título segue a ordem das seções: Cadastro, Cadernos vinculados, Anotações.
   const order = [];
-  for (let i = 0; i < 5; i += 1) { await page.keyboard.press('Tab'); order.push((await activeInfo(page)).text.trim()); }
-  expect(order).toEqual(['Alterar', 'Arquivar', 'Vincular cadernos…', 'Nova anotação', 'Mais recentes primeiro']);
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press('Tab'); order.push((await activeInfo(page)).text.trim()); }
+  expect(order).toEqual(['Alterar', 'Arquivar', 'Vincular cadernos…', 'Novo assunto', 'Nova anotação', 'Mais recentes primeiro']);
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(page.locator('dialog[open] textarea')).toBeFocused();
@@ -821,6 +821,34 @@ test('ACE-TIP tipos de anotação e busca nas anotações: axe, alvos de 24 px e
     await page.goto('/#/pessoas');
     await page.getByLabel('Buscar nas anotações').fill('crise');
     await check(`Busca ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});
+
+test('ACE-AGE próxima conversa: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const p = s.createPerson({ name: 'Ana Souza' }).person;
+    s.addTopic(p.id, 'Certificação de nuvem com um texto bem comprido para quebrar a linha no celular', '2026-01-10');
+    s.addTopic(p.id, 'Férias', '2026-01-10'); s.toggleTopic(p.id, 1, true);
+    return p.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto(`/#/pessoas/${id}`);
+    await page.getByRole('button', { name: 'Novo assunto' }).click();
+    await check(`Próxima conversa ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#encerrar-conversa').click();
+    await check(`Encerrar ${w}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Criar…' }).click();
+    await page.getByRole('menuitem', { name: 'Assunto para uma pessoa…' }).click();
+    await check(`Assunto para uma pessoa ${w}`);
+    await page.keyboard.press('Escape');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
   }
 });

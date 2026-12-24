@@ -4,6 +4,7 @@
 
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { cleanAgenda, openTopics } from './agenda.js';
 import { cleanType } from './annotation-types.js';
 
 export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad', 'empresa'];
@@ -110,6 +111,7 @@ export function sanitizePerson(raw, now) {
     empresa: field(raw.empresa),
     notebookIds: Array.isArray(raw.notebookIds) ? [...new Set(raw.notebookIds.filter(isValidId))] : [],
     archivedAt: raw.archivedAt ? isoOr(raw.archivedAt, null) : null,
+    ...(cleanAgenda(raw.agenda).length ? { agenda: cleanAgenda(raw.agenda) } : {}),
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
   };
@@ -135,7 +137,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
 /** Pessoas em ordem alfabética, com os filtros Mostrar (active|archived|all), Tipo e Squad. */
 export function listPeople(people, { show = 'active', squad = '', kind = '' } = {}) {
   return people
-    .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt))
+    .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt && (show !== 'topics' || openTopics(p) > 0)))
     .filter((p) => !kind || cleanPersonKind(p.kind) === kind)
     .filter((p) => (!squad ? true : squad === NO_SQUAD ? !p.squad : fold(p.squad) === fold(squad)))
     .sort((a, b) => collator.compare(a.name, b.name) || String(a.createdAt).localeCompare(String(b.createdAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

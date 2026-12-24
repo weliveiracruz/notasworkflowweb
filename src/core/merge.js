@@ -3,6 +3,7 @@
 // (deleted); a ordem das listas vem do lado que a mudou por último; quando a mesma nota
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
+import { mergeAgenda } from './agenda.js';
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE, cleanTasks } from './model.js';
 
 
@@ -76,12 +77,14 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
         const rs = stamp(r);
         chosen = rs > ls ? r : l;
         if (rs > ls) changedFromRemote = true;
-        if ((key === 'notes' || key === 'annotations' || key === 'projectNotes' || key === 'projects' || key === 'templates') && base && ls !== rs) {
+        if ((key === 'notes' || key === 'people' || key === 'annotations' || key === 'projectNotes' || key === 'projects' || key === 'templates') && base && ls !== rs) {
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
           if (key === 'notes' && bothChanged) chosen = withMergedTasks(chosen, chosen === l ? r : l);
-          const differs = key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content
+          // Pessoa mudada nos dois: os assuntos da próxima conversa dos dois ficam.
+          if (key === 'people' && bothChanged) chosen = mergeAgenda(chosen, chosen === l ? r : l);
+          const differs = key === 'people' ? false : key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content
             : key === 'projects' ? l.title !== r.title || l.description !== r.description
               : l.content !== r.content || l.date !== r.date;
           if (bothChanged && differs) {

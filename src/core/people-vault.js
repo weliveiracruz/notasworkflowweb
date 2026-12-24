@@ -16,6 +16,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
 import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, DEFAULT_PERSON_KIND } from './people.js';
+import { agendaText, parseAgenda, agendaCheck } from './agenda.js';
 import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
 import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
 
@@ -34,7 +35,7 @@ const hasKind = (p) => Boolean(p.kind && p.kind !== DEFAULT_PERSON_KIND);
 
 function personCheck(p) {
   // Empresa (quando preenchida) e tipo (quando não é Time) só entram se existirem: os arquivos de antes deles continuam com a mesma verificação.
-  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : []), ...(hasKind(p) ? [`tipo ${p.kind}`] : [])].join('\u0001'));
+  return hash(['pessoa', p.name, p.cargo, p.nivel, p.papel, p.squad, p.notebookIds.join(','), p.archivedAt || '', ...(p.empresa ? [p.empresa] : []), ...(hasKind(p) ? [`tipo ${p.kind}`] : []), ...agendaCheck(p.agenda)].join('\u0001'));
 }
 
 function annotationCheck(a, body) {
@@ -66,6 +67,7 @@ export function personFile(p) {
     '',
     `Cadastro de “${p.name}” no Notas Workflow. Não apague este arquivo: as anotações ficam nesta pasta, uma por arquivo.`,
     '',
+    ...(p.agenda && p.agenda.length ? [agendaText(p.agenda), ''] : []),
   ].join('\n');
   fileCache.set(p, f);
   return f;
@@ -181,7 +183,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
   };
   for (const dir of [...personDirs].sort()) {
     const marker = byPath.get(`${dir}/${PERSON_MARKER}`);
-    const { meta } = marker ? parseFrontMatter(marker.text) : { meta: {} };
+    const { meta, body } = marker ? parseFrontMatter(marker.text) : { meta: {}, body: '' };
     const id = takeId(meta.id, dir, 'pe');
     const storedName = typeof meta.nome === 'string' ? meta.nome : '';
     const fits = storedName && (safeName(storedName, 'Sem nome') === dir || new RegExp(`^${safeName(storedName, 'Sem nome').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(\\d+\\)$`).test(dir));
@@ -196,6 +198,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       empresa: meta.empresa || '',
       notebookIds: Array.isArray(meta.cadernos) ? meta.cadernos : [],
       archivedAt: meta.arquivada ? meta.arquivada : null,
+      agenda: parseAgenda(body, marker ? new Date(Number(marker.mtime) || now).toISOString().slice(0, 10) : ''),
       createdAt: isoOr(meta.criada, NO_DATE),
       updatedAt: isoOr(meta.atualizada, isoOr(meta.criada, NO_DATE)),
     };

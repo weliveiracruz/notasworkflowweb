@@ -4,12 +4,14 @@
 
 import { h, nextId, icon, focusEl, highlighted } from '../dom.js';
 import { announce, announceError } from '../announce.js';
-import { modal, newNotebookDialog } from '../dialogs.js';
+import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { attachRichPaste, attachFormatKeys } from '../richText.js';
 import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
 import { searchAnnotations, annotationExcerpt } from '../../core/annotation-types.js';
 import { terms, MAX_RESULTS } from '../../core/search.js';
+import { openTopics } from '../../core/agenda.js';
+import { agendaSection } from '../agenda.js';
 import { typeField, annotationHistory, annotationTitle } from '../annotations.js';
 import { renderAnnotationTypes } from './annotation-types.js';
 import { companyCounts, companyText } from '../../core/catalogs.js';
@@ -21,7 +23,7 @@ import {
 } from '../../core/people.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const SHOW_LABEL = { active: 'Pessoas ativas', archived: 'Pessoas arquivadas', all: 'Todas as pessoas' };
+const SHOW_LABEL = { active: 'Pessoas ativas', archived: 'Pessoas arquivadas', all: 'Todas as pessoas', topics: 'Pessoas com assuntos pendentes' };
 
 // ---- janela do cadastro (Nova pessoa e Alterar) ------------------------------------------------
 
@@ -169,16 +171,17 @@ export function linkNotebooksDialog(ctx, { title, ids, save }) {
 /**
  * Abre a anotação (ou uma nova, criada só quando houver texto). Esc salva e fecha.
  * person null: janela Nova anotação de qualquer tela, com o campo Pessoa (combobox) no topo;
+ * draft {title, text, save}: já começa com um texto e só salva no botão Salvar (Encerrar conversa).
  * preset escolhe a pessoa de antemão (na tela dela). Trocar a pessoa depois de salvo move a anotação.
  */
-export function annotationDialog(ctx, person, annotation = null, { onChange, preset = null } = {}) {
+export function annotationDialog(ctx, person, annotation = null, { onChange, preset = null, draft = null } = {}) {
   const { store } = ctx;
   const choose = !person;
   let current = annotation;
   let cancelHook = null;
   let stop = null;
   return modal({
-    title: choose ? 'Nova anotação' : (annotation ? `Anotação de ${person.name}` : `Nova anotação: ${person.name}`),
+    title: draft ? draft.title : choose ? 'Nova anotação' : (annotation ? `Anotação de ${person.name}` : `Nova anotação: ${person.name}`),
     className: 'janela-anotacao',
     build(close) {
       const dateId = nextId('campo');
@@ -193,7 +196,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         id: textId, class: 'campo-conteudo', rows: 12, maxlength: MAX_CONTENT, spellcheck: ctx.prefs.spellcheck ? 'true' : 'false', lang: ctx.prefs.spellLang,
         'aria-describedby': `${hintId} ${errId}`,
       });
-      textarea.value = current ? htmlToText(current.content) : '';
+      textarea.value = draft ? draft.text : current ? htmlToText(current.content) : '';
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
       const status = h('p', { class: 'situacao' });
       const kind = typeField(ctx, 'people', current ? current.type : '', () => commit());
@@ -224,6 +227,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
       function commit() {
         clearTimeout(timer);
         timer = null;
+        if (draft) return; // só no botão Salvar
         const text = textarea.value;
         const date = isDay(dateInput.value) ? dateInput.value : null;
         if (!current) {
@@ -238,7 +242,7 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         }
         paintStatus('Salva automaticamente');
       }
-      const schedule = () => { clearTimeout(timer); timer = setTimeout(commit, 300); paintStatus('Alterações não salvas…'); };
+      const schedule = () => { if (draft) return; clearTimeout(timer); timer = setTimeout(commit, 300); paintStatus('Alterações não salvas…'); };
       textarea.addEventListener('input', () => { err.hidden = true; textarea.removeAttribute('aria-invalid'); schedule(); });
       attachRichPaste(textarea);
       attachFormatKeys(textarea, schedule);
@@ -265,6 +269,18 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         stop = store.on((c) => { if (!c || !/^annotations/.test(c.type)) fillPeople(); });
       }
       const done = () => {
+        if (draft) {
+          if (!textarea.value.trim()) {
+            err.hidden = false;
+            err.replaceChildren(icon('warn'), ' Escreva o texto da anotação, ou cancele.');
+            textarea.setAttribute('aria-invalid', 'true');
+            textarea.focus();
+            announceError('Escreva o texto da anotação, ou cancele.');
+            return;
+          }
+          close(draft.save({ date: isDay(dateInput.value) ? dateInput.value : todayLocal(), content: textToHtml(textarea.value), type: kind.value }));
+          return;
+        }
         if (choose && !who.value && textarea.value.trim()) {
           clearTimeout(timer);
           failWho('Escolha a pessoa para salvar a anotação, ou apague o texto para fechar sem salvar.');
@@ -285,11 +301,15 @@ export function annotationDialog(ctx, person, annotation = null, { onChange, pre
         kind.field,
         h('div', { class: 'campo' },
           h('label', { for: textId }, 'Texto'),
-          h('p', { id: hintId, class: 'dica' }, 'Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. Salva sozinho; Esc salva e fecha.'),
+          h('p', { id: hintId, class: 'dica' }, `Marcação: ## título, - lista, **negrito**, *itálico*, | tabela |. ${draft ? 'Salvar registra a conversa; Esc cancela.' : 'Salva sozinho; Esc salva e fecha.'}`),
           textarea, err),
         status,
-        h('div', { class: 'janela-botoes' }, h('button', { type: 'submit', class: 'botao primario' }, 'Fechar')));
-      cancelHook = done;
+        h('div', { class: 'janela-botoes' }, draft ? h('button', { type: 'button', class: 'botao secundario', onclick: () => cancelHook() }, 'Cancelar') : null,
+          h('button', { type: 'submit', class: 'botao primario' }, draft ? 'Salvar' : 'Fechar')));
+      cancelHook = draft ? async () => {
+        if (textarea.value !== draft.text && !await confirmDialog({ title: 'Descartar a anotação?', message: 'O que você escreveu aqui não foi salvo. Os assuntos continuam na lista.', confirmLabel: 'Descartar', cancelLabel: 'Continuar escrevendo', danger: true })) return;
+        close(undefined);
+      } : done;
       return { body: form, initialFocus: choose && !who.value ? who : textarea };
     },
     onCancel: () => { if (cancelHook) cancelHook(); },
@@ -349,8 +369,8 @@ export function renderPeople(ctx, main, params, arg) {
   const showId = nextId('campo');
   const squadId = nextId('campo');
   const showSel = h('select', { id: showId },
-    h('option', { value: 'active' }, 'Ativas'), h('option', { value: 'archived' }, 'Arquivadas'), h('option', { value: 'all' }, 'Todas'));
-  showSel.value = ['active', 'archived', 'all'].includes(state.show) ? state.show : 'active';
+    h('option', { value: 'active' }, 'Ativas'), h('option', { value: 'archived' }, 'Arquivadas'), h('option', { value: 'all' }, 'Todas'), h('option', { value: 'topics' }, 'Com assuntos pendentes'));
+  showSel.value = ['active', 'archived', 'all', 'topics'].includes(state.show) ? state.show : 'active';
   const kindId = nextId('campo');
   const kindSel = h('select', { id: kindId }, h('option', { value: '' }, 'Todos'), ...PERSON_KINDS.map(([id, name]) => h('option', { value: id }, name)));
   // Abre sempre em Time; os outros tipos aparecem ao escolher aqui.
@@ -461,7 +481,7 @@ export function renderPeople(ctx, main, params, arg) {
           ? h('button', { type: 'button', class: 'botao texto', 'aria-label': `Reativar ${p.name}`, onclick: () => reactivate(p) }, 'Reativar')
           : h('button', { type: 'button', class: 'botao texto', 'aria-label': `Arquivar ${p.name}`, onclick: () => archive(p) }, 'Arquivar');
         const tr = h('tr', { dataset: { personId: p.id } },
-          h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta-pessoa' }, ' arquivada') : ''),
+          h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta-pessoa' }, ' arquivada') : '', openTopics(p) ? h('span', { class: 'cartao-tarefas' }, `${plural(openTopics(p), 'assunto', 'assuntos')} para a próxima conversa`) : ''),
           h('td', {}, personKindName(p.kind)), h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
           h('td', {}, String(count)),
           h('td', { class: 'col-acoes' }, edit, ' ', toggle));
@@ -593,6 +613,10 @@ function renderPerson(ctx, main, id) {
   const cadastro = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadastro' });
   const cadernos = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-cadernos' });
   const anotacoes = h('section', { class: 'cartao-secao', 'aria-labelledby': 'pessoa-anotacoes' });
+  const agenda = agendaSection(ctx, id, {
+    onClosed: (a) => { paintAnotacoes(); focusAfterDialog(() => history.target(a.id)); },
+    onChange: () => {},
+  });
 
   const person = () => store.getPerson(id);
 
@@ -681,12 +705,13 @@ function renderPerson(ctx, main, id) {
     paintHeader();
     paintCadastro();
     paintCadernos();
+    agenda.refresh();
     paintAnotacoes();
   }
 
   main.replaceChildren(
     h('p', { class: 'voltar' }, h('a', { href: '#/pessoas' }, 'Pessoas')),
-    h1, archivedNote, cadastro, cadernos, anotacoes);
+    h1, archivedNote, cadastro, cadernos, agenda.section, anotacoes);
   paintAll();
   const p = person();
   return {
