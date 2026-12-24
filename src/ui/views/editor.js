@@ -13,6 +13,7 @@ import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dat
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
 import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow, saveTemplateFlow } from '../actions.js';
+import { mailNoteFlow, copyNoteFlow } from '../share.js';
 import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
@@ -310,6 +311,8 @@ export function renderEditor(ctx, main, params, noteId) {
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
       { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
+      { label: 'Enviar por e-mail…', action: () => { commit(); const n = store.getNote(noteId); if (n) mailNoteFlow(n); } },
+      { label: 'Copiar como texto formatado', action: () => { commit(); const n = store.getNote(noteId); if (n) copyNoteFlow(n); } },
       { label: 'Exportar esta nota…', action: () => { commit(); ctx.exportNote(noteId); } },
       { label: 'Excluir esta nota…', action: async () => { commit(); const n = store.getNote(noteId); if (n && await deleteNoteFlow(ctx, n)) ctx.backFromNote(noteId, { deleted: true, original }); } },
     ],

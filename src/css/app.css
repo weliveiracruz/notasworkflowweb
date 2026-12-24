@@ -149,7 +149,7 @@ main:focus { outline: none; }
 
 /* ---- campos (seção 8.2) ---- */
 label, .rotulo { display: block; font-weight: 700; margin-bottom: var(--esp-1); }
-input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
+input[type="text"], input[type="tel"], input[type="email"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
   font: inherit; color: var(--cor-texto); background: var(--cor-superficie);
   border: 1px solid var(--cor-borda-campo); border-radius: var(--raio); padding: var(--esp-2) var(--esp-3);
   min-height: 3rem; width: 100%;
@@ -396,9 +396,9 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .etiqueta-pessoa { display: inline-block; margin-inline-start: var(--esp-2); padding: var(--esp-1) var(--esp-2); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); color: var(--cor-texto-suave); font-size: var(--texto-xs); font-weight: 700; }
 .aviso-arquivada { display: inline-block; padding: var(--esp-1) var(--esp-2); border: 1px solid var(--cor-texto-suave); border-radius: var(--raio-etiqueta); }
 .aviso-arquivada[hidden] { display: none; }
-.cadastro { display: grid; grid-template-columns: max-content 1fr; gap: var(--esp-1) var(--esp-4); margin: 0 0 var(--esp-3); }
+.cadastro { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--esp-1) var(--esp-4); margin: 0 0 var(--esp-3); }
 .cadastro dt { font-weight: 700; }
-.cadastro dd { margin: 0; }
+.cadastro dd { margin: 0; overflow-wrap: anywhere; }
 .anotacao { border-top: 1px solid var(--cor-borda); padding-top: var(--esp-3); margin-top: var(--esp-3); }
 .anotacao h3 { margin-bottom: var(--esp-2); }
 .grupo-cadernos { border: 1px solid var(--cor-borda); border-radius: var(--raio); margin: 0 0 var(--esp-3); padding: var(--esp-2) var(--esp-3); }
@@ -601,3 +601,8 @@ main p, .janela p, .dica { max-width: 38em; }
 .expectativa > .botao { justify-self: start; margin-inline-start: calc(-1 * var(--recuo)); }
 .niveis-anteriores > summary { min-height: 24px; font-weight: 700; cursor: pointer; }
 @media (max-width: 47.99rem) { .expectativa { grid-template-columns: minmax(0, 1fr); } }
+
+/* Candidatos */
+.etapa { display: inline-block; padding: 0 var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); }
+.contato a { display: inline-block; min-height: 24px; line-height: 24px; overflow-wrap: anywhere; }
+.cadastro dd a { display: inline-block; min-height: 24px; line-height: 24px; }

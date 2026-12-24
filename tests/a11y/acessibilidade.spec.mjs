@@ -883,3 +883,35 @@ test('ACE-NIV o que se espera de cada nível: axe, alvos de 24 px e 320 px', asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
   }
 });
+
+test('ACE-CAN candidatos: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const c = s.createCandidate({ name: 'Ana Souza de Albuquerque Cavalcanti', phone: '(11) 98888-1234', email: 'ana.souza.albuquerque@empresa.com.br', profile: 'QA', level: 'Pleno', stage: 'waiting', notes: '<p>x</p>' });
+    s.createCandidate({ name: 'Bia', stage: 'approved' });
+    return c.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/pessoas/candidatos');
+    await check(`Candidatos ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    await page.getByRole('button', { name: /^Ações de Ana/ }).click();
+    await check(`Ações ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#novo-candidato').click();
+    await dialogSubmit(page);
+    await check(`Novo candidato com erro ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto(`/#/pessoas/candidatos?id=${id}`);
+    await check(`Página do candidato ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    await page.getByRole('button', { name: 'Excluir…' }).click();
+    await check(`Excluir ${w}`);
+    await page.keyboard.press('Escape');
+  }
+});
+async function dialogSubmit(page) { await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click(); }

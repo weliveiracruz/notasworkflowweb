@@ -11,6 +11,7 @@ import { renderCatalog, catalogDialog, savedMessage } from './catalogs.js';
 import { searchAnnotations, annotationExcerpt } from '../../core/annotation-types.js';
 import { terms, MAX_RESULTS } from '../../core/search.js';
 import { openTopics } from '../../core/agenda.js';
+import { renderCandidates, candidateHref } from './candidates.js';
 import { renderExpectations, growthSection } from './expectations.js';
 import { agendaSection } from '../agenda.js';
 import { typeField, annotationHistory, annotationTitle } from '../annotations.js';
@@ -337,13 +338,13 @@ export function focusAfterDialog(find) {
 export function focusKey(root) {
   const a = document.activeElement;
   if (!a || a === document.body || !root.contains(a)) return null;
-  const row = a.closest('[data-person-id], [data-annotation-id], [data-project-id]');
+  const row = a.closest('[data-person-id], [data-annotation-id], [data-project-id], [data-candidate-id]');
   return {
     id: a.id || null,
     label: a.getAttribute('aria-label') || null,
     text: a.textContent,
     tag: a.tagName,
-    row: row ? row.dataset.personId || row.dataset.annotationId || row.dataset.projectId : null,
+    row: row ? row.dataset.personId || row.dataset.annotationId || row.dataset.projectId || row.dataset.candidateId : null,
   };
 }
 
@@ -354,7 +355,7 @@ export function refocus(root, key) {
   const el = (key.id && root.querySelector(`#${CSS.escape(key.id)}`))
     || (key.label && all.find((x) => x.getAttribute('aria-label') === key.label))
     || all.find((x) => x.tagName === key.tag && x.textContent === key.text && !x.getAttribute('aria-label'))
-    || (key.row && root.querySelector(`[data-person-id="${CSS.escape(key.row)}"] a, [data-annotation-id="${CSS.escape(key.row)}"] button, [data-project-id="${CSS.escape(key.row)}"] a`));
+    || (key.row && root.querySelector(`[data-person-id="${CSS.escape(key.row)}"] a, [data-annotation-id="${CSS.escape(key.row)}"] button, [data-project-id="${CSS.escape(key.row)}"] a, [data-candidate-id="${CSS.escape(key.row)}"] a`));
   if (el) focusEl(el, { preventScroll: true });
 }
 
@@ -362,6 +363,7 @@ export function renderPeople(ctx, main, params, arg) {
   if (arg === 'squads') return renderCatalog(ctx, main, 'squad');
   if (arg === 'cargos') return renderCatalog(ctx, main, 'cargo');
   if (arg === 'empresas') return renderCatalog(ctx, main, 'company');
+  if (arg === 'candidatos') return renderCandidates(ctx, main, params);
   if (arg === 'expectativas') return renderExpectations(ctx, main, params.get('cargo'));
   if (arg === 'tipos') return renderAnnotationTypes(ctx, main, 'people');
   if (arg) return renderPerson(ctx, main, arg);
@@ -380,6 +382,7 @@ export function renderPeople(ctx, main, params, arg) {
   const squadSel = h('select', { id: squadId });
   const filters = () => ({ show: showSel.value, squad: squadSel.value, kind: kindSel.value });
   const newBtn = h('button', { type: 'button', class: 'botao primario', id: 'nova-pessoa' }, icon('plus'), ' Nova pessoa');
+  const candidatesBtn = h('button', { type: 'button', class: 'botao secundario', id: 'abrir-candidatos', onclick: () => ctx.navigate('#/pessoas/candidatos') }, 'Candidatos');
   const area = h('div', { class: 'area-pessoas' });
   const summary = h('p', { class: 'resumo-squad', id: 'resumo-squad', hidden: true });
 
@@ -587,7 +590,7 @@ export function renderPeople(ctx, main, params, arg) {
 
   main.replaceChildren(
     h('h1', { tabindex: '-1', id: headingId }, 'Pessoas'),
-    h('div', { class: 'linha-botoes' }, newBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
+    h('div', { class: 'linha-botoes' }, newBtn, candidatesBtn, newSquadBtn, newCargoBtn, newCompanyBtn),
     h('p', { class: 'cadastros' }, 'Cadastros: ', squadsLink, ' · ', cargosLink, ' · ', companiesLink, ' · ', typesLink),
     h('div', { class: 'filtros-busca filtros-linha' },
       h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel),
@@ -646,7 +649,8 @@ function renderPerson(ctx, main, id) {
     const dl = h('dl', { class: 'cadastro' },
       h('dt', {}, 'Tipo de pessoa'), h('dd', {}, personKindName(p.kind)),
       ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]));
-    cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, h('div', { class: 'linha-botoes' }, editBtn, toggle));
+    const interview = store.candidateOfPerson(id);
+    cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, interview ? h('p', { class: 'cadastros' }, h('a', { href: candidateHref(interview.id) }, 'Ver a entrevista')) : '', h('div', { class: 'linha-botoes' }, editBtn, toggle));
   }
 
   function paintCadernos(focusAfter = null) {

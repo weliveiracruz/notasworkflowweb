@@ -22,7 +22,7 @@ const DATA_DIR = process.env.NWW_DATA_DIR ? path.resolve(process.env.NWW_DATA_DI
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const VAULT = path.join(DATA_DIR, 'notas');
 // Áreas com arquivos .md: as notas, as pessoas (cadastro e anotações), os projetos e os modelos de nota, lado a lado.
-const AREAS = { notas: VAULT, pessoas: path.join(DATA_DIR, 'pessoas'), projetos: path.join(DATA_DIR, 'projetos'), modelos: path.join(DATA_DIR, 'modelos') };
+const AREAS = { notas: VAULT, pessoas: path.join(DATA_DIR, 'pessoas'), projetos: path.join(DATA_DIR, 'projetos'), modelos: path.join(DATA_DIR, 'modelos'), candidatos: path.join(DATA_DIR, 'candidatos') };
 const areaOf = (name) => {
   if (name === undefined || name === null || name === '') return 'notas';
   if (!Object.hasOwn(AREAS, name)) throw Object.assign(new Error('área'), { status: 400 });
@@ -108,8 +108,8 @@ function vaultPath(rel, { dir = false, area = 'notas' } = {}) {
   // Em projetos/: o mesmo, com o controle e as listas de releases e sprints na raiz.
   const PROJECTS_ROOT = new Set([VAULT_CONTROL, '_releases.md', '_sprints.md', '_tipos.md']);
   if (area === 'projetos' && (dir ? parts.length > 1 : parts.length > 2 || (parts.length === 1 && !PROJECTS_ROOT.has(name)))) throw Object.assign(new Error('caminho'), { status: 400 });
-  // Em modelos/: só arquivos na raiz.
-  if (area === 'modelos' && (dir || parts.length > 1)) throw Object.assign(new Error('caminho'), { status: 400 });
+  // Em modelos/ e candidatos/: só arquivos na raiz.
+  if ((area === 'modelos' || area === 'candidatos') && (dir || parts.length > 1)) throw Object.assign(new Error('caminho'), { status: 400 });
   const full = path.join(ROOT_DIR, ...parts);
   if (!full.startsWith(ROOT_DIR + path.sep)) throw Object.assign(new Error('caminho'), { status: 400 });
   return full;

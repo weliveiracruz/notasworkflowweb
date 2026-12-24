@@ -16,7 +16,7 @@ async function addChild(page, label, name) {
 test('FUN-SQ-01 Novo squad ao lado de Nova pessoa; papéis novos; outro squad reaproveita; tela Squads; alterar e excluir', async ({ page }) => {
   await openApp(page, '/#/pessoas');
   const order = await page.locator('main .linha-botoes').first().locator('button').allTextContents();
-  expect(order.map((t) => t.trim())).toEqual(['Nova pessoa', 'Novo squad', 'Novo cargo', 'Nova empresa']);
+  expect(order.map((t) => t.trim())).toEqual(['Nova pessoa', 'Candidatos', 'Novo squad', 'Novo cargo', 'Nova empresa']);
 
   // Primeiro squad: três papéis novos.
   await page.locator('#novo-squad').focus();

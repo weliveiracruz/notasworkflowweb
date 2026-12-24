@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { seed, openApp, activeInfo } from '../helpers.mjs';
 
-const ROUTES = ['#/', '#/notas', '#/notas/modelos', '#/pessoas', '#/pessoas/tipos', '#/projetos', '#/projetos/tipos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes', '#/busca?q=caf'];
+const ROUTES = ['#/', '#/notas', '#/notas/modelos', '#/pessoas', '#/pessoas/tipos', '#/pessoas/candidatos', '#/projetos', '#/projetos/tipos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes', '#/busca?q=caf'];
 
 function sample() {
   seed({
@@ -199,7 +199,7 @@ async function team(page) {
     return ana.id;
   });
 }
-const SCREENS = (ana) => ['#/', '#/notas', '#/notas/modelos', '#/busca?q=caf', '#/pessoas', `#/pessoas/${ana}`, '#/pessoas/squads', '#/pessoas/empresas', '#/pessoas/tipos', '#/projetos', '#/projetos/tipos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes'];
+const SCREENS = (ana) => ['#/', '#/notas', '#/notas/modelos', '#/busca?q=caf', '#/pessoas', `#/pessoas/${ana}`, '#/pessoas/squads', '#/pessoas/empresas', '#/pessoas/tipos', '#/pessoas/candidatos', '#/projetos', '#/projetos/tipos', '#/projetos/releases', '#/projetos/sprints', '#/lixeira', '#/configuracoes'];
 
 test('LAY-11 (A1) nenhuma tela escreve “null” ou “undefined”', async ({ page }) => {
   sample();

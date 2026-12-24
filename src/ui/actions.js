@@ -5,6 +5,7 @@ import { h, icon, nextId } from './dom.js';
 import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
+import { mailNoteFlow, copyNoteFlow } from './share.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
 
@@ -15,9 +16,9 @@ export function laneBadge(laneId) {
 }
 
 /** Aviso "Desfazer": não recebe o foco; some depois de 20 s (espera se o foco ou o mouse
- *  estiver nele); Ctrl+Z continua valendo. */
+ *  estiver nele); Ctrl+Z continua valendo. extra: {label, action}, outro botão antes do Desfazer. */
 let toastCancel = null;
-export function showUndo(ctx, message) {
+export function showUndo(ctx, message, extra = null) {
   const region = document.getElementById('avisos');
   if (!region) return;
   if (toastCancel) toastCancel();
@@ -26,7 +27,8 @@ export function showUndo(ctx, message) {
     class: 'botao texto',
     onclick: () => { region.replaceChildren(); ctx.undo(); },
   }, 'Desfazer');
-  const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, message), btn);
+  const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, message),
+    extra ? h('button', { type: 'button', class: 'botao texto', onclick: () => { region.replaceChildren(); extra.action(); } }, extra.label) : null, btn);
   region.replaceChildren(toast);
   toastCancel = autoDismiss(toast);
 }
@@ -172,6 +174,8 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
         { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
         { label: cur.pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => pinFlow(ctx, cur) },
         { label: 'Salvar como modelo…', action: () => saveTemplateFlow(ctx, cur) },
+        { label: 'Enviar por e-mail…', action: () => mailNoteFlow(ctx.store.getNote(cur.id) || cur) },
+        { label: 'Copiar como texto formatado', action: () => copyNoteFlow(ctx.store.getNote(cur.id) || cur) },
         { label: 'Excluir…', action: () => deleteNoteFlow(ctx, cur, { focusNext: neighbours ? neighbours() : null }) },
       ];
     },
