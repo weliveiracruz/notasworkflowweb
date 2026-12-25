@@ -2118,5 +2118,265 @@
         "medidoEm": "2026-12-25T14:00:28.901Z"
       }
     }
+  },
+  {
+    "versao": "2.0.0",
+    "inicio": "2026-12-25T14:29:24.745Z",
+    "duracaoS": 682,
+    "nota": "",
+    "rapido": false,
+    "ok": true,
+    "suites": [
+      {
+        "suite": "Build",
+        "ok": true,
+        "seconds": 0.3
+      },
+      {
+        "suite": "Unidade (UNI)",
+        "ok": true,
+        "seconds": 10.6,
+        "passed": 212,
+        "failed": 0,
+        "coverage": 99.02,
+        "coreLines": 0
+      },
+      {
+        "suite": "Funcional (FUN)",
+        "ok": true,
+        "seconds": 160.8,
+        "passed": 136,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Acessibilidade (ACE)",
+        "ok": true,
+        "seconds": 83.1,
+        "passed": 54,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Segurança (SEG)",
+        "ok": true,
+        "seconds": 6,
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Desempenho (PERF)",
+        "ok": true,
+        "seconds": 421.1,
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "Dependências (npm audit)",
+        "ok": true,
+        "seconds": 0.5,
+        "failed": 0,
+        "resumo": "found 0 vulnerabilities"
+      }
+    ],
+    "desempenho": {
+      "10000": {
+        "notas": 10000,
+        "execucoes": 3,
+        "abrirMs": 2713.600000000035,
+        "indiceMs": 141.79999999993015,
+        "buscaP95Ms": 11.100000000093132,
+        "buscaMaxMs": 19.600000000093132,
+        "buscaDigitandoP95Ms": 23.699999999953434,
+        "tarefasLongasDuranteDigitacao": 0,
+        "maiorTarefaMs": 0,
+        "bloqueioGravacaoMs": 0,
+        "gravarTotalMs": 499.89999999990687,
+        "statusP95Ms": 18.599999999976717,
+        "abrirNotaP95Ms": 42.40000000002328,
+        "mesclarMs": 1099.5,
+        "maiorTarefaMesclarMs": 75,
+        "abrirDeNovoMs": 552.1000000000931,
+        "conferirPastaMs": 585.1999999999534,
+        "memoriaMB": 22.029876708984375,
+        "todas": [
+          {
+            "notas": 10000,
+            "abrirMs": 2713.600000000035,
+            "indiceMs": 140.20000000001164,
+            "buscaP95Ms": 13.700000000011642,
+            "buscaMaxMs": 20.70000000001164,
+            "buscaDigitandoP95Ms": 23.699999999953434,
+            "tarefasLongasDuranteDigitacao": 0,
+            "maiorTarefaMs": 0,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 512.7999999999884,
+            "statusP95Ms": 16.399999999965075,
+            "abrirNotaP95Ms": 34.20000000001164,
+            "mesclarMs": 1170.7000000000116,
+            "maiorTarefaMesclarMs": 163,
+            "abrirDeNovoMs": 552.1000000000931,
+            "conferirPastaMs": 585.1999999999534,
+            "memoriaMB": 31.566619873046875
+          },
+          {
+            "notas": 10000,
+            "abrirMs": 2782.6999999999534,
+            "indiceMs": 152.40000000002328,
+            "buscaP95Ms": 11.100000000093132,
+            "buscaMaxMs": 19.600000000093132,
+            "buscaDigitandoP95Ms": 33.59999999997672,
+            "tarefasLongasDuranteDigitacao": 0,
+            "maiorTarefaMs": 0,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 499.89999999990687,
+            "statusP95Ms": 18.599999999976717,
+            "abrirNotaP95Ms": 43.10000000009313,
+            "mesclarMs": 1099.5,
+            "maiorTarefaMesclarMs": 75,
+            "abrirDeNovoMs": 533.5999999999767,
+            "conferirPastaMs": 670.2000000000698,
+            "memoriaMB": 22.029876708984375
+          },
+          {
+            "notas": 10000,
+            "abrirMs": 2678,
+            "indiceMs": 141.79999999993015,
+            "buscaP95Ms": 9.600000000093132,
+            "buscaMaxMs": 10.5,
+            "buscaDigitandoP95Ms": 23,
+            "tarefasLongasDuranteDigitacao": 1,
+            "maiorTarefaMs": 76,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 322.4000000000233,
+            "statusP95Ms": 40.90000000002328,
+            "abrirNotaP95Ms": 42.40000000002328,
+            "mesclarMs": 1068.6999999999534,
+            "maiorTarefaMesclarMs": 64,
+            "abrirDeNovoMs": 613.6999999999534,
+            "conferirPastaMs": 550.9000000000233,
+            "memoriaMB": 22.029876708984375
+          }
+        ]
+      },
+      "50000": {
+        "notas": 50000,
+        "execucoes": 3,
+        "abrirMs": 12985.900000000023,
+        "indiceMs": 773.5,
+        "buscaP95Ms": 19.599999999976717,
+        "buscaMaxMs": 37,
+        "buscaDigitandoP95Ms": 35.40000000002328,
+        "tarefasLongasDuranteDigitacao": 2,
+        "maiorTarefaMs": 94,
+        "bloqueioGravacaoMs": 0,
+        "gravarTotalMs": 2442.9000000000233,
+        "statusP95Ms": 26.599999999976717,
+        "abrirNotaP95Ms": 47.300000000046566,
+        "mesclarMs": 6181.199999999953,
+        "maiorTarefaMesclarMs": 584,
+        "abrirDeNovoMs": 2169,
+        "conferirPastaMs": 2652.4000000000233,
+        "memoriaMB": 132.56072998046875,
+        "todas": [
+          {
+            "notas": 50000,
+            "abrirMs": 12488.900000000023,
+            "indiceMs": 771.5,
+            "buscaP95Ms": 16.199999999953434,
+            "buscaMaxMs": 37,
+            "buscaDigitandoP95Ms": 34.800000000046566,
+            "tarefasLongasDuranteDigitacao": 3,
+            "maiorTarefaMs": 94,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 2442.9000000000233,
+            "statusP95Ms": 50.5,
+            "abrirNotaP95Ms": 62.09999999997672,
+            "mesclarMs": 6511.29999999993,
+            "maiorTarefaMesclarMs": 584,
+            "abrirDeNovoMs": 2169,
+            "conferirPastaMs": 2927.29999999993,
+            "memoriaMB": 132.56072998046875
+          },
+          {
+            "notas": 50000,
+            "abrirMs": 13107.5,
+            "indiceMs": 773.5,
+            "buscaP95Ms": 19.599999999976717,
+            "buscaMaxMs": 41.199999999953434,
+            "buscaDigitandoP95Ms": 37.09999999997672,
+            "tarefasLongasDuranteDigitacao": 2,
+            "maiorTarefaMs": 98,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 2176.6999999999534,
+            "statusP95Ms": 26,
+            "abrirNotaP95Ms": 47.300000000046566,
+            "mesclarMs": 6181.199999999953,
+            "maiorTarefaMesclarMs": 687,
+            "abrirDeNovoMs": 1981.3000000000466,
+            "conferirPastaMs": 2144.5999999999767,
+            "memoriaMB": 132.56072998046875
+          },
+          {
+            "notas": 50000,
+            "abrirMs": 12985.900000000023,
+            "indiceMs": 881.3000000000466,
+            "buscaP95Ms": 36,
+            "buscaMaxMs": 36.800000000046566,
+            "buscaDigitandoP95Ms": 35.40000000002328,
+            "tarefasLongasDuranteDigitacao": 2,
+            "maiorTarefaMs": 79,
+            "bloqueioGravacaoMs": 0,
+            "gravarTotalMs": 2455.8000000000466,
+            "statusP95Ms": 26.599999999976717,
+            "abrirNotaP95Ms": 44.09999999997672,
+            "mesclarMs": 6133.900000000023,
+            "maiorTarefaMesclarMs": 472,
+            "abrirDeNovoMs": 2236.9000000000233,
+            "conferirPastaMs": 2652.4000000000233,
+            "memoriaMB": 61.03515625
+          }
+        ]
+      },
+      "medidoEm": "2026-12-25T14:38:37.580Z",
+      "projetos": {
+        "notas": 100000,
+        "projetos": 2000,
+        "abrirMs": 26050.099999999977,
+        "telaProjetosP95Ms": 52,
+        "telaPessoasP95Ms": 24.300000000046566,
+        "telaProjetosSemHomeP95Ms": 55.90000000002328,
+        "telaProjetosDaHomeDepoisDaColetaP95Ms": 51.5,
+        "filtroP95Ms": 12.199999999953434,
+        "linhasNaTabela": 100,
+        "paginaProjetoP95Ms": 88.59999999997672,
+        "gravarMs": 8488.29999999993,
+        "gravarDeNovoMs": 5089.899999999907,
+        "gravarNotaMs": 5688.599999999977,
+        "gravacao": {
+          "written": 1,
+          "removed": 0,
+          "people": {
+            "written": 0,
+            "removed": 0
+          },
+          "projects": {
+            "written": 0,
+            "removed": 0
+          },
+          "templates": {
+            "written": 0,
+            "removed": 0
+          },
+          "candidates": {
+            "written": 0,
+            "removed": 0
+          }
+        },
+        "medidoEm": "2026-12-25T14:39:42.997Z"
+      }
+    }
   }
 ]
