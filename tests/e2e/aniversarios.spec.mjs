@@ -62,7 +62,7 @@ test('FUN-ANI-01 cadastrar só com o teclado: erro ligado ao campo, ano não fic
 test('FUN-ANI-02 véspera: aviso na Home, falado uma vez, sem mover o foco e sem sumir sozinho', async ({ page }) => {
   await page.addInitScript(() => { window.__nwwAvisoMs = 300; });
   await start(page, '2027-03-10T10:00:00', [ANA]);
-  await expect(banner(page).locator('li')).toHaveText(/^Amanhã, 11 de março, é aniversário de Ana Souza\.\s*Descartar lembrete de Ana Souza$/);
+  await expect(banner(page).locator('li')).toHaveText(/^Amanhã, 11 de março, é aniversário de Ana Souza\.\s*Descartar o lembrete de aniversário de Ana Souza$/);
   await waitAnnouncement(page, 'Amanhã, 11 de março, é aniversário de Ana Souza.');
   expect(await page.evaluate(() => Boolean(document.activeElement.closest('.aniversarios-topo')))).toBe(false);
   await page.clock.runFor(60000);
@@ -92,7 +92,7 @@ test('FUN-ANI-08 o lembrete é uma seção com título próprio, logo depois do 
   // Do título, o próximo Tab dentro da seção é o nome da pessoa e depois o botão dela.
   await banner(page).getByRole('link', { name: 'Ana Souza' }).focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Descartar lembrete de Ana Souza' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Descartar o lembrete de aniversário de Ana Souza' })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(heading).toHaveCount(0);
@@ -102,9 +102,11 @@ test('FUN-ANI-08 o lembrete é uma seção com título próprio, logo depois do 
 test('FUN-ANI-03 dois no mesmo dia: descartar um, foco no outro, Desfazer; descartado não volta ao recarregar, nem no dia', async ({ page }) => {
   await start(page, '2027-03-10T10:00:00', [ANA, BIA]);
   await expect(banner(page).locator('.aviso')).toHaveCount(1);
+  // O texto inteiro está na tela, não só no leitor de tela.
+  await expect(banner(page).locator('button .visualmente-oculto')).toHaveCount(0);
   await expect(banner(page).locator('li')).toHaveCount(2);
-  const a = page.getByRole('button', { name: 'Descartar lembrete de Ana Souza' });
-  const b = page.getByRole('button', { name: 'Descartar lembrete de Bia Lima' });
+  const a = page.getByRole('button', { name: 'Descartar o lembrete de aniversário de Ana Souza' });
+  const b = page.getByRole('button', { name: 'Descartar o lembrete de aniversário de Bia Lima' });
   await a.focus();
   await page.keyboard.press('Enter');
   await waitAnnouncement(page, 'Lembrete de Ana Souza descartado');
@@ -160,7 +162,7 @@ test('FUN-ANI-05 arquivar, reativar e mudar a data mexem no aviso; o filtro Most
   await page.goto('/#/notas');
   await page.goto('/#/');
   await expect(banner(page)).toBeVisible();
-  await page.getByRole('button', { name: 'Descartar lembrete de Seg' }).click();
+  await page.getByRole('button', { name: 'Descartar o lembrete de aniversário de Seg' }).click();
   await act(() => { const s = window.__nww.store; s.updatePerson(s.people[0].id, { birthday: '13/03' }); });
   await expect(banner(page)).toContainText('Amanhã, 13 de março');
 });
@@ -236,6 +238,8 @@ test('ACE-ANI aviso, lista aberta, janela e tabela: axe nos dois temas, 320 px e
   for (const t of ['claro', 'escuro']) { await theme(t); await axe(page, `Home, ${t}`); }
   await page.setViewportSize({ width: 320, height: 700 });
   await fits();
+  // O nome comprido no botão quebra a linha em vez de sair da tela.
+  for (const b of await page.locator('.aniversarios-topo button').all()) { const r = await b.evaluate((el) => [el.getBoundingClientRect().right, el.scrollWidth - el.clientWidth]); expect(r[0]).toBeLessThanOrEqual(320); expect(r[1]).toBeLessThanOrEqual(0); }
   await axe(page, 'Home, 320');
   for (const el of await page.locator('.aniversarios-topo button, .aniversarios-topo a, .aniversariantes button, .tabela-aniversarios a').all()) {
     const box = await el.boundingBox();

@@ -649,6 +649,7 @@ main p, .janela p, .dica { max-width: 38em; }
 /* ---- aniversários na Home ---- */
 .aniversarios-topo { margin-bottom: var(--esp-6); }
 .aniversarios-topo .aviso { margin-top: 0; align-items: center; }
+.aviso-aniversario .botao { white-space: normal; overflow-wrap: anywhere; max-width: 100%; height: auto; text-align: start; }
 .aviso-aniversario > .icone { color: var(--cor-link); }
 .aviso-aniversario ul { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; gap: var(--esp-2); }
 .aviso-aniversario li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-2) var(--esp-4); overflow-wrap: anywhere; }

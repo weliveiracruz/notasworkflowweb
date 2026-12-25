@@ -149,7 +149,7 @@ export function renderHome(ctx, main) {
     bdayTop.replaceChildren(...(list.length ? [h('h2', { id: 'lembretes-aniversario', class: 'fixadas-titulo' }, 'Lembretes de aniversário'), h('div', { class: 'aviso aviso-aniversario' }, icon('calendar'), h('ul', {}, ...list.map((r) => h('li', {},
       h('span', {}, reminderLead(r), personLink(r.person), '.'),
       h('button', { type: 'button', class: 'botao secundario pequeno', dataset: { lembrete: reminderKey(r) }, onclick: () => dismissReminder(r, list) },
-        'Descartar lembrete', h('span', { class: 'visualmente-oculto' }, ` de ${r.person.name}`))))))] : []));
+        `Descartar o lembrete de aniversário de ${r.person.name}`)))))] : []));
     bdaySummary.replaceChildren('Aniversariantes do mês', h('span', { class: 'contagem' }, `, ${month.length} ${month.length === 1 ? 'pessoa' : 'pessoas'}`));
     bdayBody.replaceChildren(month.length
       ? h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-aniversarios', 'aria-labelledby': 'aniversariantes' },
