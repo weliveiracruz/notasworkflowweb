@@ -154,7 +154,7 @@ Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é abert
 | ANI-07, 08 | Só ativos, todos os tipos, ordem do dia; cadastrar, alterar, tirar |
 | ANI-09 a 12 | `_pessoa.md`: ida e volta, versão anterior, versão ainda mais nova, escrito por fora |
 | ANI-13, 14 | JSON e exportação; mil pessoas |
-| FUN-ANI-01 a 07 | Pela tela: teclado, tabela, aviso, foco, Desfazer, virada do dia, seção recolhida, arquivo mudado por fora |
+| FUN-ANI-01 a 08 | Pela tela: teclado, tabela, aviso com título próprio depois do título Home, foco, Desfazer, virada do dia, seção recolhida, arquivo mudado por fora |
 | ACE-ANI | axe nos dois temas e em 320 px, alvos |
 
 Os testes de antes do editor rodam com Editar marcação ligado (`playwright.config.mjs`); o padrão novo é testado em `editor.spec.mjs`.

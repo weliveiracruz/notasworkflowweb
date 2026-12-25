@@ -59,14 +59,12 @@ test('FUN-ANI-01 cadastrar só com o teclado: erro ligado ao campo, ano não fic
   await expect(row.locator('td').nth(6)).toHaveText('—');
 });
 
-test('FUN-ANI-02 véspera: aviso no topo, falado uma vez, sem mover o foco e sem sumir sozinho', async ({ page }) => {
+test('FUN-ANI-02 véspera: aviso na Home, falado uma vez, sem mover o foco e sem sumir sozinho', async ({ page }) => {
   await page.addInitScript(() => { window.__nwwAvisoMs = 300; });
   await start(page, '2027-03-10T10:00:00', [ANA]);
   await expect(banner(page).locator('li')).toHaveText(/^Amanhã, 11 de março, é aniversário de Ana Souza\.\s*Descartar lembrete de Ana Souza$/);
   await waitAnnouncement(page, 'Amanhã, 11 de março, é aniversário de Ana Souza.');
   expect(await page.evaluate(() => Boolean(document.activeElement.closest('.aniversarios-topo')))).toBe(false);
-  // No topo: antes do título da Home.
-  expect(await page.evaluate(() => Boolean(document.querySelector('.aniversarios-topo').compareDocumentPosition(document.querySelector('main h1')) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await page.clock.runFor(60000);
   await expect(banner(page)).toBeVisible();
   await page.goto('/#/notas');
@@ -75,6 +73,30 @@ test('FUN-ANI-02 véspera: aviso no topo, falado uma vez, sem mover o foco e sem
   expect((await announcements(page)).filter((t) => /é aniversário de/.test(t))).toHaveLength(1);
   await banner(page).getByRole('link', { name: 'Ana Souza' }).click();
   await expect(page.locator('main h1')).toHaveText(/Ana Souza/);
+});
+
+test('FUN-ANI-08 o lembrete é uma seção com título próprio, logo depois do título Home; sem lembrete, o título some', async ({ page }) => {
+  await start(page, '2027-03-10T10:00:00', [ANA, BIA]);
+  const heading = page.getByRole('heading', { level: 2, name: 'Lembretes de aniversário' });
+  await expect(heading).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Lembretes de aniversário' }).locator('li')).toHaveCount(2);
+  // A ordem dos títulos da Home: Home, Lembretes, as raias e, no fim, Aniversariantes do mês.
+  const titles = await page.locator('main').getByRole('heading').allTextContents();
+  expect(titles.slice(0, 2)).toEqual(['Home', 'Lembretes de aniversário']);
+  expect(titles[2]).toMatch(/^Backlog/);
+  expect(titles[titles.length - 1]).toMatch(/^Aniversariantes do mês/);
+  // Na tela também: abaixo do título e acima dos cartões.
+  const y = (sel) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top);
+  expect(await y('main h1')).toBeLessThan(await y('.aniversarios-topo'));
+  expect(await y('.aniversarios-topo')).toBeLessThan(await y('.cartoes-resumo'));
+  // Do título, o próximo Tab dentro da seção é o nome da pessoa e depois o botão dela.
+  await banner(page).getByRole('link', { name: 'Ana Souza' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Descartar lembrete de Ana Souza' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveCount(0);
+  await expect(page.locator('main h1')).toBeFocused();
 });
 
 test('FUN-ANI-03 dois no mesmo dia: descartar um, foco no outro, Desfazer; descartado não volta ao recarregar, nem no dia', async ({ page }) => {

@@ -94,8 +94,8 @@ export function renderHome(ctx, main) {
       if (el) el.focus();
     }
   }
-  // ---- aniversários: lembrete no topo e a lista do mês, no fim ----------------------------------
-  const bdayTop = h('section', { class: 'aniversarios-topo', 'aria-label': 'Lembretes de aniversário', hidden: true });
+  // ---- aniversários: lembrete depois do título e a lista do mês, no fim ----------------------------------
+  const bdayTop = h('section', { class: 'aniversarios-topo', 'aria-labelledby': 'lembretes-aniversario', hidden: true });
   const bdaySummary = h('span', {});
   const bdayBody = h('div', { id: 'aniversariantes-lista', class: 'aniversariantes-lista', hidden: true });
   const bdayArrow = h('span', { class: 'seta', 'aria-hidden': 'true' }, icon('down'));
@@ -146,7 +146,7 @@ export function renderHome(ctx, main) {
     if (sig === bdaySig) return;
     bdaySig = sig;
     bdayTop.hidden = !list.length;
-    bdayTop.replaceChildren(...(list.length ? [h('div', { class: 'aviso aviso-aniversario' }, icon('calendar'), h('ul', {}, ...list.map((r) => h('li', {},
+    bdayTop.replaceChildren(...(list.length ? [h('h2', { id: 'lembretes-aniversario', class: 'fixadas-titulo' }, 'Lembretes de aniversário'), h('div', { class: 'aviso aviso-aniversario' }, icon('calendar'), h('ul', {}, ...list.map((r) => h('li', {},
       h('span', {}, reminderLead(r), personLink(r.person), '.'),
       h('button', { type: 'button', class: 'botao secundario pequeno', dataset: { lembrete: reminderKey(r) }, onclick: () => dismissReminder(r, list) },
         'Descartar lembrete', h('span', { class: 'visualmente-oculto' }, ` de ${r.person.name}`))))))] : []));
@@ -328,10 +328,10 @@ export function renderHome(ctx, main) {
   });
 
   main.replaceChildren(
-    bdayTop,
     h('div', { class: 'cabecalho-tela' },
       h('h1', { tabindex: '-1' }, 'Home'),
       h('div', { class: 'filtro' }, filterNow, filterBtn, sortControl(ctx, () => { cards.clear(); renderAll(); }))),
+    bdayTop,
     summary,
     pinnedArea,
     summaryCards,
