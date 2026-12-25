@@ -787,7 +787,7 @@ test('FUN-CR-01 botão Criar no cabeçalho de todas as telas: nota, caderno, pas
     const btn = page.locator('header').getByRole('button', { name: 'Criar…' });
     await expect(btn, route).toHaveCount(1);
     await btn.click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Ideia ou projeto…', 'Anotação para uma pessoa…', 'Nota a partir de documento…']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Nota…', 'Caderno…', 'Pasta…', 'Ideia ou projeto…', 'Anotação para uma pessoa…', 'Assunto para uma pessoa…', 'Nota a partir de documento…']);
     await page.keyboard.press('Escape');
     await expect(btn).toBeFocused();
   }
@@ -1320,7 +1320,7 @@ test('FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marc
   // Sem tarefas: a seção não aparece; o botão fica entre Inserir documento… e Mais ações.
   await expect(dlg.locator('section.tarefas')).toBeHidden();
   const order = await dlg.locator('.formulario-nota > .linha-botoes').first().locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
-  expect(order.slice(order.indexOf('Inserir documento…'), order.indexOf('Inserir documento…') + 3)).toEqual(['Inserir documento…', 'Nova tarefa', 'Mais ações']);
+  expect(order.slice(order.indexOf('Inserir documento…'), order.indexOf('Inserir documento…') + 4)).toEqual(['Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações']);
   await dlg.getByRole('button', { name: 'Nova tarefa' }).click();
   const field = dlg.getByRole('textbox', { name: 'Nova tarefa' });
   await expect(field).toBeFocused();

@@ -202,3 +202,29 @@ test('SEG-09 excluir sempre pergunta com Não como padrão', async ({ page }) =>
   await page.keyboard.press('Escape');
   expect(JSON.parse(readFileSync(DATA_FILE, 'utf8')).notes.length).toBe(1);
 });
+
+test('SEG-ANX anexos: chave da sessão, caminhos com .. e programas recusados; HTML hostil só é baixado', async ({ page, request }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const token = await page.evaluate(() => document.querySelector('meta[name="nww-token"]').content);
+  const h = { 'X-NWW-Token': token };
+  const url = (nota, nome) => `/api/anexos/arquivo?nota=${encodeURIComponent(nota)}&nome=${encodeURIComponent(nome)}`;
+  expect((await request.get(url('n1', 'a.pdf'))).status()).toBe(403);
+  for (const [nota, nome] of [['..', 'x.txt'], ['n1/../..', 'x.txt'], ['n1', '../x.txt'], ['n1', '..\\x.txt'], ['n1', '..'], ['n1', '.oculto'], ['n1', 'a.exe'], ['n1', 'a.JS'], ['n1', 'a.exe '], ['n1', 'a:b.txt'], ['', 'a.txt']]) {
+    expect((await request.put(url(nota, nome), { headers: h, data: 'x' })).status(), `${nota} ${nome}`).toBe(400);
+    expect((await request.get(url(nota, nome), { headers: h })).status(), `${nota} ${nome}`).toBe(400);
+  }
+  expect((await request.put(url('n1', 'mau.html'), { headers: h, data: '<script>alert(1)</script>' })).status()).toBe(204);
+  const r = await request.get(url('n1', 'mau.html'), { headers: h });
+  expect(r.headers()['content-type']).toBe('application/octet-stream');
+  expect(r.headers()['content-disposition']).toBe('attachment');
+  expect(r.headers()['content-security-policy']).toContain('sandbox');
+  // Um caminho hostil escrito no .md não vira anexo.
+  const n = await page.evaluate(() => { const s = window.__nww.store; s.updateNote('n1', { attachments: [{ dir: '..', file: 'servidor.mjs' }, { dir: 'n1', file: '../../x' }, { dir: 'n1', file: 'mau.html', name: '<img src=x onerror=alert(1)>.html', size: 1 }] }); return s.getNote('n1').attachments.length; });
+  expect(n).toBe(1);
+  let alerted = false;
+  page.on('dialog', (d) => { alerted = true; d.dismiss(); });
+  await page.goto('/#/nota/n1');
+  await expect(page.locator('.anexo-nome')).toHaveText('<img src=x onerror=alert(1)>.html');
+  expect(alerted).toBe(false);
+});

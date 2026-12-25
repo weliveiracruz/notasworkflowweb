@@ -16,7 +16,7 @@ async function addChild(page, label, name) {
 test('FUN-SQ-01 Novo squad ao lado de Nova pessoa; papéis novos; outro squad reaproveita; tela Squads; alterar e excluir', async ({ page }) => {
   await openApp(page, '/#/pessoas');
   const order = await page.locator('main .linha-botoes').first().locator('button').allTextContents();
-  expect(order.map((t) => t.trim())).toEqual(['Nova pessoa', 'Novo squad', 'Novo cargo', 'Nova empresa']);
+  expect(order.map((t) => t.trim())).toEqual(['Nova pessoa', 'Candidatos', 'Novo squad', 'Novo cargo', 'Nova empresa']);
 
   // Primeiro squad: três papéis novos.
   await page.locator('#novo-squad').focus();
@@ -124,7 +124,7 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
   await dialog(page).getByLabel('Nível', { exact: true }).fill('Pleno');
   await dialog(page).getByLabel('Papel', { exact: true }).fill('Agilista');
   await dialog(page).getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista', 'Pleno', 'Agilista', 'CX Analytics', '', '0', /Alterar/]);
+  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Time', 'Analista', 'Pleno', 'Agilista', 'CX Analytics', '', '0', /Alterar/]);
   await page.goto('/#/pessoas/squads');
   await expect(page.locator('tbody tr').first().locator('td').nth(1)).toHaveText(/^\s*1 pessoa no squad CX Analytics/);
   // Renomear o squad e o cargo muda também na pessoa.
@@ -138,7 +138,7 @@ test('FUN-SQ-02 Novo cargo com níveis; outro cargo reaproveita níveis; a pesso
   await dialog(page).getByRole('button', { name: 'Salvar' }).click();
   await waitAnnouncement(page, 'Cargo Analista de dados salvo com 3 níveis; 1 pessoa atualizada');
   await page.goto('/#/pessoas');
-  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Analista de dados', 'Pleno', 'Agilista', 'CX Analytics e Dados', '', '0', /Alterar/]);
+  await expect(page.locator('.tabela-pessoas tbody tr').first().locator('td')).toHaveText(['Time', 'Analista de dados', 'Pleno', 'Agilista', 'CX Analytics e Dados', '', '0', /Alterar/]);
   await page.goto('/#/pessoas/squads');
   await expect(page.locator('thead th')).toHaveText(['Nome', 'Papéis', 'Pessoas', 'Empresas', 'Ações']);
   await expect(page.locator('tbody tr').first().locator('td').nth(2)).toHaveText('Sem empresa 1');
@@ -178,11 +178,11 @@ test('FUN-SQ-03 Empresa na pessoa (nova e alterar), lista reaproveitada; escolhe
 
   // Escolher o squad: resumo na tela e anunciado.
   await page.getByLabel('Squad', { exact: true }).selectOption('CX Analytics');
-  await expect(page.locator('#resumo-squad')).toHaveText('CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
-  await waitAnnouncement(page, 'CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
+  await expect(page.locator('#resumo-squad')).toHaveText('Time, CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
+  await waitAnnouncement(page, 'Time, CX Analytics: 4 pessoas. Empresas: Itaú 3, Accenture 1.');
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 4');
   await page.getByLabel('Squad', { exact: true }).selectOption('');
-  await expect(page.locator('#resumo-squad')).toBeHidden();
+  await expect(page.locator('#resumo-squad')).toHaveText('Time: 5 pessoas.');
 
   // Tela Squads: coluna Empresas.
   await page.goto('/#/pessoas/squads');

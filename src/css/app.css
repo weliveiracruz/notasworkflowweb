@@ -149,7 +149,7 @@ main:focus { outline: none; }
 
 /* ---- campos (seção 8.2) ---- */
 label, .rotulo { display: block; font-weight: 700; margin-bottom: var(--esp-1); }
-input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
+input[type="text"], input[type="tel"], input[type="email"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
   font: inherit; color: var(--cor-texto); background: var(--cor-superficie);
   border: 1px solid var(--cor-borda-campo); border-radius: var(--raio); padding: var(--esp-2) var(--esp-3);
   min-height: 3rem; width: 100%;
@@ -396,9 +396,9 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .etiqueta-pessoa { display: inline-block; margin-inline-start: var(--esp-2); padding: var(--esp-1) var(--esp-2); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); color: var(--cor-texto-suave); font-size: var(--texto-xs); font-weight: 700; }
 .aviso-arquivada { display: inline-block; padding: var(--esp-1) var(--esp-2); border: 1px solid var(--cor-texto-suave); border-radius: var(--raio-etiqueta); }
 .aviso-arquivada[hidden] { display: none; }
-.cadastro { display: grid; grid-template-columns: max-content 1fr; gap: var(--esp-1) var(--esp-4); margin: 0 0 var(--esp-3); }
+.cadastro { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--esp-1) var(--esp-4); margin: 0 0 var(--esp-3); }
 .cadastro dt { font-weight: 700; }
-.cadastro dd { margin: 0; }
+.cadastro dd { margin: 0; overflow-wrap: anywhere; }
 .anotacao { border-top: 1px solid var(--cor-borda); padding-top: var(--esp-3); margin-top: var(--esp-3); }
 .anotacao h3 { margin-bottom: var(--esp-2); }
 .grupo-cadernos { border: 1px solid var(--cor-borda); border-radius: var(--raio); margin: 0 0 var(--esp-3); padding: var(--esp-2) var(--esp-3); }
@@ -439,7 +439,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 /* Menu Ações dentro das tabelas: fixo na tela para não sair cortado pela rolagem da tabela */
 .menu.menu-fixo { position: fixed; overflow-y: auto; }
 /* ---- tarefas dentro da nota ---- */
-.tarefas { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
+.tarefas, .secao-nota { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
 .tarefas-titulo { font-size: var(--texto-lg); line-height: 1.4; margin-bottom: var(--esp-2); }
 .lista-tarefas { list-style: none; margin: 0; padding: 0; }
 .tarefa { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-3); min-height: 3rem; border-bottom: 1px solid var(--cor-borda); }
@@ -453,8 +453,8 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .tarefa-nova .dica { flex-basis: 100%; margin: var(--esp-1) 0 0; }
 .cartao-tarefas { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
 .lista-tarefas-abertas { margin: 0 0 var(--esp-3); max-height: 14rem; overflow: auto; }
-@media (max-width: 47.99rem) { .tarefas { padding: var(--esp-3) var(--esp-4); } }
-@media (forced-colors: active) { .tarefas { border: 2px solid CanvasText; } }
+@media (max-width: 47.99rem) { .tarefas, .secao-nota { padding: var(--esp-3) var(--esp-4); } }
+@media (forced-colors: active) { .tarefas, .secao-nota { border: 2px solid CanvasText; } }
 /* ---- vencimento ---- */
 @media (min-width: 64rem) { .cartoes-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-4); } }
 .cartao-resumo-vencimento .icone { color: var(--cor-erro); }
@@ -572,3 +572,72 @@ main p, .janela p, .dica { max-width: 38em; }
   .filtros-busca { grid-template-columns: minmax(0, 1fr); gap: var(--esp-4); }
   .filtros-busca select, .filtros-busca input { width: 100%; }
 }
+
+/* Tipos de anotação, filtros do histórico e contagem do ano (Pessoas e Projetos) */
+.campo-tipo .linha-botoes { margin: 0; }
+.campo-tipo select { flex: 1 1 12rem; max-width: 24rem; }
+.anotacao-tipo { font-weight: 700; padding: 0 var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); }
+.contagem-ano { display: flex; flex-wrap: wrap; gap: var(--esp-1) var(--esp-2); align-items: center; margin: 0 0 var(--esp-3); }
+.contagem-ano[hidden], .filtros-anotacoes[hidden] { display: none; }
+.lista-contagem { display: flex; flex-wrap: wrap; gap: var(--esp-1); list-style: none; margin: 0; padding: 0; }
+.filtros-anotacoes { margin: 0 0 var(--esp-3); }
+.filtros-anotacoes .filtros-busca { margin-bottom: var(--esp-2); }
+.tabela-anotacoes td { overflow-wrap: anywhere; }
+@media (max-width: 47.99rem) { .tabela-anotacoes td:nth-child(3) { min-width: 14rem; } }
+
+/* Linhas com o teclado das tarefas (Próxima conversa e expectativas) */
+.tarefa-nota { color: var(--cor-texto-suave); font-size: var(--texto-xs); }
+.linha-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 47.99rem) { .tarefa { flex-wrap: wrap; } .tarefa .opcao, .linha-texto { flex-basis: 12rem; } }
+.tarefa .opcao input[type="checkbox"] { flex: none; }
+.botao[hidden] { display: none; }
+
+/* O que se espera de cada nível */
+.lista-expectativas { list-style: none; margin: 0 0 var(--esp-4); padding: 0; }
+.expectativa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); gap: var(--esp-2) var(--esp-4); align-items: center; padding: var(--esp-3) 0; border-bottom: 1px solid var(--cor-borda); }
+.expectativa-texto { overflow-wrap: anywhere; margin: 0; }
+.expectativa-exemplos { grid-column: 1 / -1; }
+.expectativa-exemplos p, .expectativa-exemplos ul { margin: 0; padding: 0; list-style: none; }
+.expectativa > .botao { justify-self: start; margin-inline-start: calc(-1 * var(--recuo)); }
+.niveis-anteriores > summary { min-height: 24px; font-weight: 700; cursor: pointer; }
+@media (max-width: 47.99rem) { .expectativa { grid-template-columns: minmax(0, 1fr); } }
+
+/* Candidatos */
+.etapa { display: inline-block; padding: 0 var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-etiqueta); background: var(--cor-fundo-alt); }
+.contato a { display: inline-block; min-height: 24px; line-height: 24px; overflow-wrap: anywhere; }
+.cadastro dd a { display: inline-block; min-height: 24px; line-height: 24px; }
+
+/* Anexos da nota */
+.anexo { flex-wrap: wrap; }
+.anexo-nome { font-weight: 600; overflow-wrap: anywhere; }
+.anexo-acoes { display: flex; flex-wrap: wrap; gap: var(--esp-1); }
+
+/* Campo de conteúdo que mostra a formatação */
+.conteudo-ferramentas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-2) 0; }
+.menu-envoltorio[hidden] { display: none; }
+.campo-formatado {
+  position: relative; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-font-variant-ligatures: none; font-variant-ligatures: none;
+  color: var(--cor-texto); background: var(--cor-superficie); border: 1px solid var(--cor-borda-campo); border-radius: var(--raio);
+  padding: var(--esp-3); min-height: 18rem; max-height: 60vh; overflow: auto; resize: vertical; line-height: 1.6;
+}
+.campo-formatado[data-linhas="6"] { min-height: 10rem; }
+.campo-formatado[aria-invalid="true"] { border: 2px solid var(--cor-erro); }
+.campo-formatado[contenteditable="false"] { background: var(--cor-desativado); color: var(--cor-desativado-texto); }
+.campo-formatado p { margin: 0; max-width: none; }
+.campo-formatado h1, .campo-formatado h2, .campo-formatado h3, .campo-formatado h4, .campo-formatado h5, .campo-formatado h6 { margin: var(--esp-2) 0 var(--esp-1); line-height: 1.35; font-weight: 700; }
+.campo-formatado h1 { font-size: 1.5em; } .campo-formatado h2 { font-size: 1.3em; } .campo-formatado h3 { font-size: 1.15em; }
+.campo-formatado h4, .campo-formatado h5, .campo-formatado h6 { font-size: 1em; }
+.campo-formatado ul, .campo-formatado ol { margin: 0; padding-inline-start: 2.2em; }
+.campo-formatado blockquote { margin: var(--esp-1) 0; padding-inline-start: var(--esp-4); border-inline-start: 4px solid var(--itau-laranja); }
+.campo-formatado pre { margin: var(--esp-1) 0; padding: var(--esp-2) var(--esp-3); background: var(--cor-fundo-alt); border-radius: var(--raio); white-space: pre-wrap; font-family: var(--fonte-mono); }
+.campo-formatado table { border-collapse: collapse; margin: var(--esp-2) 0; width: 100%; }
+.campo-formatado th, .campo-formatado td { border: 1px solid var(--cor-borda-campo); padding: var(--esp-1) var(--esp-2); text-align: left; vertical-align: top; min-width: 3rem; }
+.campo-formatado th { font-weight: 700; background: var(--cor-fundo-alt); }
+.campo-formatado .selectedCell { background: var(--cor-secundario-hover); outline: 2px solid var(--cor-secundario); outline-offset: -2px; }
+.campo-formatado hr.ProseMirror-selectednode { outline: 2px solid var(--cor-secundario); outline-offset: 4px; }
+.campo-formatado a { color: var(--cor-link); text-decoration: underline; }
+.lista-notas-busca { list-style: none; margin: 0 0 var(--esp-4); padding: 0; max-height: 50vh; overflow: auto; }
+.lista-notas-busca .botao { width: 100%; justify-content: flex-start; text-align: start; white-space: normal; flex-wrap: wrap; }
+.nota-achada { font-weight: 700; overflow-wrap: anywhere; }
+.campo-formatado a, .visualizacao a { padding-block: 3px; }
+.tarefa .linha-texto a { display: inline-block; min-height: 24px; line-height: 24px; }

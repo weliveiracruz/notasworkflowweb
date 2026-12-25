@@ -3,6 +3,7 @@
 // linha por nota). Enter num item da árvore mostra as notas dele nas raias; na árvore, F2
 // renomeia, Delete exclui e Ctrl+Shift+Seta muda a ordem.
 
+import { OTHER_AREAS } from '../../core/model.js';
 import { h, icon, nextId } from '../dom.js';
 import { LANES, byLane, sortNotes } from '../../core/model.js';
 import { Tree } from '../tree.js';
@@ -250,8 +251,13 @@ export function renderNotes(ctx, main, params) {
     for (const l of LANES) renderLane(l.id);
   }
 
+  const modelsLink = h('a', { href: '#/notas/modelos' });
+  const paintModels = () => { modelsLink.textContent = `Modelos de nota (${store.templates.length})`; };
+  paintModels();
+
   main.replaceChildren(
     h('h1', { tabindex: '-1' }, 'Notas'),
+    h('p', {}, modelsLink),
     h('section', { class: 'pastas-e-cadernos', 'aria-labelledby': treeHeadingId },
       h('h2', { id: treeHeadingId }, 'Pastas e cadernos'),
       h('p', { class: 'dica' }, 'Enter mostra as notas do item nas raias abaixo. Seta para a direita abre a pasta. F2 renomeia, Delete exclui, Ctrl+Shift+Seta para cima ou para baixo muda a ordem.'),
@@ -292,6 +298,8 @@ export function renderNotes(ctx, main, params) {
       renderAll();
     },
     update(change) {
+      paintModels();
+      if (change && OTHER_AREAS.has(change.type)) return;
       if (!change || !change.lanes || change.type === 'places-changed' || change.type === 'external' || change.type === 'loaded') {
         // Pasta ou caderno mostrado que sumiu (excluído em outro computador): volta para Todas.
         const f = filter();

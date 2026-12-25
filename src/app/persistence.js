@@ -9,6 +9,12 @@ import { idbGet, idbSet, idbPutNow } from '../storage/adapters.js';
 const BACKUP_EVERY = 10 * 60 * 1000;
 const POLL_EVERY = 15 * 1000;
 
+/** As outras listas (pessoas, anotações, projetos, modelos…), só as que têm algo. Quem monta o
+ *  snap decide o que entra: exportar dados não manda pessoas nem projetos. */
+const BASE = new Set(['folders', 'notebooks', 'notes', 'deleted', 'trash']);
+const extraLists = (snap) => Object.keys(snap).filter((k) => !BASE.has(k) && Array.isArray(snap[k]) && snap[k].length);
+const extrasPart = (snap) => extraLists(snap).map((k) => `,${JSON.stringify(k)}:${JSON.stringify(snap[k])}`).join('');
+
 /** Serializa as notas reaproveitando o texto das que não mudaram (rápido com 100 mil). */
 export class Serializer {
   constructor() {
@@ -52,7 +58,7 @@ export class Serializer {
       if (i) parts.push(',');
       parts.push(this.bytes(notes[i]));
     }
-    parts.push(`],"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}}`);
+    parts.push(`],"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}${extrasPart(snap)}}`);
     return new Blob(parts, { type: 'application/json' });
   }
 
@@ -91,7 +97,7 @@ export class Serializer {
     const head = `{"format":${JSON.stringify(snap.format)},"version":${snap.version},"app":${JSON.stringify(snap.app)},`
       + `"savedAt":${JSON.stringify(snap.savedAt)},"orderedAt":${JSON.stringify(snap.orderedAt || {})},`
       + `"folders":${this.list(snap.folders)},"notebooks":${this.list(snap.notebooks)},"notes":\n[`;
-    const tail = `],"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}}`;
+    const tail = `],"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}${extrasPart(snap)}}`;
     return new Blob([head, ...this.chunks.map((c) => c.blob), tail], { type: 'application/json' });
   }
 
@@ -99,7 +105,7 @@ export class Serializer {
     return `{"format":${JSON.stringify(snap.format)},"version":${snap.version},"app":${JSON.stringify(snap.app)},`
       + `"savedAt":${JSON.stringify(snap.savedAt)},"orderedAt":${JSON.stringify(snap.orderedAt || {})},`
       + `"folders":${this.list(snap.folders)},"notebooks":${this.list(snap.notebooks)},`
-      + `"notes":\n${this.list(snap.notes)},"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}}`;
+      + `"notes":\n${this.list(snap.notes)},"deleted":${JSON.stringify(snap.deleted)},"trash":${JSON.stringify(snap.trash)}${extrasPart(snap)}}`;
   }
 }
 
@@ -165,7 +171,10 @@ export class Persistence {
     const d = this.store.data;
     return {
       format: 'notas-workflow', version: 1, savedAt: new Date(this.now()).toISOString(),
-      folders: d.folders, notebooks: d.notebooks, notes, deleted: d.deleted, trash: [], orderedAt: {}, journal: true,
+      folders: d.folders, notebooks: d.notebooks, notes,
+      // As outras listas inteiras: são pequenas, e a mesclagem fica com a versão mais nova de cada item.
+      ...Object.fromEntries(extraLists(d).map((k) => [k, d[k]])),
+      deleted: d.deleted, trash: [], orderedAt: {}, journal: true,
     };
   }
 

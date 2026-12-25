@@ -22,7 +22,10 @@ export default defineConfig({
   timeout: 90000,
   expect: { timeout: 7000 },
   reporter: [['list'], ['json', { outputFile: `reports/pw-${(process.argv.find((a) => /^tests\//.test(a)) || 'tests/todos').split('/')[1]}.json` }]],
-  use: { baseURL: 'http://127.0.0.1:4820', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', trace: 'off' },
+  use: { baseURL: 'http://127.0.0.1:4820', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', trace: 'off',
+    // Os testes de antes do editor formatado usam o campo com a marcação à mostra (que continua na
+    // ferramenta, em Editar marcação). O padrão novo é testado em editor.spec.mjs.
+    storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4820', localStorage: [{ name: 'notas-workflow-web:prefs', value: '{"contentFormatted":false}' }] }] } },
   webServer: {
     command: 'node dist/servidor.mjs --porta 4820 --nao-abrir',
     url: 'http://127.0.0.1:4820/manual.html',

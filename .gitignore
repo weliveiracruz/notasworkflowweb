@@ -5,3 +5,6 @@ tests/.dados/
 *.zip
 reports/pw-*.json
 pessoas/
+modelos/
+candidatos/
+anexos/

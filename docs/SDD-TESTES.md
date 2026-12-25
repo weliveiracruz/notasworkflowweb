@@ -44,6 +44,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-PES-03 | Vincular três cadernos de uma vez (agrupados por pasta); notas no mesmo lugar; caderno em duas pessoas e desvincular de uma; Notas mostra Pessoas vinculadas do caderno escolhido na árvore; renomear, mover, excluir e restaurar o caderno; nome do caderno abre Notas filtrada (critérios 7 a 9) |
 | FUN-PES-04 | Nova anotação com foco no Texto e data de hoje; só naquela pessoa; 10/12, 01/12 e 15/12 mostradas em ordem; Mais recentes primeiro; trocar a data reposiciona sem tirar o foco; Delete com confirmação, Lixeira e restaurar (critérios 10 a 12) |
 | FUN-PES-05 | Reabrir mostra tudo; arquivos em `pessoas/`; nada em `notas/`, na Home, em Notas nem na busca (critérios 13 e 14) |
+| PES-TP, FUN-PES-TP | Tipo de pessoa (Time, Pares e parceiros, Mentor, Mentorado): criar, alterar, filtrar com anúncio; no `.md` só quando não é Time; arquivos antigos iguais |
 | ACE-20 a 22 | Pessoas: axe WCAG 2.2 A/AA na lista, na pessoa, nas janelas e em Notas com pastas e cadernos; alvos de 24 px; refluxo em 320 px; títulos sem pular nível; fluxo completo só com o teclado, com ordem de Tab e foco conferidos (critério 15) |
 | FUN-CACHE-01 | Abrir de novo pelo cache (IndexedDB de verdade); nota editada, apagada e criada por fora com a ferramenta fechada aparecem depois da conferência, com aviso; a apagada não volta para a pasta |
 | FUN-CACHE-02 | Editar e gravar logo ao abrir pelo cache: a gravação espera a conferência; a mudança feita no outro computador e a edição daqui ficam nos arquivos |
@@ -93,6 +94,34 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | FUN-CORRUPT | Arquivo danificado guardado e cópia de segurança usada |
 | FUN-LISTA, CONFIG | Tela Notas com Mostrar mais; intervalo e atalhos configuráveis |
 | FUN-MODO-A, MODO-C | Pasta escolhida pelo navegador; só o navegador |
+
+### Modelos de nota (MOD, FUN-MO, ACE-MO)
+
+| ID | Caso |
+| --- | --- |
+| MOD-01, 02 | Salvar, substituir, renomear, excluir e desfazer; a nota criada é uma cópia; nota vazia e nome repetido recusados |
+| MOD-03 | `.md` do modelo: ida e volta, nomes iguais no disco, arquivo novo, copiado e apagado por fora |
+| MOD-04, 05 | Mesclagem entre computadores; exportar e importar dados |
+| MOD-06, 07 | Pasta `modelos/` pelo servidor local: criada só no primeiro modelo, edição por fora, caminhos recusados |
+| FUN-MO-01 a 03 | Salvar e usar só com o teclado; substituir; tela Modelos |
+| ACE-MO | axe, alvos de 24 px e 320 px na tela e nas janelas |
+
+### Notas de 24/12/2026 (Pessoas, Projetos, anexos, links e editor)
+
+| ID | Caso |
+| --- | --- |
+| FUN-NAV-01, 02 | Só neste navegador: todas as listas voltam ao recarregar, e a exportação continua sem elas; links internos na mesma janela, também por file:// |
+| TIP-01 a 09, FUN-TIP-01, 02, ACE-TIP | Tipos de anotação: listas separadas, arquivos antigos iguais, criar, renomear, excluir, filtros, contagem, cópia |
+| BAN-01, FUN-BAN-01 | Busca nas anotações: acentos, frase, filtros, foco, 5 mil em até 50 ms, busca do topo sem Pessoas |
+| AGE-01 a 06, FUN-AGE-01, 02, ACE-AGE | Próxima conversa: arquivos, encerrar, cancelar, adiados, mesclagem, privacidade |
+| NIV-01 a 07, FUN-NIV-01, ACE-NIV | Expectativas por cargo e nível, situação, exemplos, mudança de nível, edição por fora |
+| CAN-01 a 08, FUN-CAN-01, 02, ACE-CAN | Candidatos: etapas, contratar e desfazer, repetidos, busca, exclusão de vez, privacidade |
+| EML-01, 02, FUN-EML-01, 02 | E-mail: HTML com estilo na marca, assunto, nota vazia, cópia negada |
+| ANX-01 a 06, FUN-ANX-01, 02, SEG-ANX, ACE-ANX | Anexos: seção no .md, limpeza só com certeza, pasta, servidor e navegador, caminhos e tipos recusados |
+| LNK-01 a 04, FUN-LNK-01, 02 | Links: ida e volta, endereços hostis, citada em com 50 mil notas, Lixeira, voltar para a nota anterior |
+| EDT-01 a 04, FUN-EDT-01 a 06, ACE-EDT, PERF-EDT | Editor: 4 mil textos sorteados e os documentos do projeto sem nenhuma diferença, digitar, tabelas, colar, alternar, 1 MB |
+
+Os testes de antes do editor rodam com Editar marcação ligado (`playwright.config.mjs`); o padrão novo é testado em `editor.spec.mjs`.
 
 ### Acessibilidade (ACE)
 

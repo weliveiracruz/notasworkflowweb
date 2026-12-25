@@ -1,4 +1,5 @@
 // Pessoas: cadastro, cadernos vinculados, anotações, mesclagem e arquivos em pessoas/.
+import { randomPort } from './porta.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -131,7 +132,7 @@ test('PES-05 mesclagem: fica a versão mais recente; anotação mudada nos dois 
 
 // ---- arquivos em pessoas/, pelo servidor local de verdade ------------------------------------
 
-const PORT = 5300 + Math.floor(Math.random() * 300);
+const PORT = randomPort(5300, 300);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DIR = path.join(os.tmpdir(), `nww-pessoas-${process.pid}`);
 let server;
@@ -150,7 +151,7 @@ test.before(async () => {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
   server = spawn(process.execPath, [path.resolve('dist/servidor.mjs'), '--porta', String(PORT), '--nao-abrir'], { env: { ...process.env, NWW_DATA_DIR: DIR }, stdio: 'pipe' });
-  for (let i = 0; i < 50 && !token; i += 1) {
+  for (let i = 0; i < 300 && !token; i += 1) {
     try { token = /name="nww-token" content="([^"]+)"/.exec(await (await fetch(`${ORIGIN}/`)).text())[1]; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
 });
@@ -253,4 +254,37 @@ test('PES-AR mover a anotação para outra pessoa: some da primeira, aparece na 
   const files = [...buildPeopleLayout(s.data).files.keys()].filter((f) => !f.endsWith('_pessoa.md') && !f.startsWith('_'));
   assert.equal(files.length, 1);
   assert.match(files[0], /^Bia Reis\//);
+});
+
+test('PES-TP tipo de pessoa: Time por padrão, alterar, filtrar, .md só quando não é Time; arquivos antigos não mudam', async () => {
+  const { buildPeopleLayout, readPeople } = await import('../../src/core/people-vault.js');
+  const { hash } = await import('../../src/core/vault.js');
+  const s = store();
+  const ana = s.createPerson({ name: 'Ana', squad: 'Core' }).person;
+  const bia = s.createPerson({ name: 'Bia', kind: 'mentor' }).person;
+  const caio = s.createPerson({ name: 'Caio', kind: 'qualquer coisa' }).person;
+  assert.deepEqual([ana.kind, bia.kind, caio.kind], ['team', 'mentor', 'team']);
+  assert.equal(s.updatePerson(caio.id, { kind: 'partner' }).person.kind, 'partner');
+  assert.equal(s.updatePerson(caio.id, { cargo: 'PM' }).person.kind, 'partner', 'alterar outro campo mantém o tipo');
+  s.archivePerson(bia.id);
+  s.reactivatePerson(bia.id);
+  const names = (o) => listPeople(s.people, o).map((p) => p.name);
+  assert.deepEqual(names({ kind: 'mentor' }), ['Bia']);
+  assert.deepEqual(names({ kind: 'team', squad: 'core' }), ['Ana']);
+  assert.deepEqual(names({ kind: 'mentee' }), []);
+  assert.deepEqual(names({}), ['Ana', 'Bia', 'Caio']);
+  const lay = buildPeopleLayout(s.data);
+  const file = (n) => lay.files.get(`${n}/_pessoa.md`);
+  assert.ok(!/tipo_pessoa/.test(file('Ana')), 'Time não escreve nada: o arquivo é igual ao de antes');
+  assert.equal(parseFrontMatter(file('Ana')).meta.verificacao, hash(['pessoa', 'Ana', '', '', '', 'Core', '', ''].join('\u0001')));
+  assert.equal(parseFrontMatter(file('Bia')).meta.tipo_pessoa, 'mentor');
+  const files = ['Ana', 'Bia', 'Caio'].map((n) => ({ path: `${n}/_pessoa.md`, text: file(n), mtime: Date.parse('2027-01-01') }));
+  const back = readPeople({ files }).data.people;
+  assert.deepEqual(back.map((p) => p.kind), ['team', 'mentor', 'partner']);
+  assert.deepEqual(back.map((p) => p.updatedAt), ['Ana', 'Bia', 'Caio'].map((n) => s.people.find((p) => p.name === n).updatedAt), 'ninguém parece mudado por fora');
+  // Mudado num editor de texto, pelo nome da tela e sem acento ou maiúscula certos.
+  files[0].text = file('Ana').replace('nome: "Ana"', 'nome: "Ana"\ntipo_pessoa: PARES E PARCEIROS');
+  const ed = readPeople({ files }).data.people[0];
+  assert.equal(ed.kind, 'partner');
+  assert.ok(ed.updatedAt > ana.updatedAt);
 });

@@ -3,7 +3,7 @@
 // Uso: node tests/run-all.mjs [--rapido] [--nota "o que mudou"]
 //   --rapido  pula o desempenho (para o gancho de pre-commit)
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const quick = args.includes('--rapido');
@@ -63,7 +63,7 @@ const pw = (file) => () => {
 mkdirSync('reports', { recursive: true });
 let all = true;
 all = run('Build', process.execPath, ['build.mjs']) && all;
-all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', 'tests/unit/core.test.mjs', 'tests/unit/export.test.mjs', 'tests/unit/more.test.mjs', 'tests/unit/vault.test.mjs', 'tests/unit/mdimport.test.mjs', 'tests/unit/tabelas.test.mjs', 'tests/unit/pessoas.test.mjs', 'tests/unit/cache.test.mjs', 'tests/unit/squads.test.mjs', 'tests/unit/projetos.test.mjs', 'tests/unit/planilha-projetos.test.mjs'], nodeTest) && all;
+all = run('Unidade (UNI)', process.execPath, ['--test', '--experimental-test-coverage', '--test-coverage-include=src/core/**', ...readdirSync('tests/unit').filter((f) => f.endsWith('.test.mjs')).map((f) => `tests/unit/${f}`)], nodeTest) && all;
 const unit = suites[suites.length - 1];
 if (unit.coverage !== null && unit.coverage < 90) { unit.ok = false; unit.failed = (unit.failed || 0) + 1; unit.note = `cobertura ${unit.coverage}% < 90%`; all = false; }
 for (const [name, dir] of [['Funcional (FUN)', 'tests/e2e'], ['Acessibilidade (ACE)', 'tests/a11y'], ['Segurança (SEG)', 'tests/security'], ...(quick ? [] : [['Desempenho (PERF)', 'tests/perf']])]) {

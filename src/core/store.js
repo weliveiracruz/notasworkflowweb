@@ -7,6 +7,12 @@ import {
 } from './model.js';
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
+import { installTemplates } from './templates.js';
+import { installAttachments, cleanAttachments } from './attachments.js';
+import { installCandidates } from './candidates.js';
+import { installExpectations } from './expectations.js';
+import { installAgenda } from './agenda.js';
+import { installAnnotationTypes } from './annotation-types.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
 
 export class StoreError extends Error {}
@@ -28,7 +34,7 @@ export class NotesStore {
     if (!this.data.people) this.data.people = [];
     if (!this.data.annotations) this.data.annotations = [];
     for (const k of CATALOG_KEYS) if (!this.data[k]) this.data[k] = [];
-    for (const k of ['projects', 'projectNotes', 'releases', 'sprints']) if (!this.data[k]) this.data[k] = [];
+    for (const k of ['projects', 'projectNotes', 'releases', 'sprints', 'templates', 'annotationTypes', 'projectNoteTypes', 'expectations', 'candidates', 'candidateProfiles']) if (!this.data[k]) this.data[k] = [];
     this.reindex();
     this.version = (this.version || 0) + 1;
   }
@@ -121,11 +127,13 @@ export class NotesStore {
 
   // ---- notas ----------------------------------------------------------------------------
 
-  createNote({ title, laneId = 'todo', notebookId = null, folderId = null, content = '' }) {
+  createNote({ title, laneId = 'todo', notebookId = null, folderId = null, content = '', tasks = [] }) {
     const t = cleanText(title, MAX_TITLE);
     if (!t) throw new StoreError('O título não pode ficar vazio.');
     const place = this.validPlace({ notebookId, folderId });
-    const note = makeNote({ title: t, laneId, ...place, content, now: this.clock(), device: this.device });
+    // Nota criada em Concluído não fica com tarefa aberta.
+    const list = laneId === 'done' ? tasks.map((x) => ({ ...x, done: true })) : tasks;
+    const note = makeNote({ title: t, laneId, ...place, content, tasks: list, now: this.clock(), device: this.device });
     this.data.notes.push(note);
     this.noteById.set(note.id, note);
     this.emit({ type: 'note-created', ids: [note.id], lanes: [note.laneId] });
@@ -170,6 +178,10 @@ export class NotesStore {
     if ('tasks' in patch) {
       const t = cleanTasks(patch.tasks);
       if (JSON.stringify(t) !== JSON.stringify(note.tasks || [])) { next.tasks = t; changed = true; }
+    }
+    if ('attachments' in patch) {
+      const list = cleanAttachments(patch.attachments);
+      if (JSON.stringify(list) !== JSON.stringify(note.attachments || [])) { if (list.length) next.attachments = list; else delete next.attachments; changed = true; }
     }
     if ('laneId' in patch && LANE_IDS.includes(patch.laneId) && patch.laneId !== note.laneId) {
       next.laneId = patch.laneId;
@@ -528,7 +540,7 @@ export class NotesStore {
     const all = [entry.item, ...entry.children];
     for (const x of all) {
       const kind = x === entry.item ? entry.kind : ('laneId' in x ? 'note' : ('folderId' in x ? 'notebook' : 'folder'));
-      const key = { note: 'notes', notebook: 'notebooks', folder: 'folders', annotation: 'annotations', person: 'people', projectNote: 'projectNotes' }[kind] || 'notes';
+      const key = { note: 'notes', notebook: 'notebooks', folder: 'folders', annotation: 'annotations', person: 'people', projectNote: 'projectNotes', candidate: 'candidates' }[kind] || 'notes';
       if (this.data[key].some((y) => y.id === x.id)) continue;
       this.data[key].push(revive(x));
       restored.push(x.id);
@@ -544,7 +556,7 @@ export class NotesStore {
     });
     this.data.notebooks = this.data.notebooks.map((nb) => (nb.folderId && !this.folderById.has(nb.folderId) ? { ...nb, folderId: null } : nb));
     this.reindex();
-    const type = entry.kind === 'annotation' ? 'annotations-changed' : entry.kind === 'projectNote' ? 'project-notes-changed' : 'restored';
+    const type = entry.kind === 'annotation' ? 'annotations-changed' : entry.kind === 'projectNote' ? 'project-notes-changed' : entry.kind === 'candidate' ? 'candidates-changed' : 'restored';
     this.emit({ type, ids: restored, lanes: LANE_IDS, personId: entry.kind === 'annotation' ? entry.item.personId : undefined, projectId: entry.kind === 'projectNote' ? entry.item.projectId : undefined });
     return { item: entry.item, count: restored.length };
   }
@@ -608,6 +620,12 @@ export class NotesStore {
       projectNotes: this.data.projectNotes || [],
       releases: this.data.releases || [],
       sprints: this.data.sprints || [],
+      templates: this.data.templates || [],
+      annotationTypes: this.data.annotationTypes || [],
+      projectNoteTypes: this.data.projectNoteTypes || [],
+      expectations: this.data.expectations || [],
+      candidates: this.data.candidates || [],
+      candidateProfiles: this.data.candidateProfiles || [],
       deleted: this.data.deleted,
       trash: this.data.trash,
       orderedAt: this.data.orderedAt,
@@ -618,8 +636,11 @@ export class NotesStore {
   stamps() {
     const m = new Map(this.data.notes.map((n) => [n.id, n.updatedAt]));
     for (const a of this.data.annotations) m.set(a.id, a.updatedAt);
+    for (const p of this.data.people) m.set(p.id, p.updatedAt);
+    for (const c of this.data.candidates || []) m.set(c.id, c.updatedAt);
     for (const a of this.data.projectNotes || []) m.set(a.id, a.updatedAt);
     for (const p of this.data.projects || []) m.set(p.id, p.updatedAt);
+    for (const t of this.data.templates || []) m.set(t.id, t.updatedAt);
     return m;
   }
 }
@@ -627,3 +648,9 @@ export class NotesStore {
 installPeople(NotesStore, StoreError);
 installCatalogs(NotesStore, StoreError);
 installProjects(NotesStore, StoreError);
+installTemplates(NotesStore, StoreError);
+installAnnotationTypes(NotesStore, StoreError);
+installAgenda(NotesStore, StoreError);
+installExpectations(NotesStore, StoreError);
+installCandidates(NotesStore, StoreError);
+installAttachments(NotesStore, StoreError);

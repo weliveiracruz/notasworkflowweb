@@ -273,7 +273,7 @@ export function neighbourLane(laneId, step) {
   return i >= 0 && i < LANE_IDS.length ? LANE_IDS[i] : null;
 }
 
-export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, folderId = null, content = '', now, device = '' } = {}) {
+export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, folderId = null, content = '', tasks = [], now, device = '' } = {}) {
   const stamp = nowIso(now);
   const lane = LANE_IDS.includes(laneId) ? laneId : DEFAULT_LANE;
   return {
@@ -281,7 +281,7 @@ export function makeNote({ title, laneId = DEFAULT_LANE, notebookId = null, fold
     title: cleanText(title, MAX_TITLE),
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     tags: [],
-    tasks: [],
+    tasks: cleanTasks(tasks),
     dueDate: null,
     pinned: null,
     laneId: lane,
@@ -307,8 +307,11 @@ export function makeNotebook({ name, folderId = null, color, now }) {
 /** Funções de Pessoas (people.js) registradas aqui, para o modelo não depender delas. */
 export const PEOPLE_HOOKS = {};
 
+/** Mudanças que não aparecem na Home nem em Notas (não vale redesenhar as raias por elas). */
+export const OTHER_AREAS = new Set(['templates-changed', 'annotation-types-changed', 'expectations-changed', 'candidates-changed']);
+
 export function emptyData() {
-  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], releases: [], sprints: [], deleted: [], trash: [], orderedAt: {} };
+  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], annotationTypes: [], projectNoteTypes: [], expectations: [], candidates: [], candidateProfiles: [], releases: [], sprints: [], templates: [], deleted: [], trash: [], orderedAt: {} };
 }
 
 function sanitizeFolder(raw, now) {
@@ -366,12 +369,13 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     updatedAt: updated,
     completedAt,
     updatedBy: cleanText(raw.updatedBy, MAX_NAME),
+    ...(PEOPLE_HOOKS.attachments && Array.isArray(raw.attachments) && PEOPLE_HOOKS.attachments(raw.attachments).length ? { attachments: PEOPLE_HOOKS.attachments(raw.attachments) } : {}),
   };
 }
 
 function sanitizeTombstone(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
-  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint'].includes(raw.kind) ? raw.kind : 'note';
+  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint', 'template', 'annotationType', 'projectNoteType', 'expectation', 'candidate', 'candidateProfile'].includes(raw.kind) ? raw.kind : 'note';
   return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
 }
 
@@ -416,8 +420,8 @@ export function sanitizeData(raw, now = nowIso()) {
       if (v && !seen.has(v.id)) { seen.add(v.id); out[key].push(v); }
     }
   }
-  // Projetos, anotações de projeto, releases e sprints (projects.js).
-  for (const [key, fn] of [['projects', 'sanitizeProject'], ['projectNotes', 'sanitizeProjectNote'], ['releases', 'sanitizeMilestone'], ['sprints', 'sanitizeMilestone']]) {
+  // Projetos, anotações de projeto, releases e sprints (projects.js); modelos de nota (templates.js).
+  for (const [key, fn] of [['projects', 'sanitizeProject'], ['projectNotes', 'sanitizeProjectNote'], ['releases', 'sanitizeMilestone'], ['sprints', 'sanitizeMilestone'], ['templates', 'sanitizeTemplate'], ['annotationTypes', 'sanitizeType'], ['projectNoteTypes', 'sanitizeType'], ['expectations', 'sanitizeExpectation'], ['candidates', 'sanitizeCandidate'], ['candidateProfiles', 'sanitizeProfile']]) {
     if (!out[key]) out[key] = [];
     for (const raw of Array.isArray(src[key]) && PEOPLE_HOOKS[fn] ? src[key] : []) {
       const v = PEOPLE_HOOKS[fn](raw, now);
@@ -436,7 +440,7 @@ export function sanitizeData(raw, now = nowIso()) {
   }
   for (const entry of Array.isArray(src.trash) ? src.trash : []) {
     if (!entry || typeof entry !== 'object' || !entry.item || !isValidId(entry.item.id)) continue;
-    const kind = ['note', 'notebook', 'folder', 'annotation', 'projectNote'].includes(entry.kind) ? entry.kind : 'note';
+    const kind = ['note', 'notebook', 'folder', 'annotation', 'projectNote', 'candidate'].includes(entry.kind) ? entry.kind : 'note';
     out.trash.push({
       kind,
       item: entry.item,

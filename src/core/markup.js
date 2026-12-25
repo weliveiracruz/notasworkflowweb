@@ -1,6 +1,8 @@
 // Notas Workflow Web - marcação leve <-> HTML do formato (TipTap), sem DOM.
 // Mesmas regras do markup.py do NotasWorkflowNVDA.
 
+import { LINK_RE, linkTarget, escapeLinkText, unescapeLinkText } from './links.js';
+
 const HEADING_RE = /^(#{1,6}) (.*)$/;
 const BULLET_RE = /^[-*] (.*)$/;
 const ORDERED_RE = /^(\d{1,9})\. (.*)$/;
@@ -23,6 +25,16 @@ export function escapeAttr(text) {
 }
 
 function emphasis(text) {
+  if (!text.includes('](nota:')) return marks(text);
+  // Links entre notas: cada um vira um par de sinais (que não aparecem em texto nenhum) antes do
+  // negrito e do itálico, para um link dentro de negrito continuar inteiro.
+  const ids = [];
+  const held = text.replace(/[\ue000-\ue002]/g, '').replace(LINK_RE, (whole, t, id) => { ids.push(id); return `\ue000${unescapeLinkText(t)}\ue001`; });
+  let n = 0;
+  return marks(held).replace(/\ue000/g, () => `<a href="nota:${ids[n++]}">`).replace(/\ue001/g, '</a>');
+}
+
+function marks(text) {
   return escapeHtml(text)
     .replace(BOLD_RE, '<strong>$1</strong>')
     .replace(STRIKE_RE, '<s>$1</s>')
@@ -216,6 +228,7 @@ function convert(content, plain) {
   const emit = () => { lines.push(q() + prefix + buf.join('')); buf = []; prefix = ''; };
   const flush = () => { if (buf.length) emit(); };
   const mark = (t) => { if (!plain) buf.push(t); };
+  let link = null; // id da nota do link aberto
   const emitRaw = (t) => lines.push(q() + t);
   const isHeading = (n) => /^h[1-6]$/.test(n);
 
@@ -246,7 +259,8 @@ function convert(content, plain) {
         const parts = tok.text.replace(/\r\n/g, '\n').split('\n');
         parts.forEach((part, n) => { if (n) emit(); buf.push(part); });
       } else {
-        buf.push(tok.text.replace(/[\r\n\t]/g, ' '));
+        const words = tok.text.replace(/[\r\n\t]/g, ' ');
+        buf.push(link && !plain ? escapeLinkText(words) : words);
       }
       continue;
     }
@@ -275,6 +289,7 @@ function convert(content, plain) {
       else if (tag === 'br') emit();
       else if (MARKS[tag]) mark(MARKS[tag]);
       else if (tag === 'code' && !pre) mark('`');
+      else if (tag === 'a' && !link && !pre && linkTarget(tok.attrs.href)) { link = linkTarget(tok.attrs.href); mark('['); }
       continue;
     }
     // end
@@ -287,6 +302,7 @@ function convert(content, plain) {
     else if (tag === 'pre') { flush(); if (!plain) emitRaw(FENCE); pre = false; }
     else if (MARKS[tag]) mark(MARKS[tag]);
     else if (tag === 'code' && !pre) mark('`');
+    else if (tag === 'a' && link) { mark(`](nota:${link})`); link = null; }
   }
   flush();
   return lines.join('\n');
@@ -298,6 +314,7 @@ function tokensToHtml(toks) {
     if (t.type === 'text') return escapeHtml(t.text);
     if (t.type === 'raw') return '';
     if (t.type === 'end') return `</${t.name}>`;
+    if (t.name === 'a') return linkTarget(t.attrs.href) ? `<a href="${t.attrs.href}">` : '<a>';
     const start = t.name === 'ol' && t.attrs.start ? ` start="${escapeAttr(t.attrs.start)}"` : '';
     return `<${t.name}${start}>`;
   }).join('');

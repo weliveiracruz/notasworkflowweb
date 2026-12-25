@@ -4,9 +4,29 @@
 
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { cleanGrowth, hasGrowth } from './expectations.js';
+import { cleanAgenda, openTopics } from './agenda.js';
+import { cleanType } from './annotation-types.js';
 
 export const PERSON_FIELDS = ['cargo', 'nivel', 'papel', 'squad', 'empresa'];
 export const PERSON_FIELD_NAMES = { name: 'Nome', cargo: 'Cargo', nivel: 'Nível', papel: 'Papel', squad: 'Squad', empresa: 'Empresa' };
+/** Tipo de pessoa: a relação dela com quem usa a ferramenta. [id, nome na tela, palavra no .md]. */
+export const PERSON_KINDS = [
+  ['team', 'Time', 'time'],
+  ['partner', 'Pares e parceiros', 'parceiro'],
+  ['mentor', 'Mentor', 'mentor'],
+  ['mentee', 'Mentorado', 'mentorado'],
+];
+export const DEFAULT_PERSON_KIND = 'team';
+export const personKindName = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[1];
+export const personKindToFile = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[2];
+/** Id, nome ou palavra do arquivo (sem diferenciar maiúsculas e acentos); o resto vira Time. */
+export function cleanPersonKind(v) {
+  const t = typeof v === 'string' ? fold(v).trim() : '';
+  const hit = t && PERSON_KINDS.find((names) => names.some((n) => fold(n) === t));
+  return hit ? hit[0] : DEFAULT_PERSON_KIND;
+}
+
 export const NO_SQUAD = '__sem-squad__';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,11 +62,12 @@ export function dayShort(day) {
 
 const field = (v) => cleanText(typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v), MAX_NAME);
 
-export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
+export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
     name: field(name),
+    kind: cleanPersonKind(kind),
     cargo: field(cargo),
     nivel: field(nivel),
     papel: field(papel),
@@ -59,12 +80,13 @@ export function makePerson({ name, cargo = '', nivel = '', papel = '', squad = '
   };
 }
 
-export function makeAnnotation({ personId, date, content = '', now, device = '' }) {
+export function makeAnnotation({ personId, date, content = '', type = '', now, device = '' }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
     personId,
     date: isDay(date) ? date : todayLocal(now),
+    ...(cleanType(type) ? { type: cleanType(type) } : {}),
     content: typeof content === 'string' ? content.slice(0, MAX_CONTENT) : '',
     createdAt: stamp,
     updatedAt: stamp,
@@ -82,6 +104,7 @@ export function sanitizePerson(raw, now) {
   return {
     id: raw.id,
     name,
+    kind: cleanPersonKind(raw.kind),
     cargo: field(raw.cargo),
     nivel: field(raw.nivel),
     papel: field(raw.papel),
@@ -89,6 +112,8 @@ export function sanitizePerson(raw, now) {
     empresa: field(raw.empresa),
     notebookIds: Array.isArray(raw.notebookIds) ? [...new Set(raw.notebookIds.filter(isValidId))] : [],
     archivedAt: raw.archivedAt ? isoOr(raw.archivedAt, null) : null,
+    ...(cleanAgenda(raw.agenda).length ? { agenda: cleanAgenda(raw.agenda) } : {}),
+    ...(hasGrowth(cleanGrowth(raw.growth)) ? { growth: cleanGrowth(raw.growth) } : {}),
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
   };
@@ -101,6 +126,7 @@ export function sanitizeAnnotation(raw, now) {
     id: raw.id,
     personId: raw.personId,
     date: isDay(raw.date) ? raw.date : created.slice(0, 10),
+    ...(cleanType(raw.type) ? { type: cleanType(raw.type) } : {}),
     content: typeof raw.content === 'string' ? raw.content.slice(0, MAX_CONTENT) : '',
     createdAt: created,
     updatedAt: isoOr(raw.updatedAt, created),
@@ -110,10 +136,11 @@ export function sanitizeAnnotation(raw, now) {
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
-/** Pessoas em ordem alfabética, com os filtros Mostrar (active|archived|all) e Squad. */
-export function listPeople(people, { show = 'active', squad = '' } = {}) {
+/** Pessoas em ordem alfabética, com os filtros Mostrar (active|archived|all), Tipo e Squad. */
+export function listPeople(people, { show = 'active', squad = '', kind = '' } = {}) {
   return people
-    .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt))
+    .filter((p) => (show === 'all' ? true : show === 'archived' ? Boolean(p.archivedAt) : !p.archivedAt && (show !== 'topics' || openTopics(p) > 0)))
+    .filter((p) => !kind || cleanPersonKind(p.kind) === kind)
     .filter((p) => (!squad ? true : squad === NO_SQUAD ? !p.squad : fold(p.squad) === fold(squad)))
     .sort((a, b) => collator.compare(a.name, b.name) || String(a.createdAt).localeCompare(String(b.createdAt)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -190,6 +217,7 @@ export function installPeople(Store, StoreError) {
       next.name = name;
     }
     for (const k of PERSON_FIELDS) if (k in fields) next[k] = field(fields[k]);
+    if ('kind' in fields) next.kind = cleanPersonKind(fields.kind);
     next.updatedAt = this.now();
     // Empresa nova entra na lista de empresas (a mesma de nome igual é reaproveitada).
     if (next.empresa && this.ensureChildren) this.ensureChildren('companies', [next.empresa]);
@@ -272,9 +300,9 @@ export function installPeople(Store, StoreError) {
     return sortAnnotations(this.annotations.filter((a) => a.personId === personId), newestFirst);
   };
 
-  P.createAnnotation = function createAnnotation(personId, { date, content = '' } = {}) {
+  P.createAnnotation = function createAnnotation(personId, { date, content = '', type = '' } = {}) {
     if (!this.getPerson(personId)) throw new StoreError('Pessoa não encontrada.');
-    const a = makeAnnotation({ personId, date, content, now: this.clock(), device: this.device });
+    const a = makeAnnotation({ personId, date, content, type, now: this.clock(), device: this.device });
     this.data.annotations.push(a);
     this.annotationById.set(a.id, a);
     this.emit({ type: 'annotations-changed', ids: [a.id], personId });
@@ -292,13 +320,22 @@ export function installPeople(Store, StoreError) {
       if (!this.getPerson(patch.personId)) throw new StoreError('Pessoa não encontrada.');
       next.personId = patch.personId;
     }
-    if (next.content === cur.content && next.date === cur.date && next.personId === cur.personId) return cur;
+    if ('type' in patch) next.type = cleanType(patch.type);
+    if (next.content === cur.content && next.date === cur.date && next.personId === cur.personId && (next.type || '') === (cur.type || '')) return cur;
+    return this.putAnnotation(next);
+  };
+
+  /** Grava a versão nova de uma anotação (sem tipo, o campo nem existe). quiet: sem avisar as telas. */
+  P.putAnnotation = function putAnnotation(value, { quiet = false } = {}) {
+    const cur = this.getAnnotation(value.id);
+    const next = { ...value };
+    if (!next.type) delete next.type;
     next.updatedAt = this.now();
     next.updatedBy = cleanText(this.device, MAX_NAME);
     const i = this.data.annotations.indexOf(cur);
     this.data.annotations[i] = next;
-    this.annotationById.set(id, next);
-    this.emit({ type: 'annotations-changed', ids: [id], personId: next.personId, ...(next.personId !== cur.personId ? { fromPersonId: cur.personId } : {}) });
+    this.annotationById.set(next.id, next);
+    if (!quiet) this.emit({ type: 'annotations-changed', ids: [next.id], personId: next.personId, ...(next.personId !== cur.personId ? { fromPersonId: cur.personId } : {}) });
     return next;
   };
 

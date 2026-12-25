@@ -1,5 +1,6 @@
 // Squads (com papéis) e cargos (com níveis): reaproveitar papéis e níveis entre squads e cargos,
 // excluir com Desfazer, sugestões no cadastro da pessoa, mesclagem e arquivos em pessoas/.
+import { randomPort } from './porta.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -88,7 +89,7 @@ test('SQ-04 mesclagem entre computadores: cadastros pela data; exclusão vale; d
 
 // ---- arquivos, com o servidor local de verdade --------------------------------------------
 
-const PORT = 5900 + Math.floor(Math.random() * 300);
+const PORT = randomPort(5900, 300);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DIR = path.join(os.tmpdir(), `nww-squads-${process.pid}`);
 let server;
@@ -105,7 +106,7 @@ test.before(async () => {
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
   server = spawn(process.execPath, [path.resolve('dist/servidor.mjs'), '--porta', String(PORT), '--nao-abrir'], { env: { ...process.env, NWW_DATA_DIR: DIR }, stdio: 'pipe' });
-  for (let i = 0; i < 50 && !token; i += 1) {
+  for (let i = 0; i < 300 && !token; i += 1) {
     try { token = /name="nww-token" content="([^"]+)"/.exec(await (await fetch(`${ORIGIN}/`)).text())[1]; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
 });

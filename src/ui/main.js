@@ -22,7 +22,7 @@ import { zipEntries, zipText } from '../core/zip.js';
 // O trabalho com os arquivos (listar, conferir, montar e gravar) roda num Web Worker.
 const fsVault = (dir) => new VaultWorkerClient({ kind: 'fs', label: dir.name, dir, code: VAULT_CODE });
 const serverVault = (token) => new VaultWorkerClient({ kind: 'server', label: 'servidor local', token, code: VAULT_CODE });
-import { h, icon, focusEl } from './dom.js';
+import { h, icon, focusEl, releaseFields } from './dom.js';
 import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
@@ -36,6 +36,9 @@ import { renderHome, summaryText } from './views/home.js';
 import { renderNotes, focusNotesTree } from './views/notes.js';
 import { renderEditor } from './views/editor.js';
 import { renderSearch } from './views/search.js';
+import { FsAttachments, ServerAttachments, LocalAttachments, sweepAttachments } from '../storage/attachments.js';
+import { topicDialog } from './agenda.js';
+import { renderTemplates } from './views/templates.js';
 import { renderTrash } from './views/trash.js';
 import { renderPeople, annotationDialog } from './views/people.js';
 import { renderProjects, projectDialog } from './views/projects.js';
@@ -182,6 +185,22 @@ document.addEventListener('click', (e) => {
   if (main) { main.focus(); main.scrollIntoView({ block: 'start' }); }
 });
 
+// Os links de dentro da ferramenta (#/…) trocam a tela aqui mesmo. Sem isto, a navegação fica por
+// conta do navegador, e há Edge que abre outra janela com o index.html aberto direto do disco.
+// Ctrl, Shift ou Alt com o clique, e o botão do meio, continuam com o navegador.
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const link = e.target && e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!link || !ctx.started) return;
+  e.preventDefault();
+  // Link para uma nota no meio de um texto (anotações, descrições): fechar a nota volta para cá.
+  if (link.dataset.linkNota) {
+    if (ctx.store.getNote(link.dataset.linkNota)) ctx.openNote(link.dataset.linkNota); else announceError('Esta nota foi excluída.');
+    return;
+  }
+  ctx.navigate(link.getAttribute('href'));
+});
+
 // Foco não encoberto (2.4.11): se o elemento focado ficou fora da janela, traz para dentro.
 document.addEventListener('focusin', (e) => {
   const el = e.target;
@@ -243,6 +262,7 @@ async function chooseStorage() {
 
 async function start(storage) {
   ctx.storage = storage;
+  ctx.attachments = !storage.vault ? new LocalAttachments() : storage.kind === 'fs' ? new FsAttachments(storage.opts.dir) : new ServerAttachments(storage.opts.token);
   ctx.store = new NotesStore(undefined, { device: ctx.prefs.device });
   ctx.persistence = new Persistence(ctx.store, storage, {
     onStatus,
@@ -290,6 +310,8 @@ async function start(storage) {
   onStatus({ state: ctx.persistence.dirty ? 'dirty' : 'saved', lastSavedAt: ctx.persistence.lastSavedAt });
   ctx.persistence.start();
   ctx.persistence.warmUp();
+  // Anexos de notas que já saíram da Lixeira: apagados com calma, depois de abrir.
+  setTimeout(() => ctx.sweepAttachments(), 20000);
   if (info.created || info.recovered || info.migrated) ctx.persistence.save();
   ctx.started = true;
   render();
@@ -330,7 +352,7 @@ let lastRouteName = null;
 
 function renderBase(route, main) {
   switch (route.name) {
-    case 'notas': return renderNotes(ctx, main, route.params);
+    case 'notas': return route.arg === 'modelos' ? renderTemplates(ctx, main) : renderNotes(ctx, main, route.params);
     case 'busca': return renderSearch(ctx, main, route.params);
     // O antigo Organizar agora é a árvore de pastas e cadernos dentro de Notas.
     case 'organizar': return renderNotes(ctx, main, new URLSearchParams('foco=pastas'));
@@ -347,6 +369,16 @@ function renderBase(route, main) {
 // navegador gravam o pendente e fecham a janela; a tela de baixo continua lá, atualizada.
 
 let noteDlg = null;
+/** Notas abertas por links, uma a partir da outra: fechar volta para a anterior. */
+const noteTrail = [];
+
+ctx.openLinkedNote = (from, to) => {
+  if (!ctx.store.getNote(to)) { announceError('Esta nota foi excluída.'); return; }
+  if (from === to) return;
+  noteTrail.push({ from, to, returnTo: ctx.returnTo });
+  ctx.returnTo = { hash: ctx.baseHash || '#/', noteId: to, laneId: null, laneOrder: [] };
+  ctx.navigate(`#/nota/${encodeURIComponent(to)}`);
+};
 
 function openNoteDialog(route) {
   if (!noteDlg) {
@@ -370,11 +402,17 @@ function openNoteDialog(route) {
     dlg.showModal();
     noteDlg = dlg;
   }
+  // Voltou pelo navegador para a nota de onde o link saiu: ela deixa de ser um passo pendente.
+  const top = noteTrail[noteTrail.length - 1];
+  if (top && top.from === route.arg) { noteTrail.pop(); ctx.returnTo = top.returnTo; }
+  if (ctx.view && ctx.view.dispose) ctx.view.dispose();
   return renderEditor(ctx, noteDlg, route.params, route.arg);
 }
 
 function closeNoteDialog() {
   if (!noteDlg) return false;
+  if (ctx.view && ctx.view.dispose) ctx.view.dispose();
+  noteTrail.length = 0;
   const dlg = noteDlg;
   noteDlg = null;
   // Sem isso o navegador devolve o foco ao link que abriu a nota e, logo depois, a ferramenta o
@@ -421,6 +459,7 @@ function render() {
       // Voltou da nota para a mesma tela: ela já está desenhada e atualizada.
       view = ctx.baseView;
     } else {
+      releaseFields(main);
       view = renderBase(route, main);
       ctx.baseView = view;
       ctx.baseHash = hash;
@@ -471,6 +510,14 @@ ctx.openNote = (id, { from, focusContent = false } = {}) => {
 };
 
 ctx.backFromNote = (id, { moved = false, deleted = false } = {}) => {
+  const step = noteTrail[noteTrail.length - 1];
+  if (step && step.to === id && ctx.store.getNote(step.from)) {
+    noteTrail.pop();
+    ctx.returnTo = step.returnTo;
+    ctx.pendingFocus = { selector: `.janela-nota [data-ligada="${CSS.escape(id)}"]` };
+    ctx.navigate(`#/nota/${encodeURIComponent(step.from)}`);
+    return;
+  }
   const back = ctx.returnTo && ctx.returnTo.noteId === id ? ctx.returnTo : { hash: '#/', laneOrder: [] };
   let target = { noteId: id };
   if (moved || deleted) {
@@ -485,6 +532,10 @@ ctx.backFromNote = (id, { moved = false, deleted = false } = {}) => {
   ctx.pendingFocus = target;
   ctx.returnTo = null;
   ctx.navigate(back.hash.startsWith('#/nota') ? (ctx.baseHash || '#/') : back.hash);
+};
+
+ctx.sweepAttachments = async () => {
+  try { return await sweepAttachments(ctx.attachments, ctx.store.data); } catch { return 0; }
 };
 
 ctx.focusSearchInput = () => $('campo-busca').focus();
@@ -520,7 +571,7 @@ ctx.noteFromDocument = ({ place } = {}) => {
     try {
       const doc = await readDocument(f);
       const before = ctx.store.notes.length;
-      const note = await newNoteDialog(ctx, { title: doc.title, place });
+      const note = await newNoteDialog(ctx, { title: doc.title, place, useTemplate: false });
       if (!note || ctx.store.notes.length === before) return;
       let text = doc.text;
       let cut = false;
@@ -538,13 +589,12 @@ ctx.noteFromDocument = ({ place } = {}) => {
 
 ctx.exportData = () => {
   if (ctx.view && ctx.view.flush) ctx.view.flush();
-  // Pessoas e anotações ficam fora da exportação de notas (falam de pessoas do time).
-  const snap = { ...ctx.store.snapshot() };
-  delete snap.people;
-  delete snap.annotations;
-  for (const k of ['squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints']) delete snap[k];
-  snap.deleted = snap.deleted.filter((t) => !['person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint'].includes(t.kind));
-  snap.trash = snap.trash.filter((e) => e.kind !== 'annotation' && e.kind !== 'projectNote');
+  // Só as notas, os lugares e os modelos: pessoas, candidatos e projetos ficam de fora.
+  const all = ctx.store.snapshot();
+  const KINDS = ['note', 'notebook', 'folder', 'template'];
+  const snap = Object.fromEntries(['format', 'version', 'app', 'savedAt', 'orderedAt', 'folders', 'notebooks', 'notes', 'templates'].map((k) => [k, all[k]]));
+  snap.deleted = all.deleted.filter((t) => KINDS.includes(t.kind));
+  snap.trash = all.trash.filter((e) => KINDS.includes(e.kind));
   const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -810,7 +860,7 @@ function shortcutsDialog() {
   return modal({
     title: 'Atalhos de teclado',
     build(close) {
-      const rows = SHORTCUT_ACTIONS.map(([a, label]) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, displayCombo(ctx.prefs.shortcuts[a]))));
+      const rows = SHORTCUT_ACTIONS.map(([a, label]) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, displayCombo(ctx.prefs.shortcuts[a]) || 'sem atalho')));
       const more = [
         ['Abrir a nota', 'Enter no título'],
         ['Status seguinte ou anterior', 'Alt+Shift+Seta para a direita ou esquerda'],
@@ -834,7 +884,7 @@ function shortcutsDialog() {
 // ---- teclado global -----------------------------------------------------------------------
 
 function isTextField(el) {
-  return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|number|email|url)$/.test(el.type)) || el.isContentEditable);
+  return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|number|email|tel|url)$/.test(el.type)) || el.isContentEditable);
 }
 
 async function runAction(action) {
@@ -853,8 +903,18 @@ async function runAction(action) {
   else if (action === 'people') ctx.navigate('#/pessoas');
   else if (action === 'projects') ctx.navigate('#/projetos');
   else if (action === 'newAnnotation') await quickAnnotation();
+  else if (action === 'newTopic') await quickTopic();
   else if (action === 'summary') announce(summaryText(ctx.store, ctx.prefs.filter));
   else if (action === 'shortcuts') shortcutsDialog();
+}
+
+/** Assunto para a próxima conversa com uma pessoa, de qualquer tela. */
+async function quickTopic() {
+  if (isConfirmOpen()) { announce('Responda a pergunta aberta antes de incluir um assunto'); return; }
+  if (document.querySelector('dialog.janela-assunto[open]')) return;
+  const route = parseRoute();
+  const saved = await topicDialog(ctx, { preset: route.name === 'pessoas' && route.arg ? route.arg : null });
+  if (saved) for (const v of [ctx.view, ctx.baseView !== ctx.view ? ctx.baseView : null]) if (v && v.update) v.update({ type: 'people-changed', ids: [saved] });
 }
 
 /** Nova anotação para uma pessoa, de qualquer tela (atalho ou Criar…). */
@@ -965,6 +1025,7 @@ function createMenu() {
         if (saved) { announce(`Ideia cadastrada: ${saved.title}`); ctx.navigate(`#/projetos/${encodeURIComponent(saved.id)}`); }
       } },
       { label: 'Anotação para uma pessoa…', action: () => runAction('newAnnotation') },
+      { label: 'Assunto para uma pessoa…', action: () => runAction('newTopic') },
       { label: 'Nota a partir de documento…', action: () => { if (ctx.started) ctx.noteFromDocument({ place: createPlace() || undefined }); } },
     ],
   });

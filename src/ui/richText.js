@@ -36,17 +36,22 @@ export function attachRichPaste(textarea) {
       textarea.setRangeText(out, textarea.selectionStart, textarea.selectionEnd, 'end');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    const tables = out.split('\n').reduce((acc, l, i, all) => {
-      if (/^\| ?---/.test(l) && i > 0) acc.push({ cols: (l.match(/---/g) || []).length, rows: 1 + all.slice(i + 1).findIndex((x) => !/^\|/.test(x)) });
-      return acc;
-    }, []);
-    if (tables.length === 1) {
-      const t = tables[0];
-      const rows = t.rows > 0 ? t.rows : out.split('\n').filter((l) => /^\|/.test(l)).length - 1;
-      announce(`Tabela colada: ${rows} ${rows === 1 ? 'linha' : 'linhas'} e ${t.cols} ${t.cols === 1 ? 'coluna' : 'colunas'}, contando o cabeçalho.`);
-    } else if (tables.length > 1) announce(`Colado com formatação: ${tables.length} tabelas.`);
-    else announce('Colado com formatação.');
+    announce(describePaste(out));
   });
+}
+
+/** O que foi colado, em marcação: "Tabela colada: 4 linhas e 3 colunas…". */
+export function describePaste(out) {
+  const tables = out.split('\n').reduce((acc, l, i, all) => {
+    if (/^\| ?---/.test(l) && i > 0) acc.push({ cols: (l.match(/---/g) || []).length, rows: 1 + all.slice(i + 1).findIndex((x) => !/^\|/.test(x)) });
+    return acc;
+  }, []);
+  if (tables.length === 1) {
+    const t = tables[0];
+    const rows = t.rows > 0 ? t.rows : out.split('\n').filter((l) => /^\|/.test(l)).length - 1;
+    return `Tabela colada: ${rows} ${rows === 1 ? 'linha' : 'linhas'} e ${t.cols} ${t.cols === 1 ? 'coluna' : 'colunas'}, contando o cabeçalho.`;
+  }
+  return tables.length > 1 ? `Colado com formatação: ${tables.length} tabelas.` : 'Colado com formatação.';
 }
 
 /** Ctrl+B e Ctrl+I (Cmd no Mac) no campo; onChange depois de aplicar. */

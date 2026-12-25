@@ -8,6 +8,7 @@ import { announce, announceError } from '../announce.js';
 import { modal } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { MAX_NAME } from '../../core/model.js';
+import { expectationsHref } from './expectations.js';
 import { byName, companyCounts, companyText } from '../../core/catalogs.js';
 
 const fold = (s) => String(s).trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -272,7 +273,7 @@ export function renderCatalog(ctx, main, kind) {
           const tr = h('tr', { dataset: { itemId: x.id } },
             h('th', { scope: 'row' }, x.name),
             ...cells,
-            h('td', { class: 'col-acoes' }, edit, ' ', del));
+            h('td', { class: 'col-acoes' }, kind === 'cargo' ? [h('a', { class: 'botao texto', href: expectationsHref(x.id), 'aria-label': `Expectativas de ${x.name}` }, 'Expectativas…'), ' '] : null, edit, ' ', del));
           tr.addEventListener('keydown', (e) => {
             if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); edit_(x); }
           });

@@ -2,9 +2,11 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
 import { announce, announceError } from './announce.js';
-import { confirmDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
+import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
+import { attachmentCount } from './attachments.js';
+import { mailNoteFlow, copyNoteFlow } from './share.js';
 import { autoDismiss } from './notices.js';
 import { formatFullDateTime } from '../core/dates.js';
 
@@ -15,9 +17,9 @@ export function laneBadge(laneId) {
 }
 
 /** Aviso "Desfazer": não recebe o foco; some depois de 20 s (espera se o foco ou o mouse
- *  estiver nele); Ctrl+Z continua valendo. */
+ *  estiver nele); Ctrl+Z continua valendo. extra: {label, action}, outro botão antes do Desfazer. */
 let toastCancel = null;
-export function showUndo(ctx, message) {
+export function showUndo(ctx, message, extra = null) {
   const region = document.getElementById('avisos');
   if (!region) return;
   if (toastCancel) toastCancel();
@@ -26,7 +28,8 @@ export function showUndo(ctx, message) {
     class: 'botao texto',
     onclick: () => { region.replaceChildren(); ctx.undo(); },
   }, 'Desfazer');
-  const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, message), btn);
+  const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, message),
+    extra ? h('button', { type: 'button', class: 'botao texto', onclick: () => { region.replaceChildren(); extra.action(); } }, extra.label) : null, btn);
   region.replaceChildren(toast);
   toastCancel = autoDismiss(toast);
 }
@@ -171,6 +174,9 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
         !recent && visibleIds && { label: 'Descer uma posição', action: () => reorderFlow(ctx, cur, 1, visibleIds()) },
         { label: 'Mover para caderno ou pasta…', action: () => moveFlow(ctx, cur) },
         { label: cur.pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => pinFlow(ctx, cur) },
+        { label: 'Salvar como modelo…', action: () => saveTemplateFlow(ctx, cur) },
+        { label: 'Enviar por e-mail…', action: () => mailNoteFlow(ctx.store.getNote(cur.id) || cur) },
+        { label: 'Copiar como texto formatado', action: () => copyNoteFlow(ctx.store.getNote(cur.id) || cur) },
         { label: 'Excluir…', action: () => deleteNoteFlow(ctx, cur, { focusNext: neighbours ? neighbours() : null }) },
       ];
     },
@@ -184,6 +190,7 @@ export function noteRow(ctx, note, opts = {}) {
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
       note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
+      attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
       // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
       note.dueDate ? dueLine(note) : null,
       note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),
@@ -276,5 +283,34 @@ export function pinFlow(ctx, note) {
   } catch (err) {
     announceError(err.message);
     return false;
+  }
+}
+
+/** Salvar como modelo…: pede o nome (vem o título da nota). Nome já usado: pergunta se substitui. */
+export async function saveTemplateFlow(ctx, note) {
+  const { store } = ctx;
+  if (!note.content && !(note.tasks || []).length) {
+    announceError('A nota está vazia. Escreva o conteúdo antes de salvar como modelo.');
+    return null;
+  }
+  let name = note.title;
+  for (;;) {
+    name = await promptDialog({ title: 'Salvar como modelo', label: 'Nome do modelo', value: name, okLabel: 'Salvar', max: MAX_TITLE });
+    if (!name) return null;
+    const same = store.templateByName(name);
+    if (same) {
+      const ok = await confirmDialog({ title: 'Substituir modelo', message: `Já existe o modelo ${same.title}. Substituir o conteúdo dele pelo desta nota?`, confirmLabel: 'Substituir' });
+      if (!ok) continue;
+    }
+    try {
+      const t = store.saveAsTemplate(note.id, { name, replaceId: same ? same.id : null });
+      const msg = same ? `Modelo ${t.title} substituído` : `Modelo ${t.title} salvo`;
+      announce(msg);
+      showUndo(ctx, `${msg}.`);
+      return t;
+    } catch (e) {
+      announceError(e.message);
+      return null;
+    }
   }
 }

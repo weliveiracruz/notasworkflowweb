@@ -17,6 +17,7 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter, laneFrom } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT, MAX_NAME, cleanText, LANES } from './model.js';
 import { isDay } from './people.js';
+import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
 import { sanitizeProject, sanitizeProjectNote, cleanLevel, levelToFile } from './projects.js';
 
 export const PROJECTS_DIR = 'projetos';
@@ -24,7 +25,7 @@ export const PROJECTS_CONTROL = '_controle.json';
 export const PROJECTS_BACKUP = '_copia-de-seguranca.json';
 export const PROJECT_MARKER = '_projeto.md';
 export const MILESTONE_FILES = { releases: '_releases.md', sprints: '_sprints.md' };
-export const PROJECT_ROOT_FILES = new Set([PROJECTS_CONTROL, ...Object.values(MILESTONE_FILES)]);
+export const PROJECT_ROOT_FILES = new Set([PROJECTS_CONTROL, ...Object.values(MILESTONE_FILES), TYPES_FILE]);
 const NO_DATE = '2000-01-01T00:00:00.000Z';
 
 const q = (s) => JSON.stringify(String(s || ''));
@@ -39,7 +40,7 @@ function projectCheck(p, body) {
 }
 
 function noteCheck(a, body) {
-  return hash(['anotacao-projeto', a.projectId, a.date, body].join('\u0001'));
+  return hash(['anotacao-projeto', a.projectId, a.date, body, ...(a.type ? [`tipo ${a.type}`] : [])].join('\u0001'));
 }
 
 const fileCache = new WeakMap();
@@ -80,7 +81,7 @@ export function projectNoteFile(a) {
   let f = fileCache.get(a);
   if (f !== undefined) return f;
   const body = textOf(a, 'content');
-  const lines = ['---', 'tipo: anotacao-projeto', `id: ${a.id}`, `projeto: ${a.projectId}`, `data: ${a.date}`, `criada: ${a.createdAt}`, `atualizada: ${a.updatedAt}`];
+  const lines = ['---', 'tipo: anotacao-projeto', `id: ${a.id}`, `projeto: ${a.projectId}`, `data: ${a.date}`, ...(a.type ? [`tipo_anotacao: ${q(a.type)}`] : []), `criada: ${a.createdAt}`, `atualizada: ${a.updatedAt}`];
   if (a.updatedBy) lines.push(`alterada_por: ${q(a.updatedBy)}`);
   lines.push(`verificacao: ${noteCheck(a, body)}`, '---', '');
   f = `${lines.join('\n')}\n${body}\n`;
@@ -176,6 +177,8 @@ export function buildProjectsLayout(snap, prev = new Map()) {
     add(path, projectNoteFile(a));
   }
   for (const [key, name] of Object.entries(MILESTONE_FILES)) add(name, milestoneFile(key, snap[key] || []));
+  const types = typesFile('projects', snap.projectNoteTypes);
+  if (types) add(TYPES_FILE, types);
   const control = { formato: 'notas-workflow-projetos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
   add(PROJECTS_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   return { files, hashes, dirs, pathById };
@@ -250,6 +253,7 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
       id,
       projectId,
       date,
+      type: meta.tipo_anotacao,
       content: body ? textToHtml(body).slice(0, MAX_CONTENT) : '',
       createdAt: isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso),
       updatedAt: isoOr(meta.atualizada, hasMeta ? isoOr(meta.criada, NO_DATE) : mtimeIso),
@@ -284,7 +288,10 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
       for (const x of gone) { vanished.push({ id: x, kind }); deleted.push({ id: x, kind, deletedAt: nowIso }); }
     }
   }
-  return { data: { projects, projectNotes, ...lists, deleted, trash }, pathById, vanished };
+  const types = readTypesFile('projects', byPath.get(TYPES_FILE), { prev: prev && prev.types ? prev.types : null, now });
+  const dead = new Set(deleted.map((t) => t && t.id));
+  for (const t of types.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
+  return { data: { projects, projectNotes, ...lists, projectNoteTypes: types.list, deleted, trash }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */

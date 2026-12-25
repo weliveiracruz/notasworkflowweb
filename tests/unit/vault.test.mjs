@@ -1,4 +1,5 @@
 // Notas em arquivos .md: servidor local de verdade, pasta de verdade, mudanças feitas por fora.
+import { randomPort } from './porta.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -13,7 +14,7 @@ import { SearchIndex } from '../../src/core/search.js';
 import { textToHtml } from '../../src/core/markup.js';
 
 const ROOT = path.resolve('dist');
-const PORT = 4900 + Math.floor(Math.random() * 400);
+const PORT = randomPort(4900, 380);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DIR = path.join(os.tmpdir(), `nww-vault-${process.pid}`);
 const VAULT = path.join(DIR, 'notas');
@@ -69,7 +70,7 @@ test.before(async () => {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(path.join(DIR, 'notas-workflow-web.json'), JSON.stringify(legacy));
   server = spawn(process.execPath, [path.join(ROOT, 'servidor.mjs'), '--porta', String(PORT), '--nao-abrir'], { env: { ...process.env, NWW_DATA_DIR: DIR }, stdio: 'pipe' });
-  for (let i = 0; i < 50; i += 1) {
+  for (let i = 0; i < 300; i += 1) {
     try {
       const html = await (await fetch(`${ORIGIN}/`)).text();
       token = /name="nww-token" content="([^"]+)"/.exec(html)[1];

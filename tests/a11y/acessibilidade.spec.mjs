@@ -264,14 +264,14 @@ test('ACE-10 ordem de tabulação da nota (2.4.3) e foco visível (2.4.7)', asyn
   await createNote(page, 'Ordem');
   await page.locator('input.campo-titulo').focus();
   const order = [];
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const info = await activeInfo(page);
     order.push(info.tag === 'TEXTAREA' ? 'Conteúdo' : info.className.includes('campo-titulo') ? 'Título' : info.tag === 'SELECT' ? 'Status' : info.text || info.tag);
     const ring = await page.evaluate(() => { const st = getComputedStyle(document.activeElement); return parseFloat(st.outlineWidth) >= 2 || st.boxShadow !== 'none'; });
     expect(ring, `foco visível em ${order[order.length - 1]}`).toBe(true);
     await page.keyboard.press('Tab');
   }
-  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Visualizar', 'Inserir documento…', 'Nova tarefa', 'Mais ações', 'Fechar']);
+  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Editar marcação', 'Visualizar', 'Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações', 'Fechar']);
 });
 
 test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async ({ page }) => {
@@ -382,7 +382,7 @@ test('ACE-18 campo Conteúdo da nota: ao receber o foco, o leitor de tela fala s
   await expect(content).toHaveAccessibleDescription('');
   for (const attr of ['aria-describedby', 'aria-description', 'aria-label', 'title', 'placeholder']) expect(await content.getAttribute(attr), attr).toBeNull();
   // A dica de marcação continua na tela, logo depois do campo
-  await expect(content.locator('xpath=following-sibling::p[contains(@class, "dica")]')).toContainText('Marcação');
+  await expect(page.locator('.janela-nota .campo > p.dica')).toContainText('Marcação');
 });
 
 test('ACE-19 campo Buscar notas: ao receber o foco, o leitor de tela fala só o nome do campo; os resultados continuam anunciados', async ({ page, browserName }) => {
@@ -498,8 +498,8 @@ test('ACE-22 Pessoas só com o teclado: Alt+Shift+P, cadastrar, abrir, anotar e 
   await expect(page).toHaveTitle('Ana Souza — Notas Workflow');
   // Tab a partir do título segue a ordem das seções: Cadastro, Cadernos vinculados, Anotações.
   const order = [];
-  for (let i = 0; i < 5; i += 1) { await page.keyboard.press('Tab'); order.push((await activeInfo(page)).text.trim()); }
-  expect(order).toEqual(['Alterar', 'Arquivar', 'Vincular cadernos…', 'Nova anotação', 'Mais recentes primeiro']);
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press('Tab'); order.push((await activeInfo(page)).text.trim()); }
+  expect(order).toEqual(['Alterar', 'Arquivar', 'Vincular cadernos…', 'Novo assunto', 'Nova anotação', 'Mais recentes primeiro']);
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(page.locator('dialog[open] textarea')).toBeFocused();
@@ -771,4 +771,193 @@ test('ACE-PIM importação de projetos: axe em Configurações com o resumo, res
   await axe(page, 'Configurações com o resumo da importação de projetos');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('ACE-MO axe em Modelos (vazia e com modelos), em Nova nota com Usar modelo e em Salvar como modelo; alvos de 24 px; 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'One-on-one', content: '<h2>Combinados</h2><p>x</p>' }] });
+  await openApp(page, '/#/notas/modelos');
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  await check('Modelos vazia');
+  await page.evaluate(() => window.__nww.store.saveAsTemplate('n1', { name: 'One-on-one com a pessoa, modelo de nome bem comprido' }));
+  await check('Modelos');
+  await page.keyboard.press('Control+Shift+KeyF');
+  await expect(page.locator('dialog[open]').getByLabel('Usar modelo')).toBeVisible();
+  await check('Nova nota com Usar modelo');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await axe(page, 'Modelos em 320 px');
+  await page.goto('/#/nota/n1');
+  await page.locator('.janela-nota').getByRole('button', { name: 'Mais ações' }).click();
+  await page.getByRole('menuitem', { name: 'Salvar como modelo…' }).click();
+  await check('Salvar como modelo');
+});
+
+test('ACE-TIP tipos de anotação e busca nas anotações: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const p = s.createPerson({ name: 'Ana Souza' }).person;
+    s.createAnnotation(p.id, { content: '<p>Conduziu a crise com calma.</p>', type: 'Elogio' });
+    s.createAnnotation(p.id, { content: '<p>Sem tipo.</p>' });
+    return p.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/pessoas/tipos');
+    await check(`Tipos ${w}`);
+    await page.goto(`/#/pessoas/${id}`);
+    await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('Elogio');
+    await check(`Histórico filtrado ${w}`);
+    await page.getByRole('button', { name: /^Tipo da anotação/ }).click();
+    await check(`Menu Tipo ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#nova-anotacao').click();
+    await check(`Nova anotação ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto('/#/pessoas');
+    await page.getByLabel('Buscar nas anotações').fill('crise');
+    await check(`Busca ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});
+
+test('ACE-AGE próxima conversa: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const p = s.createPerson({ name: 'Ana Souza' }).person;
+    s.addTopic(p.id, 'Certificação de nuvem com um texto bem comprido para quebrar a linha no celular', '2026-01-10');
+    s.addTopic(p.id, 'Férias', '2026-01-10'); s.toggleTopic(p.id, 1, true);
+    return p.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto(`/#/pessoas/${id}`);
+    await page.getByRole('button', { name: 'Novo assunto' }).click();
+    await check(`Próxima conversa ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#encerrar-conversa').click();
+    await check(`Encerrar ${w}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Criar…' }).click();
+    await page.getByRole('menuitem', { name: 'Assunto para uma pessoa…' }).click();
+    await check(`Assunto para uma pessoa ${w}`);
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});
+
+test('ACE-NIV o que se espera de cada nível: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const [id, cargo] = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const c = s.createCargo({ name: 'Engenheiro', newChildren: ['Júnior', 'Pleno', 'Sênior'] }).item;
+    const p = s.createPerson({ name: 'Ana Souza', cargo: 'Engenheiro', nivel: 'Pleno' }).person;
+    const a = s.createAnnotation(p.id, { content: '<p>Conduziu a crise.</p>', type: 'Elogio' });
+    const es = c.levelIds.map((l) => s.addExpectation(c.id, l, 'Resolve sozinho os problemas da squad, mesmo os mais compridos de explicar'));
+    s.setGrowthState(p.id, es[0].id, 'ok'); s.setGrowthExamples(p.id, es[1].id, [a.id]);
+    return [p.id, c.id];
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto(`/#/pessoas/expectativas?cargo=${cargo}`);
+    await check(`Expectativas ${w}`);
+    await page.getByRole('button', { name: 'Nova expectativa de Pleno' }).click();
+    await check(`Nova expectativa ${w}`);
+    await page.goto(`/#/pessoas/${id}`);
+    await page.locator('.niveis-anteriores summary').click();
+    await check(`Nível e próximo passo ${w}`);
+    await page.getByRole('button', { name: /^Ligar anotação/ }).first().click();
+    await check(`Ligar anotação ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto('/#/pessoas/cargos');
+    await check(`Cargos ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  }
+});
+
+test('ACE-CAN candidatos: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const c = s.createCandidate({ name: 'Ana Souza de Albuquerque Cavalcanti', phone: '(11) 98888-1234', email: 'ana.souza.albuquerque@empresa.com.br', profile: 'QA', level: 'Pleno', stage: 'waiting', notes: '<p>x</p>' });
+    s.createCandidate({ name: 'Bia', stage: 'approved' });
+    return c.id;
+  });
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/pessoas/candidatos');
+    await check(`Candidatos ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    await page.getByRole('button', { name: /^Ações de Ana/ }).click();
+    await check(`Ações ${w}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#novo-candidato').click();
+    await dialogSubmit(page);
+    await check(`Novo candidato com erro ${w}`);
+    await page.keyboard.press('Escape');
+    await page.goto(`/#/pessoas/candidatos?id=${id}`);
+    await check(`Página do candidato ${w}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    await page.getByRole('button', { name: 'Excluir…' }).click();
+    await check(`Excluir ${w}`);
+    await page.keyboard.press('Escape');
+  }
+});
+async function dialogSubmit(page) { await page.locator('dialog[open]').getByRole('button', { name: 'Salvar' }).click(); }
+
+test('ACE-ANX anexos: axe, alvos de 24 px e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await openApp(page);
+  const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+  await page.evaluate(() => window.__nww.store.addAttachments('n1', [{ dir: 'n1', file: 'a.pdf', name: 'Relatório trimestral de indicadores com um nome bem comprido.pdf', size: 5000, addedAt: '2026-01-10T10:00:00Z' }]));
+  for (const w of [1280, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/#/');
+    await page.goto('/#/nota/n1');
+    await expect(page.locator('.anexo')).toContainText('O arquivo não está nesta pasta.');
+    await check(`Anexos ${w}`);
+    expect(await page.evaluate(() => { const d = document.querySelector('.janela-nota'); return d.scrollWidth - d.clientWidth; })).toBeLessThanOrEqual(0);
+  }
+});
+
+test.describe('com o campo que mostra a formatação (o padrão)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('ACE-EDT editor formatado, menu Tabela, Linkar nota e seções de links: axe, elementos de verdade, 24 px e 320 px, claro e escuro', async ({ page }) => {
+    seed({ notes: [{ id: 'n1', title: 'Ata', content: '<h2>Decisões</h2><ul><li><p>um</p></li><li><p>dois</p></li></ul><table><thead><tr><th>Coluna A</th><th>Coluna B</th></tr></thead><tbody><tr><td>1</td><td>palavra bem compridaaaaaaaaaaaaaaaaaaaa</td></tr></tbody></table><p>Ver <a href="nota:n2">Kickoff</a></p>' }, { id: 'n2', title: 'Kickoff', content: '<p><a href="nota:n1">ata</a></p>' }] });
+    await openApp(page);
+    const check = async (what) => { await axe(page, what); expect(await smallTargets(page), what).toEqual([]); };
+    for (const [w, scheme] of [[1280, 'light'], [320, 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: w, height: 800 });
+      await page.goto('/#/');
+      await page.goto('/#/nota/n1?foco=conteudo');
+      const f = page.locator('.janela-nota').getByRole('textbox', { name: 'Conteúdo' });
+      await expect(f).toBeFocused();
+      // O leitor de tela encontra título, lista e tabela dentro do campo.
+      await expect(f.getByRole('heading', { level: 2, name: 'Decisões' })).toHaveCount(1);
+      await expect(f.getByRole('listitem')).toHaveCount(2);
+      await expect(f.getByRole('columnheader', { name: 'Coluna A' })).toHaveCount(1);
+      await check(`Editor ${w}`);
+      await f.locator('td').first().click();
+      await page.locator('.janela-nota').getByRole('button', { name: 'Tabela', exact: true }).click();
+      await expect(page.getByRole('menuitem')).toHaveText(['Incluir linha acima', 'Incluir linha abaixo', 'Incluir coluna antes', 'Incluir coluna depois', 'Excluir linha', 'Excluir coluna', 'Excluir tabela']);
+      await check(`Menu Tabela ${w}`);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Linkar nota…' }).click();
+      await check(`Linkar nota ${w}`);
+      await page.keyboard.press('Escape');
+      expect(await page.evaluate(() => { const d = document.querySelector('.janela-nota'); return d.scrollWidth - d.clientWidth; }), `${w}`).toBeLessThanOrEqual(0);
+    }
+  });
 });

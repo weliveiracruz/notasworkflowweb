@@ -3,10 +3,13 @@
 // (deleted); a ordem das listas vem do lado que a mudou por último; quando a mesma nota
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
+import { mergeAttachments } from './attachments.js';
+import { mergeGrowth } from './expectations.js';
+import { mergeAgenda } from './agenda.js';
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE, cleanTasks } from './model.js';
 
 
-const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation'], ['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level'], ['companies', 'company'], ['projects', 'project'], ['projectNotes', 'projectNote'], ['releases', 'release'], ['sprints', 'sprint']];
+const KINDS = [['folders', 'folder'], ['notebooks', 'notebook'], ['notes', 'note'], ['people', 'person'], ['annotations', 'annotation'], ['squads', 'squad'], ['roles', 'role'], ['cargos', 'cargo'], ['levels', 'level'], ['companies', 'company'], ['projects', 'project'], ['projectNotes', 'projectNote'], ['releases', 'release'], ['sprints', 'sprint'], ['templates', 'template'], ['annotationTypes', 'annotationType'], ['projectNoteTypes', 'projectNoteType'], ['expectations', 'expectation'], ['candidates', 'candidate'], ['candidateProfiles', 'candidateProfile']];
 
 function stamp(x) {
   return parseIso(x && x.updatedAt) || 0;
@@ -76,18 +79,22 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
         const rs = stamp(r);
         chosen = rs > ls ? r : l;
         if (rs > ls) changedFromRemote = true;
-        if ((key === 'notes' || key === 'annotations' || key === 'projectNotes' || key === 'projects') && base && ls !== rs) {
+        if ((key === 'notes' || key === 'people' || key === 'annotations' || key === 'projectNotes' || key === 'projects' || key === 'templates' || key === 'candidates') && base && ls !== rs) {
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
-          if (key === 'notes' && bothChanged) chosen = withMergedTasks(chosen, chosen === l ? r : l);
-          const differs = key === 'notes' ? l.title !== r.title || l.content !== r.content
+          if (key === 'notes' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeAttachments(withMergedTasks(chosen, other), other); }
+          // Pessoa mudada nos dois: os assuntos e as situações dos dois ficam.
+          if (key === 'people' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeGrowth(mergeAgenda(chosen, other), other); }
+          const differs = key === 'people' ? false : key === 'candidates' ? l.notes !== r.notes : key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content
             : key === 'projects' ? l.title !== r.title || l.description !== r.description
               : l.content !== r.content || l.date !== r.date;
           if (bothChanged && differs) {
             const loser = chosen === l ? r : l;
             const who = chosen === l ? (remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
-            const copy = key === 'notes' || key === 'projects' ? {
+            const copy = key === 'candidates' ? {
+              ...loser, id: newId(), personId: null, stage: loser.stage === 'hired' ? 'approved' : loser.stage, name: cleanText(`${loser.name} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now),
+            } : key === 'notes' || key === 'projects' || key === 'templates' ? {
               ...loser,
               id: newId(),
               title: cleanText(`${loser.title} (versão de ${who})`, MAX_TITLE),
@@ -158,7 +165,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
 /** Importação: junta por ID e fica com a versão alterada por último (sem cópias de conflito). */
 export function importInto(local, incoming, now = Date.now()) {
   const before = new Set([...local.notes, ...local.notebooks, ...local.folders].map((x) => x.id));
-  const { data } = merge(local, { people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], releases: [], sprints: [], ...incoming, deleted: [], trash: [] }, { now });
+  const { data } = merge(local, { people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], releases: [], sprints: [], templates: [], annotationTypes: [], projectNoteTypes: [], expectations: [], candidates: [], candidateProfiles: [], ...incoming, deleted: [], trash: [] }, { now });
   const counts = { notes: 0, notebooks: 0, folders: 0 };
   for (const [key] of KINDS.slice(0, 3)) {
     const inc = new Set(incoming[key].map((x) => x.id));
@@ -296,7 +303,7 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
   // Pastas, cadernos, pessoas, anotações, Lixeira e marcas: listas pequenas, pela mesclagem completa.
   const places = merge({ ...local, notes: [] }, { ...res.rest, notes: [] }, { now }).data;
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-  for (const k of ['folders', 'notebooks', 'people', 'annotations', 'squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints']) {
+  for (const k of ['folders', 'notebooks', 'people', 'annotations', 'squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints', 'templates', 'annotationTypes', 'projectNoteTypes', 'expectations', 'candidates', 'candidateProfiles']) {
     if (!same(places[k] || [], local[k] || [])) changed = true;
     local[k] = places[k] || [];
   }

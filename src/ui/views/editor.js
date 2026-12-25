@@ -5,14 +5,15 @@
 
 import { h, nextId, icon } from '../dom.js';
 import { LANES, MAX_TITLE, laneName } from '../../core/model.js';
-import {
-  textToHtml, htmlToText, applyFormat, activeFormats, FORMATS, FORMAT_NAMES,
-} from '../../core/markup.js';
-import { attachRichPaste } from '../richText.js';
+import { FORMATS, FORMAT_NAMES } from '../../core/markup.js';
+import { contentField } from '../contentField.js';
+import { linksSection, linkedNote } from '../links.js';
 import { updatedLabel, formatDateTime, formatFullDateTime } from '../../core/dates.js';
 import { announce, announceError } from '../announce.js';
 import { placeDialog, menuButton } from '../dialogs.js';
-import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow } from '../actions.js';
+import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow, saveTemplateFlow } from '../actions.js';
+import { mailNoteFlow, copyNoteFlow } from '../share.js';
+import { attachmentsSection } from '../attachments.js';
 import { tasksSection } from '../tasks.js';
 import { safeFragment } from '../safeHtml.js';
 
@@ -49,12 +50,16 @@ export function renderEditor(ctx, main, params, noteId) {
   const laneSelect = h('select', { id: laneId }, ...LANES.map((l) => h('option', { value: l.id, selected: l.id === note.laneId }, l.name)));
 
   const contentId = nextId('campo');
-  const helpId = nextId('ajuda');
-  const textarea = h('textarea', {
-    // Sem aria-describedby: ao receber o foco, o leitor de tela fala só o nome do campo, "Conteúdo".
-    id: contentId, class: 'campo-conteudo', spellcheck: spell, lang: prefs.spellLang, rows: '14',
+  const contentLabel = h('label', { for: contentId, id: `${contentId}-r` }, 'Conteúdo');
+  const field = contentField(ctx, {
+    id: contentId, labelledBy: contentLabel.id, html: note.content, rows: 14,
+    onInput: () => { pendingText = true; scheduleCommit(); },
+    onSelect: () => syncPressed(),
+    onOpenLink: (id) => openLinked(id),
+    onMode: () => { previewBtn.hidden = field.rich; if (field.rich && !preview.hidden) previewBtn.click(); },
   });
-  textarea.value = htmlToText(note.content);
+  // Rótulo de um campo que não é input: o clique leva o foco para ele.
+  contentLabel.addEventListener('click', () => field.focus());
 
   // Barra de formatação (role=toolbar, setas entre os botões).
   const toolbar = h('div', { role: 'toolbar', 'aria-label': 'Formatação', 'aria-controls': contentId, class: 'barra-formatacao' });
@@ -67,7 +72,7 @@ export function renderEditor(ctx, main, params, noteId) {
     title: SHORTCUT_LABEL[kind] ? `${FORMAT_NAMES[kind]} (${SHORTCUT_LABEL[kind]})` : FORMAT_NAMES[kind],
     dataset: { kind },
     onmousedown: (e) => e.preventDefault(),
-    onclick: () => format(kind, { refocus: true }),
+    onclick: () => format(kind),
   }, FORMAT_NAMES[kind]));
   toolbar.append(...fmtButtons);
   toolbar.addEventListener('keydown', (e) => {
@@ -89,10 +94,15 @@ export function renderEditor(ctx, main, params, noteId) {
   const preview = h('section', { id: 'nota-visualizacao', class: 'visualizacao', hidden: true, 'aria-label': 'Visualização formatada' });
   const insertInput = h('input', { type: 'file', hidden: true, accept: '.docx,.pptx,.txt,.md,.html,.htm,.eml' });
   const insertBtn = h('button', { type: 'button', class: 'botao secundario' }, 'Inserir documento…');
+  const linkBtn = h('button', { type: 'button', class: 'botao secundario' }, 'Linkar nota…');
   const status = h('p', { class: 'situacao', id: 'situacao-salvamento' });
   // Tarefas: seção abaixo do Conteúdo e botão Nova tarefa entre Inserir documento… e Mais ações.
   const tasks = tasksSection(ctx, noteId, { beforeChange: () => commit() });
+  const attachments = attachmentsSection(ctx, noteId, { beforeChange: () => commit(), fallback: () => actions.querySelector('button') });
   const backBtn = h('button', { type: 'button', class: 'botao primario' }, 'Fechar');
+  const openLinked = (id) => { commit(); ctx.openLinkedNote(noteId, id); };
+  const links = linksSection(ctx, noteId, { field, open: openLinked, commit: () => commit(), fallback: () => linkBtn });
+  linkBtn.addEventListener('click', () => links.pick());
 
   // ---- situação do salvamento (sem anúncio, sem foco) ----------------------------------
   function statusText(s = ctx.persistence.state) {
@@ -119,13 +129,14 @@ export function renderEditor(ctx, main, params, noteId) {
     commitTimer = null;
     if (deleted || (pendingText === null && pendingTitle === null)) return;
     const patch = {};
-    if (pendingText !== null) patch.content = textToHtml(pendingText);
+    if (pendingText !== null) patch.content = field.html;
     if (pendingTitle !== null) patch.title = pendingTitle;
     pendingText = null;
     pendingTitle = null;
     try {
       store.updateNote(noteId, patch);
       paintUpdated();
+      links.refresh();
     } catch (e) {
       markDeleted();
     }
@@ -138,13 +149,13 @@ export function renderEditor(ctx, main, params, noteId) {
 
   function markDeleted() {
     deleted = true;
-    for (const el of [titleInput, laneSelect, textarea, placeBtn, insertBtn, ...fmtButtons]) el.disabled = true;
+    for (const el of [titleInput, laneSelect, placeBtn, insertBtn, linkBtn, ...fmtButtons]) el.disabled = true;
+    field.setDisabled(true);
     tasks.setDisabled(true);
     paintStatus();
     announceError('Esta nota foi excluída.');
   }
 
-  textarea.addEventListener('input', () => { pendingText = textarea.value; scheduleCommit(); syncPressed(); });
   titleInput.addEventListener('input', () => {
     pendingTitle = titleInput.value;
     const t = titleInput.value.trim() || 'Sem título';
@@ -184,34 +195,17 @@ export function renderEditor(ctx, main, params, noteId) {
   });
 
   // ---- formatação ----------------------------------------------------------------------
+  let pressedTimer = null;
   function syncPressed() {
-    const act = activeFormats(textarea.value, textarea.selectionStart);
-    for (const b of fmtButtons) if (b.dataset.kind !== 'divider') b.setAttribute('aria-pressed', String(act.has(b.dataset.kind)));
+    // Junta as mudanças seguidas (digitar, segurar a seta): a barra é só um reflexo do cursor.
+    if (pressedTimer) return;
+    pressedTimer = requestAnimationFrame(() => {
+      pressedTimer = null;
+      const act = field.active();
+      for (const b of fmtButtons) if (b.dataset.kind !== 'divider') b.setAttribute('aria-pressed', String(act.has(b.dataset.kind)));
+    });
   }
-  function format(kind, { refocus }) {
-    if (deleted) return;
-    const r = applyFormat(textarea.value, textarea.selectionStart, textarea.selectionEnd, kind);
-    textarea.focus();
-    // setRangeText mantém o desfazer do navegador em mais casos que trocar o value inteiro.
-    textarea.setSelectionRange(0, textarea.value.length);
-    textarea.setRangeText(r.text, 0, textarea.value.length, 'preserve');
-    textarea.setSelectionRange(r.start, r.end);
-    pendingText = textarea.value;
-    scheduleCommit();
-    syncPressed();
-    announce(r.applied ? FORMAT_NAMES[kind] : `${FORMAT_NAMES[kind]} removido`);
-    if (!refocus) textarea.focus();
-  }
-  textarea.addEventListener('keyup', syncPressed);
-  textarea.addEventListener('click', syncPressed);
-  textarea.addEventListener('keydown', (e) => {
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && !e.altKey && !e.shiftKey && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); format('bold', {}); }
-    if (mod && !e.altKey && !e.shiftKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); format('italic', {}); }
-  });
-
-  // Colar com formatação (Word, Excel, páginas, e-mails); Ctrl+Shift+V cola só o texto.
-  attachRichPaste(textarea);
+  function format(kind) { if (!deleted) field.format(kind); }
 
   previewBtn.addEventListener('click', () => {
     const on = preview.hidden;
@@ -221,6 +215,11 @@ export function renderEditor(ctx, main, params, noteId) {
     if (on) {
       const cur = store.getNote(noteId);
       preview.replaceChildren(h('h2', {}, 'Visualização'), safeFragment(cur ? cur.content : '', { headingShift: 1 }));
+      for (const a of preview.querySelectorAll('a[data-link-nota]')) {
+        const l = linkedNote(store, a.dataset.linkNota);
+        if (!l.note) a.replaceWith(...a.childNodes, ` ${l.gone}`);
+        else a.addEventListener('click', (e) => { e.preventDefault(); openLinked(a.dataset.linkNota); });
+      }
     }
   });
 
@@ -232,21 +231,12 @@ export function renderEditor(ctx, main, params, noteId) {
     announce('Lendo o documento…');
     try {
       const doc = await ctx.readDocument(file);
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const before = textarea.value.slice(0, start);
-      const lead = before && !before.endsWith('\n') ? '\n' : '';
-      const after = textarea.value.slice(end);
-      const trail = after && !after.startsWith('\n') ? '\n' : '';
-      const room = 1024 * 1024 - (textarea.value.length - (end - start));
+      const room = 1024 * 1024 - field.text.length;
       if (room <= 0) { announceError('A nota está cheia (até 1 MB): nada foi inserido.'); return; }
       let text = doc.text;
       let cut = false;
-      if (text.length + lead.length + trail.length > room) { text = text.slice(0, Math.max(0, room - lead.length - trail.length)); cut = true; }
-      textarea.focus();
-      textarea.setRangeText(lead + text + trail, start, end, 'end');
-      pendingText = textarea.value;
-      scheduleCommit();
+      if (text.length + 2 > room) { text = text.slice(0, Math.max(0, room - 2)); cut = true; }
+      field.insert(text);
       announce(`Texto de ${file.name} inserido${cut ? '. O texto era longo demais: só a primeira parte foi usada (uma nota guarda até 1 MB).' : ''}`);
     } catch (e) {
       announceError(e.message || `Não foi possível ler ${file.name}.`);
@@ -309,6 +299,11 @@ export function renderEditor(ctx, main, params, noteId) {
     items: () => [
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
+      { label: 'Linkar nota…', action: () => links.pick() },
+      { label: 'Anexar arquivo…', action: () => attachments.pick() },
+      { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
+      { label: 'Enviar por e-mail…', action: () => { commit(); const n = store.getNote(noteId); if (n) mailNoteFlow(n); } },
+      { label: 'Copiar como texto formatado', action: () => { commit(); const n = store.getNote(noteId); if (n) copyNoteFlow(n); } },
       { label: 'Exportar esta nota…', action: () => { commit(); ctx.exportNote(noteId); } },
       { label: 'Excluir esta nota…', action: async () => { commit(); const n = store.getNote(noteId); if (n && await deleteNoteFlow(ctx, n)) ctx.backFromNote(noteId, { deleted: true, original }); } },
     ],
@@ -321,25 +316,31 @@ export function renderEditor(ctx, main, params, noteId) {
       h('div', { class: 'campo' }, h('label', { for: laneId }, 'Status'), laneSelect)),
     toolbar,
     h('div', { class: 'campo' },
-      h('label', { for: contentId }, 'Conteúdo'),
-      textarea,
-      h('p', { id: helpId, class: 'dica' }, 'Marcação: ## título, - lista, 1. lista numerada, > citação, **negrito**, *itálico*, | tabela |. Colar do Word ou do Excel mantém tabelas e listas; Ctrl+Shift+V cola só o texto. Ctrl+S salva agora.')),
+      contentLabel,
+      field.el,
+      field.tools,
+      field.hint),
+    links.section,
     tasks.section,
+    attachments.section,
+    attachments.input,
     dueSection,
-    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, insertInput, tasks.newBtn, actions),
+    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, linkBtn, insertInput, tasks.newBtn, actions),
     preview,
     status,
     h('div', { class: 'linha-botoes' }, backBtn));
 
   main.replaceChildren(h('div', { class: 'nota' }, h1, meta, form));
+  previewBtn.hidden = field.rich;
   paintDue();
   paintStatus();
 
   return {
     title: note.title || 'Sem título',
     noteId,
-    initialFocus: params.get('foco') === 'conteudo' ? textarea : null,
+    initialFocus: params.get('foco') === 'conteudo' ? field : null,
     flush: commit,
+    dispose: () => field.destroy(),
     hasPending: () => pendingText !== null || pendingTitle !== null,
     leave,
     onStatus: paintStatus,
@@ -349,10 +350,7 @@ export function renderEditor(ctx, main, params, noteId) {
       if (!cur) { if (!deleted) markDeleted(); return; }
       if (change.type === 'external' || change.type === 'loaded') {
         // Mudança de outro computador: atualiza os campos que não estão sendo editados.
-        if (pendingText === null && document.activeElement !== textarea) {
-          const v = htmlToText(cur.content);
-          if (v !== textarea.value) textarea.value = v;
-        }
+        if (pendingText === null && !field.el.contains(document.activeElement) && cur.content !== field.html) field.set(cur.content);
         if (pendingTitle === null && document.activeElement !== titleInput && cur.title !== titleInput.value) {
           titleInput.value = cur.title;
           h1.textContent = cur.title || 'Sem título';
@@ -365,8 +363,10 @@ export function renderEditor(ctx, main, params, noteId) {
       if (change.type === 'external' || change.type === 'loaded' || change.type === 'undo' || (change.ids && change.ids.includes(noteId))) {
         if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
         tasks.refresh();
+        attachments.refresh();
         paintDue();
       }
+      links.refresh(); // outra nota pode ter mudado de título, ido para a Lixeira ou citado esta
       paintUpdated();
     },
   };
