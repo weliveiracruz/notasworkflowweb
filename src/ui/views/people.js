@@ -3,6 +3,8 @@
 // e o texto da anotação são obrigatórios; nome repetido salva e avisa.
 
 import { unknownHint, withUnknown } from '../unknown.js';
+import { cleanBirthday, birthdayLong } from '../../core/birthdays.js';
+import { unknownValue } from '../../core/unknown.js';
 import { h, nextId, icon, focusEl, highlighted } from '../dom.js';
 import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
@@ -22,7 +24,7 @@ import { textToHtml } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import {
   listPeople, sortAnnotations, fieldValues, PERSON_FIELDS, PERSON_FIELD_NAMES, NO_SQUAD, todayLocal, dayLong, isDay,
-  PERSON_KINDS, DEFAULT_PERSON_KIND, personKindName,
+  PERSON_KINDS, DEFAULT_PERSON_KIND, personKindName, BIRTHDAY_ERROR,
 } from '../../core/people.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -64,6 +66,14 @@ export function personDialog(ctx, person = null, { kind = DEFAULT_PERSON_KIND } 
       const current = person ? person.kind || DEFAULT_PERSON_KIND : kind;
       const kindSel = h('select', { id: kindId }, ...PERSON_KINDS.map(([id, name]) => h('option', { value: id, selected: id === current }, name)));
       fields.splice(1, 0, h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel, unknownHint(person, 'kind', kindSel)));
+      // Aniversário: só dia e mês; o ano, se vier, não é guardado.
+      const bdayId = nextId('campo');
+      const bdayHint = nextId('dica');
+      const bdayErrId = nextId('erro');
+      const bdayErr = h('p', { id: bdayErrId, class: 'erro-campo', hidden: true });
+      const bday = h('input', { id: bdayId, type: 'text', maxlength: 40, autocomplete: 'off', spellcheck: 'false', value: (person && person.birthday) || '', 'aria-describedby': `${bdayHint} ${bdayErrId}` });
+      fields.push(h('div', { class: 'campo' }, h('label', { for: bdayId }, 'Aniversário (dia e mês)'), bday,
+        h('p', { id: bdayHint, class: 'dica' }, 'Por exemplo, 10/03. O ano não é guardado.'), unknownHint(person, 'birthday', bday), bdayErr));
       const fill = (key) => {
         const values = store.suggestionsFor(key, { squad: inputs.squad.value, cargo: inputs.cargo.value });
         lists[key].replaceChildren(...values.map((v) => h('option', { value: v })));
@@ -83,6 +93,16 @@ export function personDialog(ctx, person = null, { kind = DEFAULT_PERSON_KIND } 
             inputs.name.setAttribute('aria-invalid', 'true');
             inputs.name.focus();
             announceError('Digite o nome da pessoa');
+            return;
+          }
+          values.birthday = bday.value;
+          const badDate = bday.value.trim() && !cleanBirthday(bday.value);
+          bdayErr.hidden = !badDate;
+          if (badDate) {
+            bdayErr.replaceChildren(icon('warn'), ` ${BIRTHDAY_ERROR}`);
+            bday.setAttribute('aria-invalid', 'true');
+            bday.focus();
+            announceError(BIRTHDAY_ERROR);
             return;
           }
           const r = person ? store.updatePerson(person.id, values) : store.createPerson(values);
@@ -481,6 +501,7 @@ export function renderPeople(ctx, main, params, arg) {
         const tr = h('tr', { dataset: { personId: p.id } },
           h('th', { scope: 'row' }, link, p.archivedAt ? h('span', { class: 'etiqueta-pessoa' }, ' arquivada') : '', openTopics(p) ? h('span', { class: 'cartao-tarefas' }, `${plural(openTopics(p), 'assunto', 'assuntos')} para a próxima conversa`) : ''),
           h('td', {}, personKindName(p.kind)), h('td', {}, p.cargo), h('td', {}, p.nivel), h('td', {}, p.papel), h('td', {}, p.squad), h('td', {}, p.empresa),
+          h('td', { class: 'col-data' }, p.birthday || (unknownValue(p, 'birthday') ? `não reconhecido: ${unknownValue(p, 'birthday')}` : '—')),
           h('td', {}, String(count)),
           h('td', { class: 'col-acoes' }, edit, ' ', toggle));
         tr.addEventListener('keydown', (e) => {
@@ -491,7 +512,7 @@ export function renderPeople(ctx, main, params, arg) {
       const caption = `${SHOW_LABEL[showSel.value]}, ${list.length}`;
       area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas' },
         h('caption', {}, caption),
-        h('thead', {}, h('tr', {}, ...['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
+        h('thead', {}, h('tr', {}, ...['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Aniversário', 'Cadernos', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
         h('tbody', {}, ...rows))));
     }
     if (focus) {
@@ -641,7 +662,8 @@ function renderPerson(ctx, main, id) {
       : h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.archivePerson(id); announce(`${p.name} arquivada`); showUndo(ctx, `${p.name} arquivada.`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Arquivar');
     const dl = h('dl', { class: 'cadastro' },
       h('dt', {}, 'Tipo de pessoa'), h('dd', {}, ...withUnknown(p, 'kind', personKindName(p.kind))),
-      ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]));
+      ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]),
+      h('dt', {}, 'Aniversário'), h('dd', {}, ...withUnknown(p, 'birthday', birthdayLong(p.birthday) || '—')));
     const interview = store.candidateOfPerson(id);
     cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, interview ? h('p', { class: 'cadastros' }, h('a', { href: candidateHref(interview.id) }, 'Ver a entrevista')) : '', h('div', { class: 'linha-botoes' }, editBtn, toggle));
   }

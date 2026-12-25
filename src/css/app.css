@@ -645,3 +645,19 @@ main p, .janela p, .dica { max-width: 38em; }
 .nota-achada { font-weight: 700; overflow-wrap: anywhere; }
 .campo-formatado a, .visualizacao a { padding-block: 3px; }
 .tarefa .linha-texto a { display: inline-block; min-height: 24px; line-height: 24px; }
+
+/* ---- aniversários na Home ---- */
+.aniversarios-topo { margin-bottom: var(--esp-6); }
+.aniversarios-topo .aviso { margin-top: 0; align-items: center; }
+.aviso-aniversario > .icone { color: var(--cor-link); }
+.aviso-aniversario ul { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; gap: var(--esp-2); }
+.aviso-aniversario li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-2) var(--esp-4); overflow-wrap: anywhere; }
+.aviso-aniversario a, .tabela-aniversarios a { color: var(--cor-link); font-weight: 700; display: inline-block; padding: var(--esp-1) 0; }
+.aniversariantes { margin-top: var(--esp-6); }
+.aniversariantes .raia-botao > .icone { color: var(--cor-link); }
+.aniversariantes .contagem { color: var(--cor-texto-suave); font-family: var(--fonte); font-weight: 400; font-size: var(--texto-base); }
+.aniversariantes-lista { padding-top: var(--esp-3); }
+.aniversariantes-lista[hidden] { display: none; }
+.tabela-aniversarios { max-width: 36rem; }
+.tabela-aniversarios th[scope="row"] { font-weight: 400; }
+.col-data { white-space: nowrap; }

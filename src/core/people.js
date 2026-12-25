@@ -5,6 +5,7 @@
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
 import { settleExtras } from './unknown.js';
+import { cleanBirthday } from './birthdays.js';
 import { cleanGrowth, hasGrowth } from './expectations.js';
 import { cleanAgenda, openTopics } from './agenda.js';
 import { cleanType } from './annotation-types.js';
@@ -64,7 +65,7 @@ export function dayShort(day) {
 
 const field = (v) => cleanText(typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v), MAX_NAME);
 
-export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel = '', papel = '', squad = '', empresa = '', notebookIds = [], now }) {
+export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel = '', papel = '', squad = '', empresa = '', birthday = '', notebookIds = [], now }) {
   const stamp = nowIso(now);
   return {
     id: newId(),
@@ -75,6 +76,7 @@ export function makePerson({ name, kind = DEFAULT_PERSON_KIND, cargo = '', nivel
     papel: field(papel),
     squad: field(squad),
     empresa: field(empresa),
+    ...(cleanBirthday(birthday) ? { birthday: cleanBirthday(birthday) } : {}),
     notebookIds: [...new Set(notebookIds.filter(isValidId))],
     archivedAt: null,
     createdAt: stamp,
@@ -112,6 +114,7 @@ export function sanitizePerson(raw, now) {
     papel: field(raw.papel),
     squad: field(raw.squad),
     empresa: field(raw.empresa),
+    ...(cleanBirthday(raw.birthday) ? { birthday: cleanBirthday(raw.birthday) } : {}),
     notebookIds: Array.isArray(raw.notebookIds) ? [...new Set(raw.notebookIds.filter(isValidId))] : [],
     archivedAt: raw.archivedAt ? isoOr(raw.archivedAt, null) : null,
     ...(cleanAgenda(raw.agenda).length ? { agenda: cleanAgenda(raw.agenda) } : {}),
@@ -164,6 +167,8 @@ export function sortAnnotations(list, newestFirst = false) {
   return newestFirst ? out.reverse() : out;
 }
 
+export const BIRTHDAY_ERROR = 'Digite um dia e um mês que existam, por exemplo 10/03';
+
 export class PeopleError extends Error {}
 
 /** Operações de Pessoas, acrescentadas ao NotesStore (mesmos dados, mesmo salvamento). */
@@ -193,6 +198,7 @@ export function installPeople(Store, StoreError) {
     const name = field(fields.name);
     if (!name) throw new StoreError('Digite o nome da pessoa');
     const duplicate = this.duplicateName(name);
+    if (String(fields.birthday || '').trim() && !cleanBirthday(fields.birthday)) throw new StoreError(BIRTHDAY_ERROR);
     const person = makePerson({ ...fields, name, now: this.clock() });
     this.data.people.push(person);
     this.personById.set(person.id, person);
@@ -220,6 +226,11 @@ export function installPeople(Store, StoreError) {
     }
     for (const k of PERSON_FIELDS) if (k in fields) next[k] = field(fields[k]);
     if ('kind' in fields) next.kind = cleanPersonKind(fields.kind);
+    if ('birthday' in fields) {
+      const b = cleanBirthday(fields.birthday);
+      if (!b && String(fields.birthday || '').trim()) throw new StoreError(BIRTHDAY_ERROR);
+      if (b) next.birthday = b; else delete next.birthday;
+    }
     Object.assign(next, { extras: settleExtras(cur, next).extras });
     if (!next.extras) delete next.extras;
     next.updatedAt = this.now();

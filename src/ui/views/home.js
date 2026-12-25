@@ -8,6 +8,8 @@ import { LANES, byLane, recentlyDone, DONE_WINDOW_DAYS, sortNotes, isDueSoon, to
 import { noteRow, noteTable, focusNoteCard, sortControl, fixedOrderMessage, pinFlow } from '../actions.js';
 import { menuButton, filterDialog, filterLabel, cleanFilter } from '../dialogs.js';
 import { announce, announceError } from '../announce.js';
+import { autoDismiss } from '../notices.js';
+import { birthdayReminders, birthdaysOfMonth, reminderKey, reminderLead, pruneDismissed } from '../../core/birthdays.js';
 
 const PAGE = 50;
 const LANE_ICON = { todo: 'backlog', inprogress: 'inprogress', blocked: 'blocked', done: 'done' };
@@ -92,6 +94,80 @@ export function renderHome(ctx, main) {
       if (el) el.focus();
     }
   }
+  // ---- aniversários: lembrete no topo e a lista do mês, no fim ----------------------------------
+  const bdayTop = h('section', { class: 'aniversarios-topo', 'aria-label': 'Lembretes de aniversário', hidden: true });
+  const bdaySummary = h('span', {});
+  const bdayBody = h('div', { id: 'aniversariantes-lista', class: 'aniversariantes-lista', hidden: true });
+  const bdayArrow = h('span', { class: 'seta', 'aria-hidden': 'true' }, icon('down'));
+  // Sempre carrega contraída: nada guarda que ela foi aberta.
+  const bdayToggle = h('button', { type: 'button', class: 'raia-botao', id: 'aniversariantes', 'aria-expanded': 'false', 'aria-controls': 'aniversariantes-lista', onclick: () => {
+    const open = bdayBody.hidden;
+    bdayBody.hidden = !open;
+    bdayToggle.setAttribute('aria-expanded', String(open));
+    bdayArrow.replaceChildren(icon(open ? 'up' : 'down'));
+  } }, icon('calendar'), bdaySummary, bdayArrow);
+  const bdayMonth = h('section', { class: 'coluna aniversariantes', 'aria-labelledby': 'aniversariantes' }, h('h2', { class: 'raia-titulo' }, bdayToggle), bdayBody);
+  const personLink = (p) => h('a', { href: `#/pessoas/${encodeURIComponent(p.id)}`, dataset: { personId: p.id } }, p.name);
+  const dismissed = () => (Array.isArray(ctx.prefs.birthdaysDismissed) ? ctx.prefs.birthdaysDismissed : []);
+  let bdaySig = '';
+  let bdayDay = '';
+
+  function dismissReminder(r, list) {
+    const i = list.findIndex((x) => reminderKey(x) === reminderKey(r));
+    const next = list[i + 1] || list[i - 1];
+    ctx.savePrefs({ birthdaysDismissed: [...pruneDismissed(dismissed(), bdayDay), reminderKey(r)] });
+    paintBirthdays();
+    focusReminder(next);
+    announce(`Lembrete de ${r.person.name} descartado`);
+    // Desfazer próprio: o descarte é só deste computador e não entra no Desfazer das notas.
+    const region = document.getElementById('avisos');
+    const btn = h('button', { type: 'button', class: 'botao texto', onclick: () => {
+      region.replaceChildren();
+      ctx.savePrefs({ birthdaysDismissed: dismissed().filter((k) => k !== reminderKey(r)) });
+      if (!bdayTop.isConnected) { announce(`Lembrete de ${r.person.name} de volta`); return; }
+      paintBirthdays();
+      focusReminder(r);
+      announce(`Lembrete de ${r.person.name} de volta`);
+    } }, 'Desfazer');
+    const toast = h('div', { class: 'aviso-desfazer' }, h('span', {}, `Lembrete de ${r.person.name} descartado.`), btn);
+    region.replaceChildren(toast);
+    autoDismiss(toast);
+  }
+  function focusReminder(r) {
+    const el = (r && bdayTop.querySelector(`button[data-lembrete="${CSS.escape(reminderKey(r))}"]`)) || document.querySelector('main h1');
+    if (el) el.focus();
+  }
+
+  function paintBirthdays() {
+    bdayDay = todayKey();
+    const list = birthdayReminders(store.people, bdayDay, dismissed());
+    const month = birthdaysOfMonth(store.people, bdayDay);
+    const sig = JSON.stringify([bdayDay, list.map((r) => [reminderKey(r), r.person.name, r.left]), month.map((x) => [x.person.id, x.person.name, x.date, x.today])]);
+    if (sig === bdaySig) return;
+    bdaySig = sig;
+    bdayTop.hidden = !list.length;
+    bdayTop.replaceChildren(...(list.length ? [h('div', { class: 'aviso aviso-aniversario' }, icon('calendar'), h('ul', {}, ...list.map((r) => h('li', {},
+      h('span', {}, reminderLead(r), personLink(r.person), '.'),
+      h('button', { type: 'button', class: 'botao secundario pequeno', dataset: { lembrete: reminderKey(r) }, onclick: () => dismissReminder(r, list) },
+        'Descartar lembrete', h('span', { class: 'visualmente-oculto' }, ` de ${r.person.name}`))))))] : []));
+    bdaySummary.replaceChildren('Aniversariantes do mês', h('span', { class: 'contagem' }, `, ${month.length} ${month.length === 1 ? 'pessoa' : 'pessoas'}`));
+    bdayBody.replaceChildren(month.length
+      ? h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-aniversarios', 'aria-labelledby': 'aniversariantes' },
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Nome'), h('th', { scope: 'col' }, 'Data'))),
+        h('tbody', {}, ...month.map((x) => h('tr', {}, h('th', { scope: 'row' }, personLink(x.person)), h('td', {}, x.date, x.today ? ', hoje' : ''))))))
+      : h('p', { class: 'vazio' }, 'Nenhum aniversariante neste mês'));
+    // Fala cada lembrete uma vez por dia, sem mover o foco.
+    ctx.saidBirthdays = ctx.saidBirthdays || new Set();
+    const fresh_ = list.filter((r) => !ctx.saidBirthdays.has(`${bdayDay}|${reminderKey(r)}`));
+    for (const r of fresh_) ctx.saidBirthdays.add(`${bdayDay}|${reminderKey(r)}`);
+    if (fresh_.length) announce(fresh_.map((r) => `${reminderLead(r)}${r.person.name}.`).join(' '));
+  }
+  // Home aberta na virada do dia (ou o computador acordou): confere a data de novo.
+  const dayTimer = setInterval(() => {
+    if (!bdayTop.isConnected) { clearInterval(dayTimer); return; }
+    if (todayKey() !== bdayDay) paintBirthdays();
+  }, 30000);
+
   const summaryCards = h('ul', { class: 'cartoes-resumo', 'aria-label': 'Resumo das raias' });
   const cardParts = {};
   for (const l of LANES) {
@@ -252,6 +328,7 @@ export function renderHome(ctx, main) {
   });
 
   main.replaceChildren(
+    bdayTop,
     h('div', { class: 'cabecalho-tela' },
       h('h1', { tabindex: '-1' }, 'Home'),
       h('div', { class: 'filtro' }, filterNow, filterBtn, sortControl(ctx, () => { cards.clear(); renderAll(); }))),
@@ -260,13 +337,16 @@ export function renderHome(ctx, main) {
     summaryCards,
     dueArea,
     board,
+    bdayMonth,
   );
   renderAll();
+  paintBirthdays();
 
   return {
     title: 'Home',
     count: shownCount,
     update(change) {
+      if (!change || ['people-changed', 'external', 'loaded', 'restored', 'undo'].includes(change.type)) paintBirthdays();
       if (change && OTHER_AREAS.has(change.type)) return; // os modelos não aparecem aqui
       if (change && change.type === 'places-changed') cards.clear(); // locais mudaram de nome
       if (change && change.type === 'external') {

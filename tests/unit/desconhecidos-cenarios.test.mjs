@@ -112,14 +112,14 @@ test('DES-20 aviso de versão mais nova: uma vez só, também quando a pasta mud
   const { disk, ids } = await base();
   const a = await computer(disk, 'Mac', '2026-12-26T10:00:00Z');
   assert.deepEqual(a.said, []);
-  disk.edit('pessoas/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 2 }));
+  disk.edit('pessoas/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 9 }));
   await a.p.checkExternal();
   assert.deepEqual(a.said, [{ readOnly: false }]);
   a.store.updatePerson(ids.person, { papel: 'QA' });
   await a.save();
   await a.p.checkExternal();
   assert.equal(a.said.length, 1);
-  assert.equal(JSON.parse(disk.text('pessoas/_controle.json')).versao, 2, 'o número não volta para trás');
+  assert.equal(JSON.parse(disk.text('pessoas/_controle.json')).versao, 9, 'o número não volta para trás');
   assert.equal(JSON.parse(disk.text('notas/_controle.json')).versao, 1);
   a.done();
 });
