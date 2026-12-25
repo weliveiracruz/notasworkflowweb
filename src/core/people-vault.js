@@ -14,12 +14,13 @@
 
 import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
+import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign } from './unknown.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
-import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, DEFAULT_PERSON_KIND } from './people.js';
+import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, personKindKnown, DEFAULT_PERSON_KIND } from './people.js';
 import { growthToFile, growthFromFile, growthCheck, hasGrowth, expectationsFile, readExpectationsFile, EXPECTATIONS_FILE } from './expectations.js';
 import { agendaText, parseAgenda, agendaCheck } from './agenda.js';
 import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
-import { buildCatalogFiles, readCatalogFiles, CATALOG_FILE_NAMES } from './catalog-files.js';
+import { buildCatalogFiles, readCatalogFiles, CATALOG_FILES, CATALOG_FILE_NAMES } from './catalog-files.js';
 
 export const PEOPLE_DIR = 'pessoas';
 export const PEOPLE_CONTROL = '_controle.json';
@@ -31,6 +32,15 @@ const q = (s) => JSON.stringify(String(s || ''));
 const split = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
 const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.trim() : v); return t === null ? fallback : new Date(t).toISOString(); };
 const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
+
+const PERSON_KEYS = new Set(['tipo', 'id', 'nome', 'tipo_pessoa', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'cadernos', 'expectativas', 'arquivada', 'criada', 'atualizada']);
+const PERSON_ENUMS = { tipo_pessoa: ['kind', personKindKnown] };
+const PERSON_TEXT = /^Cadastro de “.*Notas Workflow/;
+const AGENDA_SECTION = /^##\s+pr[oó]xima conversa\s*$/i;
+const NOTE_KEYS = new Set(['tipo', 'id', 'pessoa', 'data', 'tipo_anotacao', 'criada', 'atualizada', 'alterada_por']);
+const NOTE_ENUMS = { data: ['date', isDay] };
+/** Até que nível de título cada lista usa. */
+const LEVELS = { [CATALOG_FILES.squads]: 2, [CATALOG_FILES.cargos]: 2, [EXPECTATIONS_FILE]: 3 };
 
 const hasKind = (p) => Boolean(p.kind && p.kind !== DEFAULT_PERSON_KIND);
 
@@ -48,7 +58,8 @@ const fileCache = new WeakMap();
 export function personFile(p) {
   let f = fileCache.get(p);
   if (f !== undefined) return f;
-  f = [
+  const x = p.extras || {};
+  f = withExtras([
     '---',
     'tipo: pessoa',
     `id: ${p.id}`,
@@ -69,8 +80,10 @@ export function personFile(p) {
     '',
     `Cadastro de “${p.name}” no Notas Workflow. Não apague este arquivo: as anotações ficam nesta pasta, uma por arquivo.`,
     '',
+    ...(x.before ? [x.before, ''] : []),
     ...(p.agenda && p.agenda.length ? [agendaText(p.agenda), ''] : []),
-  ].join('\n');
+    ...(x.after ? [x.after, ''] : []),
+  ].join('\n'), p);
   fileCache.set(p, f);
   return f;
 }
@@ -94,7 +107,7 @@ export function annotationFile(a) {
   ];
   if (a.updatedBy) lines.push(`alterada_por: ${q(a.updatedBy)}`);
   lines.push(`verificacao: ${annotationCheck(a, body)}`, '---', '');
-  f = `${lines.join('\n')}\n${body}\n`;
+  f = withExtras(`${lines.join('\n')}\n${body}\n`, a);
   fileCache.set(a, f);
   return f;
 }
@@ -158,7 +171,13 @@ export function buildPeopleLayout(snap, prev = new Map()) {
   if (types) { files.set(TYPES_FILE, types); hashes.set(TYPES_FILE, hash(types)); }
   const expect = expectationsFile(snap);
   if (expect) { files.set(EXPECTATIONS_FILE, expect); hashes.set(EXPECTATIONS_FILE, hash(expect)); }
-  const control = { formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
+  const unknown = (snap.unknown || {})[PEOPLE_DIR] || {};
+  for (const [name, list] of Object.entries(unknown.lines || {})) {
+    if (!files.has(name)) continue;
+    files.set(name, withForeign(files.get(name), list));
+    hashes.set(name, hash(files.get(name)));
+  }
+  const control = joinControl({ formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown);
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
   return { files, hashes, dirs, pathById };
@@ -209,7 +228,9 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
     };
     const person = sanitizePerson(raw, nowIso);
     if (!person) continue;
-    if (marker && meta.verificacao !== personCheck(person)) person.updatedAt = isoAfter(person.updatedAt, marker.mtime);
+    const found = marker ? { ...headExtras(marker.text, PERSON_KEYS, PERSON_ENUMS), ...bodyExtras(body, PERSON_TEXT, AGENDA_SECTION) } : {};
+    const other = attachExtras(person, found, meta, personFile);
+    if (marker && (other || meta.verificacao !== personCheck(person))) person.updatedAt = isoAfter(person.updatedAt, marker.mtime);
     people.push(person);
     dirPerson.set(dir, person.id);
     pathById.set(person.id, dir);
@@ -236,11 +257,14 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
     }, nowIso);
     if (!a) continue;
     const written = htmlToText(a.content);
-    if (hasMeta && meta.verificacao !== annotationCheck(a, body) && meta.verificacao !== annotationCheck(a, written)) a.updatedAt = isoAfter(a.updatedAt, f.mtime);
+    const other = attachExtras(a, headExtras(f.text, NOTE_KEYS, NOTE_ENUMS), meta, annotationFile);
+    if (hasMeta && (other || (meta.verificacao !== annotationCheck(a, body) && meta.verificacao !== annotationCheck(a, written)))) a.updatedAt = isoAfter(a.updatedAt, f.mtime);
     annotations.push(a);
     pathById.set(a.id, path);
   }
-  const ctl = control && typeof control === 'object' ? control : {};
+  const { ctl, unknown } = splitControl(control, ['excluidas', 'lixeira']);
+  const lines = {};
+  for (const [p, f] of byPath) if (!p.includes('/')) lines[p] = foreignLines(f.text, LEVELS[p] || 1);
   const deleted = Array.isArray(ctl.excluidas) ? [...ctl.excluidas] : [];
   const trash = Array.isArray(ctl.lixeira) ? ctl.lixeira : [];
   const vanished = [];
@@ -264,7 +288,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
   for (const t of types.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
   const expect = readExpectationsFile(byPath.get(EXPECTATIONS_FILE), { cargos: cat.data.cargos, levels: cat.data.levels, prev: prev && prev.expectations ? prev.expectations : null, now });
   for (const t of expect.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
-  return { data: { people, annotations, ...cat.data, annotationTypes: types.list, expectations: expect.list, deleted, trash }, pathById, vanished };
+  return { data: { people, annotations, ...cat.data, annotationTypes: types.list, expectations: expect.list, deleted, trash, unknown: areaUnknown(PEOPLE_DIR, unknown, lines) }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */

@@ -6,6 +6,7 @@
 // a pessoa cria, renomeia ou exclui um tipo. Um tipo pronto excluído fica na lista como oculto,
 // para não voltar sozinho.
 
+import { lineTail, attachLine } from './unknown.js';
 import { newId, cleanText, isValidId, isoOr, MAX_NAME, PEOPLE_HOOKS } from './model.js';
 import { hash } from './vault.js';
 import { fold, searchText, terms, excerpt } from './search.js';
@@ -119,7 +120,7 @@ export function typesFile(area, list) {
   const old = '2000-01-01T00:00:00.000Z';
   const all = [...A.defaults.filter(([id]) => !have.has(id)).map(([id, name]) => ({ id, name, createdAt: old, updatedAt: old })), ...list];
   const lines = ['# Tipos de anotação', '', `<!-- Notas Workflow: cada "- " é um tipo para as anotações ${A.of}. Pode editar aqui; o comentário no fim de cada linha identifica o item. -->`, ''];
-  for (const t of all.filter((x) => !x.hidden)) lines.push(`- ${lineName(t.name)} <!-- id: ${t.id}; atualizado: ${t.updatedAt}; criado: ${t.createdAt}; verificacao: ${check(t.name)} -->`);
+  for (const t of all.filter((x) => !x.hidden)) lines.push(`- ${lineName(t.name)} <!-- id: ${t.id}; atualizado: ${t.updatedAt}; criado: ${t.createdAt}; verificacao: ${check(t.name)}${lineTail(t)} -->`);
   for (const t of all.filter((x) => x.hidden)) lines.push(`<!-- excluido: ${t.id}; atualizado: ${t.updatedAt} -->`);
   return `${lines.join('\n').replace(/\n+$/, '')}\n`;
 }
@@ -147,9 +148,11 @@ export function readTypesFile(area, f, { prev = null, now = Date.now() } = {}) {
     ids.add(id);
     let updatedAt = isoOr(meta.atualizado, fileTime);
     // Linha nova ou mudada fora da ferramenta: data nova, para valer na mesclagem.
+    const item = { id, name };
+    const other = m ? attachLine(item, m[1], meta) : false;
     if (!m) updatedAt = fileTime;
-    else if (meta.verificacao !== check(name)) updatedAt = new Date(Math.max(Date.parse(updatedAt) + 1, Number(f.mtime) || 0)).toISOString();
-    list.push({ id, name, createdAt: isoOr(meta.criado, updatedAt), updatedAt });
+    else if (other || meta.verificacao !== check(name)) updatedAt = new Date(Math.max(Date.parse(updatedAt) + 1, Number(f.mtime) || 0)).toISOString();
+    list.push({ ...item, createdAt: isoOr(meta.criado, updatedAt), updatedAt });
   }
   // Tipo pronto que não está no arquivo: foi excluído (aqui ou num editor de texto).
   for (const [id, name] of A.defaults) if (!ids.has(id)) { const at = gone.get(id) || fileTime; list.push({ id, name, createdAt: at, updatedAt: at, hidden: true }); }

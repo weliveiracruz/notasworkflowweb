@@ -4,6 +4,7 @@
 //  - FsVaultBackend: pasta escolhida no Chrome e no Edge (File System Access API).
 //  - ServerVaultBackend: servidor local (servidor.mjs), qualquer navegador.
 
+import { dataVersions } from '../core/unknown.js';
 import {
   VAULT_DIR, CONTROL_FILE, BACKUP_FILE, readVault, buildLayout, removableIds, hash, nfc,
   FOLDER_MARKER, NOTEBOOK_MARKER,
@@ -36,6 +37,8 @@ export function isVaultFile(path) {
   const name = parts[parts.length - 1];
   if (parts.length === 1 && (name === CONTROL_FILE)) return true;
   if (name === BACKUP_FILE) return false;
+  // "_algo" na raiz é de uma versão mais nova (a ferramenta nunca começa um nome assim): não vira nota.
+  if (parts[0].startsWith('_')) return false;
   return /\.md$/i.test(name);
 }
 
@@ -60,7 +63,8 @@ export function isProjectFile(path) {
 /** Arquivos da área Modelos: um .md por modelo, sem subpastas, e o controle. */
 export function isTemplateFile(path) {
   if (path.includes('/') || path.startsWith('.') || path.startsWith('~$')) return false;
-  return path === TEMPLATES_CONTROL || /\.md$/i.test(path);
+  if (path.startsWith('_')) return path === TEMPLATES_CONTROL || path === PROFILES_FILE;
+  return /\.md$/i.test(path);
 }
 
 /** O que muda entre a pasta notas e a pasta pessoas. */
@@ -150,6 +154,14 @@ function signature(files) {
   return { exists: true, mtime: hash(lines.join('\n')), size: files.length };
 }
 
+const STAMP_RE = /\batualizad[oa]: \d{4}-\d{2}-\d{2}T[\d:.]+Z/g;
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== '').map((k) => [k, sorted(v[k])])) : v);
+/** O mesmo controle, sem ligar para a ordem das chaves, os espaços e a versão da ferramenta que gravou. */
+function sameControl(a, b) {
+  const read = (t) => { const { app, ...c } = JSON.parse(t); void app; return JSON.stringify(sorted(c)); };
+  try { return read(a) === read(b); } catch { return false; }
+}
+
 const splitPath = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
 
 export class VaultStorage {
@@ -165,6 +177,8 @@ export class VaultStorage {
     this.prev = null; // ids que estavam no disco (para saber o que foi apagado por fora)
     this.knownDirs = new Set();
     this.lastData = null;
+    this.asRead = null; // {data, pathById} da última leitura, para saber o que não mudou desde ela
+    this.written = new Set(); // caminhos gravados depois dessa leitura
     this.cache = null; // FileCache, se houver
   }
 
@@ -188,7 +202,7 @@ export class VaultStorage {
   async listVault() {
     const list = await this.backend.list();
     const files = list.files.map((f) => ({ ...f, path: nfc(f.path) })).filter((f) => this.format.isFile(f.path));
-    const dirs = list.dirs.map(nfc).filter((d) => !d.split('/').some((p) => p.startsWith('.')));
+    const dirs = list.dirs.map(nfc).filter((d) => !d.startsWith('_') && !d.split('/').some((p) => p.startsWith('.')));
     return { files, dirs };
   }
 
@@ -219,6 +233,7 @@ export class VaultStorage {
       this.records = new Map();
       this.prev = null;
       this.lastData = raw;
+      this.asRead = null;
       return { data: raw, stamp: signature([]), migrated: true };
     }
     const need = files.filter((f) => {
@@ -265,11 +280,27 @@ export class VaultStorage {
     this.knownDirs = new Set(dirs);
     this.remember(r.data);
     this.lastData = r.data;
+    this.asRead = { data: r.data, pathById: r.pathById };
+    this.written = new Set();
     return { data: r.data, stamp: signature(files), vanished: r.vanished };
   }
 
   remember(data) {
     this.prev = this.format.prevOf(data);
+  }
+
+  /**
+   * Arquivo que a ferramenta escreveria diferente, mas cujo item ninguém mudou desde a leitura: fica
+   * como está no disco (pode ser de uma versão mais nova). Um arquivo mudado por fora ganhou data
+   * nova ao ser lido: esse é gravado, para valer nos outros computadores.
+   */
+  untouched(p, text, h) {
+    const c = this.texts.get(p);
+    if (!c || !this.asRead || this.written.has(p)) return false;
+    if (p === this.format.control) return sameControl(c.text, text);
+    if (!this.asRead.hashes) this.asRead.hashes = this.format.build(this.asRead.data, this.asRead.pathById).hashes;
+    if (this.asRead.hashes.get(p) !== h) return false;
+    return (text.match(STAMP_RE) || []).every((s) => c.text.includes(s));
   }
 
   /** Grava só o que mudou: notas novas ou alteradas, renomeadas, movidas e excluídas. */
@@ -281,7 +312,8 @@ export class VaultStorage {
     const write = [];
     for (const [p, text] of layout.files) {
       const rec = this.records.get(p);
-      if (!rec || rec.h !== layout.hashes.get(p)) write.push({ path: p, text });
+      const h = layout.hashes.get(p);
+      if (!rec || (rec.h !== h && !this.untouched(p, text, h))) write.push({ path: p, text });
     }
     const remove = [];
     for (const p of this.records.keys()) {
@@ -302,6 +334,7 @@ export class VaultStorage {
       ? await this.backend.apply({ write, remove, removeDirs })
       : new Map();
     for (const p of remove) { this.records.delete(p); this.texts.delete(p); }
+    for (const p of [...remove, ...write.map((w) => w.path)]) this.written.add(p);
     for (const w of write) {
       const s = stats.get(w.path);
       if (!s) continue;
@@ -656,6 +689,8 @@ export class VaultSet {
       deleted: [...(n.data.deleted || []), ...pd.deleted, ...(jd.deleted || []), ...md.deleted, ...cd.deleted],
       trash: [...(n.data.trash || []), ...pd.trash, ...(jd.trash || []), ...cd.trash],
     };
+    data.unknown = Object.assign({}, ...[n, p, j, m, c].map((r) => (r && r.data.unknown) || {}));
+    data.version = dataVersions({ unknown: data.unknown }).version;
     return {
       data,
       stamp: join(n.stamp, p ? p.stamp : signature([]), this.projects ? (j ? j.stamp : signature([])) : null, this.templates ? (m ? m.stamp : signature([])) : null, this.candidates ? (c ? c.stamp : signature([])) : null),
@@ -680,18 +715,21 @@ export class VaultSet {
       people: snap.people || [],
       annotations: snap.annotations || [],
       ...Object.fromEntries(CATALOGS.map((k) => [k, snap[k] || []])),
+      unknown: snap.unknown,
       deleted: deleted.filter((t) => PEOPLE_KINDS.has(t.kind)),
       trash: trash.filter((e) => PEOPLE_KINDS.has(e.kind)),
     };
     const projectsSnap = {
       ...Object.fromEntries(PROJECT_LISTS.map((k) => [k, snap[k] || []])),
+      unknown: snap.unknown,
       deleted: deleted.filter((t) => PROJECT_KINDS.has(t.kind)),
       trash: trash.filter((e) => PROJECT_KINDS.has(e.kind)),
     };
-    const templatesSnap = { templates: snap.templates || [], deleted: deleted.filter((t) => t.kind === 'template') };
+    const templatesSnap = { templates: snap.templates || [], unknown: snap.unknown, deleted: deleted.filter((t) => t.kind === 'template') };
     const candidatesSnap = {
       candidates: snap.candidates || [],
       candidateProfiles: snap.candidateProfiles || [],
+      unknown: snap.unknown,
       deleted: deleted.filter((t) => CANDIDATE_KINDS.has(t.kind)),
       trash: trash.filter((e) => CANDIDATE_KINDS.has(e.kind)),
     };

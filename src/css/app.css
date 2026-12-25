@@ -104,6 +104,10 @@ main:focus { outline: none; }
 .aviso p { margin: 0; }
 .aviso-alerta { border-color: var(--cor-erro); background: var(--status-blocked-fundo); }
 .aviso-alerta .icone { color: var(--cor-erro); }
+.aviso-versao .botao { margin-top: var(--esp-3); }
+.valor-desconhecido { margin: var(--esp-1) 0 0; overflow-wrap: anywhere; }
+.cadastro .valor-desconhecido { display: block; }
+.valor-desconhecido[hidden] { display: none; }
 .cabecalho-tela { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-3) var(--esp-6); margin-bottom: var(--esp-6); }
 .cabecalho-tela h1 { margin: 0; }
 .filtro { display: flex; align-items: center; gap: var(--esp-3); flex-wrap: wrap; }

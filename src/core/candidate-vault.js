@@ -12,7 +12,8 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, isoOr, cleanText, MAX_NAME } from './model.js';
 import { fold } from './search.js';
-import { sanitizeCandidate, stageToFile } from './candidates.js';
+import { headExtras, attachExtras, withExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign, lineTail, attachLine } from './unknown.js';
+import { sanitizeCandidate, stageToFile, stageKnown } from './candidates.js';
 
 export const CANDIDATES_DIR = 'candidatos';
 export const CANDIDATES_CONTROL = '_controle.json';
@@ -26,18 +27,21 @@ const bodyOf = (c) => htmlToText(c.notes || '').replace(/\r\n?/g, '\n');
 const check = (c, body) => hash(['candidato', c.name, c.phone, c.email, c.profile, c.level, c.stage, c.personId || '', body].join('\u0001'));
 const fits = (base, name) => { const want = safeName(name, 'Sem nome'); const m = /^(.*) \(\d+\)$/.exec(base); return base === want || Boolean(m && m[1] === want); };
 
+const KEYS = new Set(['tipo', 'id', 'nome', 'telefone', 'email', 'perfil', 'nivel', 'etapa', 'etapa_desde', 'pessoa', 'criado', 'atualizado', 'alterado_por']);
+const ENUMS = { etapa: ['stage', stageKnown] };
+
 export function candidateFile(c) {
   const body = bodyOf(c);
-  return ['---', 'tipo: candidato', `id: ${c.id}`, `nome: ${q(c.name)}`, `telefone: ${q(c.phone)}`, `email: ${q(c.email)}`, `perfil: ${q(c.profile)}`, `nivel: ${q(c.level)}`,
+  return withExtras(['---', 'tipo: candidato', `id: ${c.id}`, `nome: ${q(c.name)}`, `telefone: ${q(c.phone)}`, `email: ${q(c.email)}`, `perfil: ${q(c.profile)}`, `nivel: ${q(c.level)}`,
     `etapa: ${stageToFile(c.stage)}`, `etapa_desde: ${c.stageAt}`, ...(c.personId ? [`pessoa: ${c.personId}`] : []),
-    `criado: ${c.createdAt}`, `atualizado: ${c.updatedAt}`, ...(c.updatedBy ? [`alterado_por: ${q(c.updatedBy)}`] : []), `verificacao: ${check(c, body)}`, '---', '', body, ''].join('\n');
+    `criado: ${c.createdAt}`, `atualizado: ${c.updatedAt}`, ...(c.updatedBy ? [`alterado_por: ${q(c.updatedBy)}`] : []), `verificacao: ${check(c, body)}`, '---', '', body, ''].join('\n'), c);
 }
 
 const lineName = (s) => cleanText(String(s).replace(/<!--|-->/g, ' '), MAX_NAME);
 const profileCheck = (name) => hash(['perfil', name].join('\u0001'));
 function profilesFile(list) {
   const lines = ['# Perfis', '', '<!-- Notas Workflow: cada "- " é um perfil, para o campo Perfil dos candidatos. Pode editar aqui; o comentário no fim de cada linha identifica o item. -->', ''];
-  for (const p of list) lines.push(`- ${lineName(p.name)} <!-- id: ${p.id}; atualizado: ${p.updatedAt}; criado: ${p.createdAt}; verificacao: ${profileCheck(p.name)} -->`);
+  for (const p of list) lines.push(`- ${lineName(p.name)} <!-- id: ${p.id}; atualizado: ${p.updatedAt}; criado: ${p.createdAt}; verificacao: ${profileCheck(p.name)}${lineTail(p)} -->`);
   return `${lines.join('\n').replace(/\n+$/, '')}\n`;
 }
 function readProfiles(f, now) {
@@ -58,8 +62,10 @@ function readProfiles(f, now) {
     while (ids.has(id)) id = `cp-${hash(id)}`;
     ids.add(id);
     let updatedAt = iso(meta.atualizado, fileTime);
-    if (m && meta.verificacao !== profileCheck(name)) updatedAt = later(updatedAt, f.mtime);
-    out.push({ id, name, createdAt: iso(meta.criado, updatedAt), updatedAt });
+    const item = { id, name };
+    const other = m ? attachLine(item, m[1], meta) : false;
+    if (m && (other || meta.verificacao !== profileCheck(name))) updatedAt = later(updatedAt, f.mtime);
+    out.push({ ...item, createdAt: iso(meta.criado, updatedAt), updatedAt });
   }
   return out;
 }
@@ -84,8 +90,9 @@ export function buildCandidatesLayout(snap, prev = new Map()) {
     place(c, base);
   }
   for (const c of snap.candidates || []) add(pathById.get(c.id), candidateFile(c));
-  add(PROFILES_FILE, profilesFile(snap.candidateProfiles || []));
-  add(CANDIDATES_CONTROL, `${JSON.stringify({ formato: 'notas-workflow-candidatos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, null, 1)}\n`);
+  const unknown = (snap.unknown || {})[CANDIDATES_DIR] || {};
+  add(PROFILES_FILE, withForeign(profilesFile(snap.candidateProfiles || []), (unknown.lines || {})[PROFILES_FILE]));
+  add(CANDIDATES_CONTROL, `${JSON.stringify(joinControl({ formato: 'notas-workflow-candidatos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown), null, 1)}\n`);
   return { files, hashes, dirs: new Set(), pathById };
 }
 
@@ -116,12 +123,13 @@ export function readCandidates({ files, control = null, prev = null, now = Date.
       updatedAt: iso(meta.atualizado, hasMeta ? createdAt : mtimeIso), updatedBy: str(meta.alterado_por),
     }, nowIso);
     if (!c) continue;
-    if (hasMeta && meta.verificacao !== check(c, body) && meta.verificacao !== check(c, bodyOf(c))) c.updatedAt = later(c.updatedAt, f.mtime);
+    const other = attachExtras(c, headExtras(f.text, KEYS, ENUMS), meta, candidateFile);
+    if (hasMeta && (other || (meta.verificacao !== check(c, body) && meta.verificacao !== check(c, bodyOf(c))))) c.updatedAt = later(c.updatedAt, f.mtime);
     candidates.push(c);
     pathById.set(c.id, path);
   }
   const candidateProfiles = listFile ? readProfiles(listFile.f, now) : [];
-  const ctl = control && typeof control === 'object' ? control : {};
+  const { ctl, unknown } = splitControl(control, ['excluidas', 'lixeira']);
   const deleted = Array.isArray(ctl.excluidas) ? [...ctl.excluidas] : [];
   const trash = Array.isArray(ctl.lixeira) ? ctl.lixeira : [];
   const vanished = [];
@@ -137,7 +145,7 @@ export function readCandidates({ files, control = null, prev = null, now = Date.
     lost(prev.candidateIds, used, 'candidate');
     if (listFile) lost(prev.profileIds, new Set(candidateProfiles.map((p) => p.id)), 'candidateProfile');
   }
-  return { data: { candidates, candidateProfiles, deleted, trash }, pathById, vanished };
+  return { data: { candidates, candidateProfiles, deleted, trash, unknown: areaUnknown(CANDIDATES_DIR, unknown, listFile ? { [PROFILES_FILE]: foreignLines(listFile.f.text) } : {}) }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou renomeados). */

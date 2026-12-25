@@ -3,9 +3,11 @@
 // "## Próxima conversa" com "- [ ] assunto", que dá para editar por fora.
 
 import { cleanText, MAX_TASK, MAX_TASKS } from './model.js';
+import { cleanMeta, metaParts } from './unknown.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const key = (t) => t.text.trim().toLocaleLowerCase('pt-BR');
+const META_KEYS = new Set(['desde', 'adiado']);
 export const AGENDA_TITLE = '## Próxima conversa';
 
 /** Assuntos válidos: [{text, done, since, later}]; later: conversas encerradas sem ser marcado. */
@@ -16,7 +18,7 @@ export function cleanAgenda(raw) {
     const text = cleanText(t.text, MAX_TASK).replace(/<!--|-->/g, ' ').trim();
     if (!text) continue;
     const later = Number.isInteger(t.later) && t.later > 0 ? Math.min(t.later, 999) : 0;
-    out.push({ text, done: t.done === true, since: typeof t.since === 'string' && DAY.test(t.since) ? t.since : '', ...(later ? { later } : {}) });
+    out.push({ text, done: t.done === true, since: typeof t.since === 'string' && DAY.test(t.since) ? t.since : '', ...(later ? { later } : {}), ...(cleanMeta(t.meta).length ? { meta: cleanMeta(t.meta) } : {}) });
     if (out.length >= MAX_TASKS) break;
   }
   return out;
@@ -25,7 +27,7 @@ export function cleanAgenda(raw) {
 export function agendaText(agenda) {
   if (!agenda || !agenda.length) return '';
   return [AGENDA_TITLE, '', ...agenda.map((t) => {
-    const meta = [t.since ? `desde: ${t.since}` : '', t.later ? `adiado: ${t.later}` : ''].filter(Boolean).join('; ');
+    const meta = [t.since ? `desde: ${t.since}` : '', t.later ? `adiado: ${t.later}` : '', ...(t.meta || [])].filter(Boolean).join('; ');
     return `- [${t.done ? 'x' : ' '}] ${t.text}${meta ? ` <!-- ${meta} -->` : ''}`;
   })].join('\n');
 }
@@ -44,7 +46,7 @@ export function parseAgenda(body, fileDay = '') {
     const c = /<!--([\s\S]*?)-->\s*$/.exec(m[2]);
     const since = c && /desde:\s*(\d{4}-\d{2}-\d{2})/.exec(c[1]);
     const later = c && /adiado:\s*(\d+)/.exec(c[1]);
-    items.push({ text: c ? m[2].slice(0, c.index) : m[2], done: /x/i.test(m[1] || ''), since: since ? since[1] : fileDay, later: later ? Number(later[1]) : 0 });
+    items.push({ text: c ? m[2].slice(0, c.index) : m[2], done: /x/i.test(m[1] || ''), since: since ? since[1] : fileDay, later: later ? Number(later[1]) : 0, meta: c ? metaParts(c[1], META_KEYS) : [] });
   }
   return cleanAgenda(items);
 }

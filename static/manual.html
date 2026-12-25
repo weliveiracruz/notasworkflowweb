@@ -359,6 +359,15 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Renomear a pasta de uma pasta ou de um caderno: muda o nome dela na ferramenta.</li>
 </ul>
 <p>Se a mesma nota mudar na ferramenta e no arquivo ao mesmo tempo, nada se perde: a outra versão vira uma nota com “(versão de …)” no título. Não apague os arquivos <code>_pasta.md</code>, <code>_caderno.md</code> e <code>_controle.json</code>.</p>
+<h3 id="desconhecidos">O que a ferramenta não conhece fica guardado</h3>
+<p>Um campo que você escrever no cabeçalho, ou que uma versão mais nova do Notas Workflow criar, continua no arquivo mesmo que esta versão não saiba o que ele é. Vale para notas, pastas, cadernos, pessoas, anotações, projetos, modelos, candidatos e as listas (<code>_squads.md</code> e as outras).</p>
+<ul>
+<li>Abrir a ferramenta não regrava os arquivos. Só é gravado o que você mudar.</li>
+<li>Se um campo tiver um valor que a ferramenta não reconhece, por exemplo <code>prioridade: urgentíssima</code>, a tela mostra o valor padrão e, junto do campo, “Valor desta pasta não reconhecido: urgentíssima”. O valor do arquivo só muda quando você escolher outro.</li>
+<li>Um arquivo que comece com sublinhado, como <code>_novidade.md</code>, direto em <code>notas</code>, <code>modelos</code> ou <code>candidatos</code>, não vira nota, modelo nem candidato.</li>
+<li>Se a pasta tiver dados de uma versão mais nova, aparece um aviso no topo, até você usar <strong>Fechar aviso</strong>. Atualize o <code>index.html</code> para ver tudo. Se a versão mais nova tiver mudado o formato de um jeito que esta não saiba gravar, a pasta abre só para leitura.</li>
+</ul>
+<p>As versões até 25/12/2026 não têm essa proteção: use a mesma versão em todos os computadores.</p>
 <h3>Importar arquivos .md</h3>
 <p>Em <strong>Configurações &gt; Importar arquivos .md</strong>, use <strong>Escolher arquivos .md ou .zip…</strong> ou <strong>Escolher uma pasta com arquivos .md…</strong>. A ferramenta aceita:</p>
 <ul>
@@ -419,6 +428,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>12 notas encontradas / Nenhuma nota encontrada</td><td>Resultado da busca.</td></tr>
 <tr><td>Nota salva</td><td><kbd>Ctrl+S</kbd>.</td></tr>
 <tr><td>Não foi possível salvar as notas. Tentando de novo em 5 segundos.</td><td>Falha de gravação (o texto continua na memória e no navegador).</td></tr>
+<tr><td>Esta pasta tem dados de uma versão mais nova do Notas Workflow…</td><td>Ao abrir, uma vez. Atualize o <code>index.html</code>.</td></tr>
 <tr><td>Notas atualizadas de outro computador</td><td>O arquivo mudou pelo OneDrive.</td></tr>
 </tbody>
 </table>

@@ -4,6 +4,7 @@
 
 import { isValidId, parseIso, PEOPLE_HOOKS } from './model.js';
 import { safeName, nameKey } from './vault.js';
+import { cleanMeta, metaParts } from './unknown.js';
 
 export const ATTACHMENTS_DIR = 'anexos';
 export const ATTACHMENTS_TITLE = '## Anexos';
@@ -30,7 +31,7 @@ export function cleanAttachments(raw) {
     if (seen.has(key)) continue;
     seen.add(key);
     const t = parseIso(a.addedAt);
-    out.push({ dir: a.dir, file: a.file, name: clean(a.name) || a.file, size: Number.isFinite(a.size) && a.size >= 0 ? Math.floor(a.size) : 0, addedAt: t === null ? '' : new Date(t).toISOString() });
+    out.push({ dir: a.dir, file: a.file, name: clean(a.name) || a.file, size: Number.isFinite(a.size) && a.size >= 0 ? Math.floor(a.size) : 0, addedAt: t === null ? '' : new Date(t).toISOString(), ...(cleanMeta(a.meta).length ? { meta: cleanMeta(a.meta) } : {}) });
     if (out.length >= 200) break;
   }
   return out;
@@ -42,9 +43,10 @@ const dec = (s) => { try { return decodeURIComponent(s); } catch { return ''; } 
 /** A seção no .md. prefix: "../" repetido até a pasta de cima de notas (a mesma nota em outro lugar muda só isto). */
 export function attachmentsText(list, prefix = '') {
   if (!list || !list.length) return '';
-  return [ATTACHMENTS_TITLE, '', ...list.map((a) => `- [${a.name.replace(/[\\[\]]/g, '\\$&')}](${prefix}${ATTACHMENTS_DIR}/${enc(a.dir)}/${enc(a.file)}) <!-- tamanho: ${a.size}${a.addedAt ? `; anexado: ${a.addedAt}` : ''} -->`)].join('\n');
+  return [ATTACHMENTS_TITLE, '', ...list.map((a) => `- [${a.name.replace(/[\\[\]]/g, '\\$&')}](${prefix}${ATTACHMENTS_DIR}/${enc(a.dir)}/${enc(a.file)}) <!-- tamanho: ${a.size}${a.addedAt ? `; anexado: ${a.addedAt}` : ''}${(a.meta || []).map((p) => `; ${p}`).join('')} -->`)].join('\n');
 }
 
+const META_KEYS = new Set(['tamanho', 'anexado']);
 const LINE_RE = /^[-*] \[((?:\\.|[^\]\\])*)\]\((?:\.{1,2}\/)*anexos\/([^/()\s]+)\/([^/()\s]+)\)\s*(?:<!--([\s\S]*?)-->)?\s*$/;
 
 /** Separa a seção Anexos do texto da nota. Um "## Anexos" escrito à mão, sem os links, fica no texto. */
@@ -63,7 +65,7 @@ export function splitAttachments(text) {
       const meta = m[4] || '';
       const size = /tamanho:\s*(\d+)/.exec(meta);
       const added = /anexado:\s*(\S+)/.exec(meta);
-      items.push({ dir: dec(m[2]), file: dec(m[3]), name: m[1].replace(/\\(.)/g, '$1'), size: size ? Number(size[1]) : 0, addedAt: added ? added[1] : '' });
+      items.push({ dir: dec(m[2]), file: dec(m[3]), name: m[1].replace(/\\(.)/g, '$1'), size: size ? Number(size[1]) : 0, addedAt: added ? added[1].replace(/;$/, '') : '', meta: metaParts(meta, META_KEYS) });
     }
     const attachments = cleanAttachments(items);
     if (!attachments.length) return none;

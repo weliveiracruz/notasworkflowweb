@@ -8,3 +8,5 @@ pessoas/
 modelos/
 candidatos/
 anexos/
+# A pasta de exemplo dos testes tem os mesmos nomes das pastas de dados.
+!tests/fixtures/pasta-oficial/*/

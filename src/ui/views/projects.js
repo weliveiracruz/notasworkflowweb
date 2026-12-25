@@ -3,6 +3,7 @@
 // cadernos e Anotações, e as listas Releases e Sprints (#/projetos/releases e /sprints).
 // No mesmo modelo de Pessoas: só o título é obrigatório.
 
+import { unknownHint, withUnknown } from '../unknown.js';
 import { h, nextId, icon, focusEl } from '../dom.js';
 import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, menuButton } from '../dialogs.js';
@@ -201,10 +202,10 @@ export function projectDialog(ctx, project = null, { laneId = null } = {}) {
       h('div', { class: 'campo' }, h('label', { for: ids.title }, 'Título (obrigatório)'), title, err),
       descBox,
       h('div', { class: 'grade-campos' },
-        h('div', { class: 'campo' }, h('label', { for: ids.lane }, 'Status'), lane),
-        h('div', { class: 'campo' }, h('label', { for: ids.priority }, 'Prioridade'), priority),
-        h('div', { class: 'campo' }, h('label', { for: ids.effort }, 'Esforço'), effort),
-        h('div', { class: 'campo' }, h('label', { for: ids.impact }, 'Impacto'), impact)),
+        h('div', { class: 'campo' }, h('label', { for: ids.lane }, 'Status'), lane, unknownHint(project, 'laneId', lane)),
+        h('div', { class: 'campo' }, h('label', { for: ids.priority }, 'Prioridade'), priority, unknownHint(project, 'priority', priority)),
+        h('div', { class: 'campo' }, h('label', { for: ids.effort }, 'Esforço'), effort, unknownHint(project, 'effort', effort)),
+        h('div', { class: 'campo' }, h('label', { for: ids.impact }, 'Impacto'), impact, unknownHint(project, 'impact', impact))),
       h('p', { id: ids.msHint, class: 'dica' }, 'Releases e sprints vêm das listas de Projetos. Use Nova… para cadastrar sem sair daqui.'),
       h('div', { class: 'grade-campos' },
         h('div', { class: 'campo' }, h('label', { for: ids.release }, 'Release alvo'), h('div', { class: 'linha-campo' }, release.el, release.add)),
@@ -649,10 +650,10 @@ function renderProject(ctx, main, id) {
     const dates = [`Criado ${formatDateTime(p.createdAt).replace(/^(\d)/, 'em $1')}`, `atualizado ${formatDateTime(p.updatedAt).replace(/^(\d)/, 'em $1')}`];
     if (p.doneAt) dates.push(`concluído ${formatDateTime(p.doneAt).replace(/^(\d)/, 'em $1')}`);
     const dl = h('dl', { class: 'cadastro' },
-      h('dt', {}, 'Status'), h('dd', {}, laneBadge(p.laneId)),
-      h('dt', {}, 'Prioridade'), h('dd', {}, PRIORITY_NAMES[p.priority]),
-      h('dt', {}, 'Esforço'), h('dd', {}, SIZE_NAMES[p.effort]),
-      h('dt', {}, 'Impacto'), h('dd', {}, SIZE_NAMES[p.impact]),
+      h('dt', {}, 'Status'), h('dd', {}, ...withUnknown(p, 'laneId', laneBadge(p.laneId))),
+      h('dt', {}, 'Prioridade'), h('dd', {}, ...withUnknown(p, 'priority', PRIORITY_NAMES[p.priority])),
+      h('dt', {}, 'Esforço'), h('dd', {}, ...withUnknown(p, 'effort', SIZE_NAMES[p.effort])),
+      h('dt', {}, 'Impacto'), h('dd', {}, ...withUnknown(p, 'impact', SIZE_NAMES[p.impact])),
       h('dt', {}, 'Release alvo'), h('dd', {}, p.release || '—'),
       h('dt', {}, 'Sprint'), h('dd', {}, p.sprint || '—'));
     cadastro.replaceChildren(

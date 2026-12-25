@@ -3,6 +3,8 @@
 // própria (300 ms depois de parar de digitar, ou antes de cada gravação) e o arquivo é
 // gravado pelo relógio de 5 s da Persistence, que não toca no DOM.
 
+import { unknownHint } from '../unknown.js';
+import { unknownValue } from '../../core/unknown.js';
 import { h, nextId, icon } from '../dom.js';
 import { LANES, MAX_TITLE, laneName } from '../../core/model.js';
 import { FORMATS, FORMAT_NAMES } from '../../core/markup.js';
@@ -313,7 +315,8 @@ export function renderEditor(ctx, main, params, noteId) {
     h('div', { class: 'campo' }, h('label', { for: titleId }, 'Título'), titleInput),
     h('div', { class: 'grade-2' },
       h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: `${placeBtnId}-r` }, 'Local'), h('div', { class: 'linha' }, placeValue, placeBtn)),
-      h('div', { class: 'campo' }, h('label', { for: laneId }, 'Status'), laneSelect)),
+      h('div', { class: 'campo' }, h('label', { for: laneId }, 'Status'), laneSelect, unknownHint(note, 'laneId', laneSelect))),
+    unknownValue(note, 'dueDate') ? h('p', { class: 'dica valor-desconhecido' }, `Vencimento desta pasta não reconhecido: ${unknownValue(note, 'dueDate')}`) : null,
     toolbar,
     h('div', { class: 'campo' },
       contentLabel,

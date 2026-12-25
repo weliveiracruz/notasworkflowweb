@@ -62,6 +62,18 @@ Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data
 - **Abrir rápido (cache do navegador)**: `src/storage/file-cache.js` guarda no IndexedDB, em 256 blocos por pasta, o texto de cada `.md` com a data e o tamanho que ele tinha no disco, o resultado de interpretá-lo (cabeçalho, HTML, verificação) e a lista da pasta. A leitura da pasta e cada gravação atualizam só os blocos dos arquivos lidos ou gravados. Ao abrir, `Persistence.open` monta as notas pelo cache (`loadCached`, sem tocar na pasta) e a tela fica pronta; logo depois, `refresh` lista a pasta, lê só os arquivos com data ou tamanho diferentes, e o Worker devolve só as diferenças (`diffLoad`: notas novas ou mudadas, ids que sumiram, ordem e as listas pequenas). `applyRefresh` (em `merge.js`) aplica: a pasta vale, menos o que mudou aqui desde a abertura (o diário); se uma nota mudou aqui e na pasta, fica a mais recente e a outra vira cópia. Enquanto a conferência não termina, nada é gravado nem mesclado. O cache só é usado se for da mesma pasta: `isSameEntry` na pasta escolhida no navegador; no servidor local, `/api/vault/pasta` (hash do caminho da pasta de dados, com a mesma chave de acesso das outras rotas). Sem IndexedDB, abre como antes. Medido (Chromium): 10 mil notas 2,8 s → 0,5 s; 50 mil 12,3 s → 1,9 s; a conferência leva 0,6 s / 2,6 s, em segundo plano.
 - **Desempenho medido** (Chromium, 10 mil / 50 mil notas, com o Worker): abrir 2,5 s / 12 s; gravar 0,46 s / 2,3 s; maior travada digitando 0 / 90 ms (antes do Worker: 211 ms / 1,06 s); tela bloqueada na gravação 0 / 0 (antes: 64 / 335 ms). A busca não muda.
 
+### 2.4.1 O que a versão não conhece
+
+`src/core/unknown.js`. Ao ler, o que não é entendido fica como texto em `item.extras` (cabeçalho, valores, corpo dos cadastros, comentário das linhas) ou em `data.unknown[pasta]` (chaves do controle, marcas e linhas soltas das listas), e volta ao gravar. Regras para as próximas versões:
+
+1. **A fórmula de `verificacao` está congelada.** Campo novo não entra nela: entra em `verificacao_extras` (`extrasHash`, sobre o texto das linhas). Assim a versão anterior confere o arquivo sem conhecer o campo e não o toma por editado fora da ferramenta. Um valor novo num campo que já existe conta na `verificacao` como o valor padrão que a versão anterior usaria, e o texto dele entra em `verificacao_extras`.
+2. **Campo novo sobe o formato** (`FORMAT_VERSION` e `DATA_VERSION`, o `versao` do `_controle.json`): a versão anterior avisa que há dados mais novos. Uma versão nunca diminui o número que achou.
+3. **Mudar o sentido de um campo que já existe** exige `versao_minima` no `_controle.json`: as versões abaixo dela abrem só para leitura.
+4. Um campo novo sai da lista de desconhecidos ao entrar na lista de campos do tipo (`NOTE_KEYS`, `PERSON_KEYS`…) e em `ITEM_KEYS`; `extras.json` devolve o que uma versão anterior guardou em JSON.
+5. Todo campo novo vem com um teste de ida e volta pela versão anterior (casos DES).
+
+Abrir não regrava: `VaultStorage.untouched` compara o que seria escrito com o que a leitura daria. Se o item não mudou, o arquivo fica como está. A exceção é o arquivo editado fora da ferramenta, que ganha data e verificação novas, como antes.
+
 ### 2.5 Pessoas
 
 Especificação: [`PESSOAS.md`](PESSOAS.md).

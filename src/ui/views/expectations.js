@@ -123,6 +123,7 @@ export function growthSection(ctx, personId) {
     return h('li', { class: 'expectativa' },
       h('label', { for: id, class: 'expectativa-texto' }, e.text),
       sel,
+      e.raw && !e.state ? h('p', { class: 'dica valor-desconhecido' }, `Valor desta pasta não reconhecido: ${e.raw}`) : null,
       list.length ? h('div', { class: 'expectativa-exemplos' }, h('p', {}, plural(list.length, 'exemplo', 'exemplos')), h('ul', {}, ...list.map((a) => h('li', {}, h('button', {
         type: 'button', class: 'botao texto pequeno', dataset: { exemplo: `${e.id}|${a.id}` },
         onclick: async () => {

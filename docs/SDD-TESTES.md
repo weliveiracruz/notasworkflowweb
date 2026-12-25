@@ -121,6 +121,30 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | LNK-01 a 04, FUN-LNK-01, 02 | Links: ida e volta, endereços hostis, citada em com 50 mil notas, Lixeira, voltar para a nota anterior |
 | EDT-01 a 04, FUN-EDT-01 a 06, ACE-EDT, PERF-EDT | Editor: 4 mil textos sorteados e os documentos do projeto sem nenhuma diferença, digitar, tabelas, colar, alternar, 1 MB |
 
+### O que a versão não conhece (DES)
+
+| ID | Caso |
+| --- | --- |
+| DES-01 | Pasta comum: nenhum campo novo nos arquivos, nada regravado |
+| DES-02, 03 | Pasta de uma versão mais nova inventada: abrir e gravar não muda um byte; mudar um item de cada tipo muda só o arquivo dele e mantém o que era desconhecido |
+| DES-04, 05 | Seções do cadastro da pessoa e da pasta; dados e linhas soltas nas listas |
+| DES-06, 07 | Controle, Lixeira, exclusões, arquivos com sublinhado; restaurar, desfazer, renomear e mover |
+| DES-08, 09 | Valores não reconhecidos; campo escrito e apagado à mão |
+| DES-10, 11 | Mesclagem entre dois computadores, importação e JSON (exportação e só navegador) |
+| DES-12, 13 | Texto hostil ou quebrado; só leitura |
+| DES-14 | Situações, assuntos e anexos com dados a mais; diário e exportação |
+| DES-15, 16 | Pasta gravada pela versão oficial de 25/12/2026 (`tests/fixtures/pasta-oficial`): nada regravado; mudar uma nota grava só ela |
+| DES-17 a 21 | Dois computadores: cada um muda uma coisa, os dois mudam a mesma nota, a versão nova muda um campo com a antiga aberta, aviso uma vez só, só leitura no meio do uso |
+| DES-22 a 25 | 400 cabeçalhos sorteados; variações conhecidas de escrita; BOM, fim de linha do Windows, campo repetido; campo de 450 KB |
+| DES-26 a 29 | Excluir e restaurar uma pasta inteira; renomear squad, cargo e tipo; arquivar, vincular e concluir; item novo não herda campos |
+| DES-30 a 33 | Exportar e importar em outra pasta; controle danificado; cache da versão anterior; falha ao gravar |
+| DES-34 a 37 | Mudar e voltar; editado, criado e apagado por fora; 10 mil notas com campos desconhecidos |
+| FUN-DES-01 a 04 | Pela tela: editar, valor ligado ao campo, cache do navegador, aviso de versão, só leitura, axe |
+| FUN-DES-05 a 10 | Campo formatado, status, pasta mudando com a ferramenta aberta, Lixeira, arquivos com sublinhado, só navegador |
+| SEG-DES, ACE-DES | HTML e script em campos e valores; temas, 320 px, alvo, Tab, voz no só leitura |
+
+Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
+
 Os testes de antes do editor rodam com Editar marcação ligado (`playwright.config.mjs`); o padrão novo é testado em `editor.spec.mjs`.
 
 ### Acessibilidade (ACE)

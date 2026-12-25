@@ -63,7 +63,7 @@ export function installTemplates(Store, StoreError) {
     if (same) throw new StoreError(`Já existe o modelo ${same.title}.`);
     const before = replaceId ? this.getTemplate(replaceId) : null;
     const now = this.now();
-    const next = put(this, { id: before ? before.id : newId(), title, content: note.content, tasks, createdAt: before ? before.createdAt : now, updatedAt: now });
+    const next = put(this, { ...(before || { id: newId(), createdAt: now }), title, content: note.content, tasks, updatedAt: now });
     if (before) this.pushUndo(`Modelo ${before.title} voltou ao que era`, () => put(this, { ...before, updatedAt: this.now() }));
     else this.pushUndo(`Modelo ${title} removido`, () => drop(this, next.id));
     return next;

@@ -4,6 +4,7 @@
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
 import { mergeAttachments } from './attachments.js';
+import { mergeExtras } from './unknown.js';
 import { mergeGrowth } from './expectations.js';
 import { mergeAgenda } from './agenda.js';
 import { parseIso, nowIso, newId, TRASH_DAYS, TOMBSTONE_DAYS, cleanText, MAX_TITLE, cleanTasks } from './model.js';
@@ -32,6 +33,9 @@ function withMergedTasks(winner, loser) {
   const tasks = mergeTasks(winner, loser);
   return tasks === (winner.tasks || []) ? winner : { ...winner, tasks };
 }
+
+/** A mesma nota mudada nos dois lados: tarefas, anexos e campos desconhecidos dos dois. */
+const joinNote = (winner, loser) => mergeExtras(mergeAttachments(withMergedTasks(winner, loser), loser), loser);
 
 function mergeTombstones(a, b, now) {
   const map = new Map();
@@ -78,20 +82,22 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
         const ls = stamp(l);
         const rs = stamp(r);
         chosen = rs > ls ? r : l;
+        const localWon = chosen === l; // chosen pode virar outro objeto, ao juntar o que é dos dois
+        const other = localWon ? r : l;
         if (rs > ls) changedFromRemote = true;
         if ((key === 'notes' || key === 'people' || key === 'annotations' || key === 'projectNotes' || key === 'projects' || key === 'templates' || key === 'candidates') && base && ls !== rs) {
           const b = base.get(id);
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
-          if (key === 'notes' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeAttachments(withMergedTasks(chosen, other), other); }
+          if (bothChanged) chosen = key === 'notes' ? joinNote(chosen, other) : mergeExtras(chosen, other);
           // Pessoa mudada nos dois: os assuntos e as situações dos dois ficam.
-          if (key === 'people' && bothChanged) { const other = chosen === l ? r : l; chosen = mergeGrowth(mergeAgenda(chosen, other), other); }
+          if (key === 'people' && bothChanged) { chosen = mergeGrowth(mergeAgenda(chosen, other), other); }
           const differs = key === 'people' ? false : key === 'candidates' ? l.notes !== r.notes : key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content
             : key === 'projects' ? l.title !== r.title || l.description !== r.description
               : l.content !== r.content || l.date !== r.date;
           if (bothChanged && differs) {
-            const loser = chosen === l ? r : l;
-            const who = chosen === l ? (remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
+            const loser = other;
+            const who = localWon ? (remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
             const copy = key === 'candidates' ? {
               ...loser, id: newId(), personId: null, stage: loser.stage === 'hired' ? 'approved' : loser.stage, name: cleanText(`${loser.name} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now),
             } : key === 'notes' || key === 'projects' || key === 'templates' ? {
@@ -106,7 +112,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
               content: `${loser.content}<p><em>(versão de ${who})</em></p>`,
               updatedAt: nowIso(now),
             };
-            conflicts.push({ id, copyId: copy.id, winner: chosen === l ? 'local' : 'remote' });
+            conflicts.push({ id, copyId: copy.id, winner: localWon ? 'local' : 'remote' });
             pick.set(copy.id, copy);
           }
         }
@@ -159,6 +165,9 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
     if (v || key === 'folders' || key === 'notebooks' || key === 'notes') orderedAt[key] = v;
   }
   out.orderedAt = orderedAt;
+  // O que esta versão não entende nunca muda aqui: vale o que a pasta tem agora.
+  if (remote.unknown) out.unknown = remote.unknown;
+  out.version = Math.max(local.version || 1, remote.version || 1);
   return { data: out, conflicts, changedFromRemote };
 }
 
@@ -166,6 +175,12 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
 export function importInto(local, incoming, now = Date.now()) {
   const before = new Set([...local.notes, ...local.notebooks, ...local.folders].map((x) => x.id));
   const { data } = merge(local, { people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], releases: [], sprints: [], templates: [], annotationTypes: [], projectNoteTypes: [], expectations: [], candidates: [], candidateProfiles: [], ...incoming, deleted: [], trash: [] }, { now });
+  // Importar só acrescenta: o que já estava guardado aqui continua.
+  if (local.unknown || incoming.unknown) {
+    data.unknown = { ...incoming.unknown };
+    for (const [k, u] of Object.entries(local.unknown || {})) data.unknown[k] = { ...data.unknown[k], ...u };
+  }
+  data.version = local.version || 1;
   const counts = { notes: 0, notebooks: 0, folders: 0 };
   for (const [key] of KINDS.slice(0, 3)) {
     const inc = new Set(incoming[key].map((x) => x.id));
@@ -204,6 +219,8 @@ export function applyPartial(local, partial, { base = null, device = '', remoteD
   local.notebooks = places.notebooks;
   local.deleted = tombs;
   local.trash = places.trash;
+  if (places.unknown) local.unknown = places.unknown;
+  local.version = places.version;
   local.orderedAt = { ...places.orderedAt, notes: (local.orderedAt && local.orderedAt.notes) || '' };
 
   let pos = null;
@@ -235,14 +252,14 @@ export function applyPartial(local, partial, { base = null, device = '', remoteD
           conflicts.push({ id: r.id, winner: 'remote' });
           add.push({ ...l, id: newId(), title: cleanText(`${l.title} (versão de ${device || 'este computador'})`, MAX_TITLE), updatedAt: nowIso(now) });
         }
-        local.notes[i] = bs && ls !== bs && rs !== bs ? withMergedTasks(r, l) : r;
+        local.notes[i] = bs && ls !== bs && rs !== bs ? joinNote(r, l) : r;
       } else local.notes[i] = r;
       touched.push(r.id);
       changed = true;
     } else if (base && rs !== ls) {
       const bs = parseIso(base.get(r.id)) || 0;
       if (bs && ls !== bs && rs !== bs) {
-        const m = withMergedTasks(l, r);
+        const m = joinNote(l, r);
         if (m !== l) { local.notes[i] = m; touched.push(r.id); changed = true; }
       }
       if (bs && ls !== bs && rs !== bs && (l.title !== r.title || l.content !== r.content)) {
@@ -309,6 +326,8 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
   }
   local.deleted = places.deleted;
   local.trash = places.trash;
+  if (places.unknown) local.unknown = places.unknown;
+  local.version = places.version;
   const localOrderAt = (local.orderedAt && local.orderedAt.notes) || '';
   local.orderedAt = { ...places.orderedAt, notes: localOrderAt };
   const deadAt = new Map(local.deleted.map((t) => [t.id, parseIso(t.deletedAt) || 0]));
@@ -337,7 +356,7 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
         conflicts.push({ id: r.id, winner: localWins ? 'local' : 'remote' });
         add.push({ ...loser, id: newId(), title: cleanText(`${loser.title} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now) });
       }
-      local.notes[i] = localWins ? withMergedTasks(l, r) : withMergedTasks(r, l);
+      local.notes[i] = localWins ? joinNote(l, r) : joinNote(r, l);
     } else {
       local.notes[i] = r;
     }

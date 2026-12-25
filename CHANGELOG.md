@@ -2,6 +2,9 @@
 
 ## Próxima versão
 
+- **O que a versão não conhece fica guardado**: campos, valores, seções e linhas dos `.md`, chaves e marcas do `_controle.json` e arquivos `_algo.md` escritos por uma versão mais nova, ou à mão, voltam iguais ao arquivo. Abrir não regrava mais os arquivos: só é gravado o que mudou. Um valor não reconhecido aparece junto do campo. Aviso no topo quando a pasta tem dados de uma versão mais nova, e só leitura quando o formato mudou de um jeito que esta não sabe gravar. Não vale para as versões anteriores.
+- **Correção**: quando a mesma nota mudava nos dois computadores e as duas tinham tarefas ou anexos diferentes, a cópia “versão de” podia repetir a versão que ficou, em vez de guardar a outra.
+- **Listas do YAML em várias linhas** (`tags:` e, embaixo, `- a`) são lidas no cabeçalho.
 - **Campo que mostra a formatação** nas notas, nas anotações de Pessoas e Projetos, na descrição do projeto e na entrevista do candidato: digitar `## `, `- `, `1. `, `> ` ou `**texto**` vira título, lista, citação ou negrito na hora, com elementos de verdade para o leitor de tela. Tabela colada é editada célula por célula, com `Tab` e o menu Tabela. **Editar marcação** volta ao campo de antes e fica lembrado. Abrir uma nota nunca regrava o arquivo.
 - **Links entre notas**: Linkar nota… (busca), seções Notas linkadas e Citada em. No .md, `[título](nota:id)`; nenhum outro endereço vira link.
 - **Anexos nas notas**: Mais ações > Anexar arquivo…, seção Anexos com Abrir, Renomear e Remover, pasta `anexos/` por nota. Até 50 MB; programas e scripts recusados.

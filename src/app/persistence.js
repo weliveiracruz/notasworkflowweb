@@ -4,6 +4,7 @@
 
 import { sanitizeData, parseIso } from '../core/model.js';
 import { merge, applyPartial, applyRefresh } from '../core/merge.js';
+import { dataVersions, DATA_VERSION } from '../core/unknown.js';
 import { idbGet, idbSet, idbPutNow } from '../storage/adapters.js';
 
 const BACKUP_EVERY = 10 * 60 * 1000;
@@ -13,7 +14,7 @@ const POLL_EVERY = 15 * 1000;
  *  snap decide o que entra: exportar dados não manda pessoas nem projetos. */
 const BASE = new Set(['folders', 'notebooks', 'notes', 'deleted', 'trash']);
 const extraLists = (snap) => Object.keys(snap).filter((k) => !BASE.has(k) && Array.isArray(snap[k]) && snap[k].length);
-const extrasPart = (snap) => extraLists(snap).map((k) => `,${JSON.stringify(k)}:${JSON.stringify(snap[k])}`).join('');
+const extrasPart = (snap) => extraLists(snap).map((k) => `,${JSON.stringify(k)}:${JSON.stringify(snap[k])}`).join('') + (snap.unknown && Object.keys(snap.unknown).length ? `,"unknown":${JSON.stringify(snap.unknown)}` : '');
 
 /** Serializa as notas reaproveitando o texto das que não mudaram (rápido com 100 mil). */
 export class Serializer {
@@ -135,6 +136,19 @@ export class Persistence {
     this.unsub = store.on((change) => this.markDirty(change));
   }
 
+  /** A pasta tem dados de uma versão mais nova? readOnly: num formato que esta não sabe gravar. */
+  checkVersions() {
+    const v = dataVersions(this.store.data);
+    const newer = v.version > DATA_VERSION || v.minimum > DATA_VERSION;
+    if (v.minimum > DATA_VERSION) this.readOnly = true;
+    if (newer && (!this.toldNewer || (this.readOnly && !this.toldLocked)) && this.hooks.onNewer) {
+      this.toldNewer = true;
+      this.toldLocked = Boolean(this.readOnly);
+      this.hooks.onNewer({ readOnly: Boolean(this.readOnly) });
+    }
+    return newer;
+  }
+
   setStatus(state, extra = {}) {
     this.state = state;
     if (this.hooks.onStatus) this.hooks.onStatus({ state, lastSavedAt: this.lastSavedAt, ...extra });
@@ -142,6 +156,7 @@ export class Persistence {
 
   markDirty(change) {
     if (change && change.fromFile) return;
+    if (this.readOnly) return;
     this.dirty = true;
     if (change && change.ids) for (const id of change.ids) this.journal.add(id);
     if (this.state !== 'error') this.setStatus('dirty');
@@ -154,7 +169,7 @@ export class Persistence {
   /** A aba está fechando: guarda no navegador já, sem esperar nada. */
   emergencyCache() {
     if (this.hooks.beforeSave) this.hooks.beforeSave();
-    if (!this.dirty && !this.saving) return;
+    if (this.readOnly || (!this.dirty && !this.saving)) return;
     if (this.storage.kind === 'local') {
       const text = this.serializer.serialize(this.store.snapshot());
       idbPutNow([['localData', text], ['localStamp', { exists: true, mtime: Date.now(), size: text.length }]]);
@@ -250,6 +265,7 @@ export class Persistence {
         }
       } catch { /* cópia inválida: ignora */ }
     }
+    this.checkVersions();
     this.store.purgeTrash();
     if (!loaded && !notice) this.dirty = true; // primeiro uso: cria o arquivo
     if (loaded && loaded.migrated) this.dirty = true; // .json antigo: grava os arquivos .md
@@ -290,6 +306,7 @@ export class Persistence {
     // A base passa a ser a pasta: notas não mudadas aqui ficam iguais ao disco.
     for (const n of this.store.data.notes) if (!this.journal.has(n.id)) this.base.set(n.id, n.updatedAt);
     for (const a of this.store.data.annotations || []) this.base.set(a.id, a.updatedAt);
+    this.checkVersions();
     // Algo a gravar: cópias de conflito, ou notas mudadas aqui, ou a contagem não bate com a pasta.
     if (conflicts.length || this.store.data.notes.length !== res.count) this.dirty = true;
     this.lastRefreshConflicts = conflicts.length;
@@ -398,6 +415,7 @@ export class Persistence {
       this.store.notebookById = new Map(this.store.data.notebooks.map((x) => [x.id, x]));
       this.store.folderById = new Map(this.store.data.folders.map((x) => [x.id, x]));
     }
+    this.checkVersions();
     for (const n of res.partial.notes) this.base.set(n.id, n.updatedAt);
     if (changedFromRemote || conflicts.length) this.store.version += 1;
     this.dirty = localHasMore || conflicts.length > 0 || this.store.data.notes.length !== res.remoteCount;
@@ -427,6 +445,7 @@ export class Persistence {
     this.lastStamp = loaded.stamp;
     const localHasMore = this.dirty;
     this.store.load(data);
+    this.checkVersions();
     this.base = this.store.stamps();
     // Depois de mesclar, o arquivo precisa receber o que só existia aqui.
     this.dirty = localHasMore || conflicts.length > 0 || data.notes.length !== remote.notes.length;
@@ -444,6 +463,7 @@ export class Persistence {
     // mudanças feitas por fora enquanto a ferramenta estava fechada).
     if (this.fromCache) this.refresh();
     if (this.refreshing) await this.refreshing;
+    if (this.readOnly) { this.dirty = false; return true; }
     if (this.saving) {
       await this.saving;
       if (!this.dirty && !force) return true;
@@ -462,6 +482,8 @@ export class Persistence {
         const s = await this.storage.stat();
         if (s.exists && (s.mtime !== this.lastStamp.mtime || s.size !== this.lastStamp.size)) {
           await this.mergeFromFile();
+          // Uma versão mais nova acabou de mudar o formato da pasta: nada mais é gravado daqui.
+          if (this.readOnly) { this.dirty = false; this.setStatus('saved'); return true; }
         }
       }
       if (this.now() - this.lastBackup > BACKUP_EVERY) {

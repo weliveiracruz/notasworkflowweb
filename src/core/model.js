@@ -2,8 +2,12 @@
 // Formato "notas-workflow" versão 1, o mesmo do complemento NotasWorkflowNVDA,
 // com campos a mais que o complemento ignora (completedAt, updatedBy, deleted, trash).
 
+import { cleanUnknown, dataVersions, hoist, keepExtras, splitControl, trashItem, DELETED_KINDS, TRASH_KINDS } from './unknown.js';
+
 export const FORMAT = 'notas-workflow';
 export const FORMAT_VERSION = 1;
+/** O que um arquivo JSON tem além das listas. */
+const SRC_KEYS = new Set(['app', 'savedAt', 'journal', 'unknown']);
 export const APP_NAME = 'notas-workflow-web';
 export const APP_VERSION = '2.0.0';
 
@@ -375,7 +379,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
 
 function sanitizeTombstone(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
-  const kind = ['note', 'notebook', 'folder', 'person', 'annotation', 'squad', 'role', 'cargo', 'level', 'company', 'project', 'projectNote', 'release', 'sprint', 'template', 'annotationType', 'projectNoteType', 'expectation', 'candidate', 'candidateProfile'].includes(raw.kind) ? raw.kind : 'note';
+  const kind = DELETED_KINDS.includes(raw.kind) ? raw.kind : 'note';
   return { id: raw.id, kind, deletedAt: isoOr(raw.deletedAt, now) };
 }
 
@@ -388,35 +392,48 @@ export function sanitizeData(raw, now = nowIso()) {
   const hasAny = Array.isArray(src.notes) || Array.isArray(src.notebooks) || Array.isArray(src.folders) || Array.isArray(src.people);
   if (!hasAny) throw new Error('invalid');
   const out = emptyData();
+  // Dados de uma versão mais nova: o que esta não conhece fica guardado (unknown.js).
+  const unknown = cleanUnknown(src.unknown);
+  if (unknown) out.unknown = unknown;
+  if (src.format === FORMAT) out.version = dataVersions({ version: src.version, unknown }).version;
+  const newer = out.version > FORMAT_VERSION;
+  const keep = (list, fn) => (raw, ...rest) => { const r = hoist(list, raw); return keepExtras(list, r, fn(r, ...rest), newer); };
+  if (newer) {
+    const more = Object.fromEntries(Object.entries(src).filter(([k]) => !(k in out) && !SRC_KEYS.has(k)));
+    if (Object.keys(more).length) out.unknown = { ...out.unknown, dados: { keys: { ...(((out.unknown || {}).dados || {}).keys), ...more } } };
+  }
+  const jsonKeys = out.unknown && out.unknown.dados && out.unknown.dados.keys;
+  if (jsonKeys && !newer) src = { ...jsonKeys, ...src };
   const seen = new Set();
   for (const f of Array.isArray(src.folders) ? src.folders : []) {
-    const v = sanitizeFolder(f, now);
+    const v = keep('folders', sanitizeFolder)(f, now);
     if (v && !seen.has(v.id)) { seen.add(v.id); out.folders.push(v); }
   }
   const folderIds = new Set(out.folders.map((f) => f.id));
   for (const nb of Array.isArray(src.notebooks) ? src.notebooks : []) {
-    const v = sanitizeNotebook(nb, now, folderIds);
+    const v = keep('notebooks', sanitizeNotebook)(nb, now, folderIds);
     if (v && !seen.has(v.id)) { seen.add(v.id); out.notebooks.push(v); }
   }
   const notebookIds = new Set(out.notebooks.map((n) => n.id));
+  const keepNote = keep('notes', sanitizeNote);
   for (const n of Array.isArray(src.notes) ? src.notes : []) {
-    const v = sanitizeNote(n, now, notebookIds, folderIds);
+    const v = keepNote(n, now, notebookIds, folderIds);
     if (v && !seen.has(v.id)) { seen.add(v.id); out.notes.push(v); }
   }
   // Pessoas e anotações (área Pessoas).
   for (const raw of Array.isArray(src.people) ? src.people : []) {
-    const v = PEOPLE_HOOKS.sanitizePerson ? PEOPLE_HOOKS.sanitizePerson(raw, now) : null;
+    const v = PEOPLE_HOOKS.sanitizePerson ? keep('people', PEOPLE_HOOKS.sanitizePerson)(raw, now) : null;
     if (v && !seen.has(v.id)) { seen.add(v.id); out.people.push(v); }
   }
   for (const raw of Array.isArray(src.annotations) ? src.annotations : []) {
-    const v = PEOPLE_HOOKS.sanitizeAnnotation ? PEOPLE_HOOKS.sanitizeAnnotation(raw, now) : null;
+    const v = PEOPLE_HOOKS.sanitizeAnnotation ? keep('annotations', PEOPLE_HOOKS.sanitizeAnnotation)(raw, now) : null;
     if (v && !seen.has(v.id)) { seen.add(v.id); out.annotations.push(v); }
   }
   // Cadastros de Pessoas: squads, papéis, cargos e níveis (catalogs.js).
   for (const key of ['squads', 'roles', 'cargos', 'levels', 'companies']) {
     const fn = PEOPLE_HOOKS.catalogs && PEOPLE_HOOKS.catalogs[key];
     for (const raw of Array.isArray(src[key]) && fn ? src[key] : []) {
-      const v = fn(raw, now);
+      const v = keep(key, fn)(raw, now);
       if (v && !seen.has(v.id)) { seen.add(v.id); out[key].push(v); }
     }
   }
@@ -424,11 +441,15 @@ export function sanitizeData(raw, now = nowIso()) {
   for (const [key, fn] of [['projects', 'sanitizeProject'], ['projectNotes', 'sanitizeProjectNote'], ['releases', 'sanitizeMilestone'], ['sprints', 'sanitizeMilestone'], ['templates', 'sanitizeTemplate'], ['annotationTypes', 'sanitizeType'], ['projectNoteTypes', 'sanitizeType'], ['expectations', 'sanitizeExpectation'], ['candidates', 'sanitizeCandidate'], ['candidateProfiles', 'sanitizeProfile']]) {
     if (!out[key]) out[key] = [];
     for (const raw of Array.isArray(src[key]) && PEOPLE_HOOKS[fn] ? src[key] : []) {
-      const v = PEOPLE_HOOKS[fn](raw, now);
+      const v = keep(key, PEOPLE_HOOKS[fn])(raw, now);
       if (v && !seen.has(v.id)) { seen.add(v.id); out[key].push(v); }
     }
   }
-  for (const t of Array.isArray(src.deleted) ? src.deleted : []) {
+  // Marcas e itens da Lixeira de um tipo que só a versão mais nova conhece: guardados como estão.
+  const lists = { excluidas: src.deleted, lixeira: src.trash };
+  const { ctl, unknown: odd } = newer ? splitControl(lists, ['excluidas', 'lixeira']) : { ctl: lists, unknown: null };
+  if (odd) out.unknown = { ...out.unknown, dados: { ...((out.unknown || {}).dados), ...odd } };
+  for (const t of Array.isArray(ctl.excluidas) ? ctl.excluidas : []) {
     const v = sanitizeTombstone(t, now);
     if (v) out.deleted.push(v);
   }
@@ -438,13 +459,16 @@ export function sanitizeData(raw, now = nowIso()) {
       if (parseIso(src.orderedAt[k]) !== null) out.orderedAt[k] = src.orderedAt[k];
     }
   }
-  for (const entry of Array.isArray(src.trash) ? src.trash : []) {
+  for (const entry of Array.isArray(ctl.lixeira) ? ctl.lixeira : []) {
     if (!entry || typeof entry !== 'object' || !entry.item || !isValidId(entry.item.id)) continue;
-    const kind = ['note', 'notebook', 'folder', 'annotation', 'projectNote', 'candidate'].includes(entry.kind) ? entry.kind : 'note';
+    const kind = TRASH_KINDS.includes(entry.kind) ? entry.kind : 'note';
+    const child = (x) => (x && typeof x === 'object' ? trashItem('laneId' in x ? 'note' : 'folderId' in x ? 'notebook' : 'folder', x) : x);
+    const children = Array.isArray(entry.children) ? entry.children : [];
     out.trash.push({
+      ...(newer ? entry : {}),
       kind,
-      item: entry.item,
-      children: Array.isArray(entry.children) ? entry.children : [],
+      item: newer ? trashItem(kind, entry.item) : entry.item,
+      children: newer ? children.map(child) : children,
       deletedAt: isoOr(entry.deletedAt, now),
     });
   }

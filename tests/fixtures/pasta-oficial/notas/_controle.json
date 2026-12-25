@@ -1,0 +1,51 @@
+{
+ "formato": "notas-workflow-md",
+ "versao": 1,
+ "app": {
+  "name": "notas-workflow-web",
+  "version": "2.0.0"
+ },
+ "ordenadaEm": {},
+ "ordem": {
+  "pastas": [
+   "4f9c1498-01b0-4702-9cb4-25d864b5a1f1"
+  ],
+  "cadernos": [
+   "19d479fb-9f7d-4ee5-9df0-4ba94417ff94"
+  ],
+  "notas": [
+   "e70377b7-fb30-4bc7-a049-ff94c8c01063",
+   "1baafd9d-131c-4a83-a584-fad907cb2c22"
+  ]
+ },
+ "excluidas": [
+  {
+   "id": "777ba39d-f9ea-45c7-b8b6-4a25a1c49d83",
+   "kind": "note",
+   "deletedAt": "2026-12-20T10:36:00.000Z"
+  }
+ ],
+ "lixeira": [
+  {
+   "kind": "note",
+   "item": {
+    "id": "777ba39d-f9ea-45c7-b8b6-4a25a1c49d83",
+    "title": "Vai para a Lixeira",
+    "content": "",
+    "tags": [],
+    "tasks": [],
+    "dueDate": null,
+    "pinned": null,
+    "laneId": "todo",
+    "notebookId": null,
+    "folderId": null,
+    "createdAt": "2026-12-20T10:35:00.000Z",
+    "updatedAt": "2026-12-20T10:35:00.000Z",
+    "completedAt": null,
+    "updatedBy": "Mac"
+   },
+   "children": [],
+   "deletedAt": "2026-12-20T10:36:00.000Z"
+  }
+ ]
+}

@@ -13,6 +13,7 @@
 // está na lista é criado.
 
 import { hash } from './vault.js';
+import { lineTail, attachLine } from './unknown.js';
 import { isValidId, parseIso, cleanText, MAX_NAME } from './model.js';
 
 export const CATALOG_FILES = {
@@ -44,7 +45,7 @@ function check(key, name, childNames = []) {
 }
 
 function meta(item, key, childNames) {
-  return `<!-- id: ${item.id}; atualizado: ${item.updatedAt}; criado: ${item.createdAt}; verificacao: ${check(key, item.name, childNames)} -->`;
+  return `<!-- id: ${item.id}; atualizado: ${item.updatedAt}; criado: ${item.createdAt}; verificacao: ${check(key, item.name, childNames)}${lineTail(item)} -->`;
 }
 
 /** Os quatro arquivos, a partir dos dados. */
@@ -55,11 +56,12 @@ export function buildCatalogFiles(snap) {
     const list = snap[key] || [];
     const lines = [`# ${spec.title}`, '', `<!-- Notas Workflow: ${spec.help} Pode editar aqui; o comentário no fim de cada linha identifica o item. -->`, ''];
     if (spec.children) {
-      const kids = byId(spec.children);
+      const all = byId(spec.children);
       for (const item of list) {
-        const names = (item[spec.link] || []).map((id) => kids.get(id)).filter(Boolean).map((c) => lineName(c.name));
+        const names = (item[spec.link] || []).map((id) => all.get(id)).filter(Boolean).map((c) => lineName(c.name));
         lines.push(`## ${lineName(item.name)} ${meta(item, key, names)}`);
-        for (const n of names) lines.push(`- ${n}`);
+        const kids = (item.extras && item.extras.kids) || {};
+        for (const n of names) lines.push(`- ${n}${kids[n] ? ` ${kids[n]}` : ''}`);
         lines.push('');
       }
     } else {
@@ -75,7 +77,7 @@ function parseMeta(text) {
   const m = /<!--([\s\S]*?)-->\s*$/.exec(text);
   const fields = {};
   if (m) for (const part of m[1].split(';')) { const i = part.indexOf(':'); if (i > 0) fields[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }
-  return { name: lineName(m ? text.slice(0, m.index) : text), fields, hasMeta: Boolean(m) };
+  return { name: lineName(m ? text.slice(0, m.index) : text), fields, hasMeta: Boolean(m), comment: m ? m[1] : '' };
 }
 
 /** Lê uma lista simples (papéis, níveis) ou com filhos (squads, cargos). */
@@ -92,7 +94,7 @@ function parseFile(key, text) {
     } else if (/^[-*+]\s+/.test(line)) {
       const p = parseMeta(line.replace(/^[-*+]\s+/, ''));
       if (!p.name) continue;
-      if (spec.children) { if (cur) cur.children.push(p.name); } else items.push(p);
+      if (spec.children) { if (cur) { cur.children.push(p.name); if (p.hasMeta) cur.kids = { ...cur.kids, [p.name]: `<!--${p.comment}-->` }; } } else items.push(p);
     }
   }
   return items;
@@ -118,10 +120,12 @@ export function readCatalogFiles(files, { prev = null, now = Date.now() } = {}) 
     const fileTime = new Date(Number(mtime) || now).toISOString();
     const createdAt = isoOr(p.fields.criado, isoOr(p.fields.atualizado, fileTime));
     let updatedAt = isoOr(p.fields.atualizado, fileTime);
+    const item = { id, name: p.name };
+    const other = attachLine(item, p.comment, p.fields, p.kids);
     // Mudado fora da ferramenta (ou linha nova): data nova, para valer na mesclagem.
     if (!p.hasMeta) updatedAt = fileTime;
-    else if (p.fields.verificacao !== check(key, p.name, childNames)) updatedAt = isoAfter(updatedAt, mtime);
-    return { id, name: p.name, createdAt, updatedAt };
+    else if (other || p.fields.verificacao !== check(key, p.name, childNames)) updatedAt = isoAfter(updatedAt, mtime);
+    return { ...item, createdAt, updatedAt };
   };
 
   // Primeiro as listas simples (papéis e níveis), para os squads e cargos acharem os filhos.

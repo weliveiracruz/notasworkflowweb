@@ -5,6 +5,7 @@ import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
   MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue, cleanPinned, pinnedNotes, MAX_PINNED,
 } from './model.js';
+import { settleExtras } from './unknown.js';
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
@@ -16,6 +17,9 @@ import { installAnnotationTypes } from './annotation-types.js';
 import { installCatalogs, CATALOG_KEYS } from './catalogs.js';
 
 export class StoreError extends Error {}
+
+/** Os métodos que mudam os dados (para o modo só leitura). */
+const CHANGES = /^(?:(?:create|update|shift|add|toggle|rename|delete|move|complete|unpin|set|reorder|remove|restore|empty|link|unlink|archive|reactivate|save|close|copy)[A-Z]\w*|pin|unpin|undo)$/;
 
 export class NotesStore {
   constructor(data = emptyData(), { device = '', clock = () => Date.now() } = {}) {
@@ -49,6 +53,20 @@ export class NotesStore {
 
   now() {
     return nowIso(this.clock());
+  }
+
+  /**
+   * Só leitura: a pasta é de uma versão mais nova, num formato que esta não sabe gravar. As ações que
+   * mudam alguma coisa avisam (onTry) e param; a nota aberta devolve o que já estava.
+   */
+  lock(message, onTry = () => {}) {
+    if (this.locked) return;
+    this.locked = message;
+    const P = NotesStore.prototype;
+    for (const name of Object.getOwnPropertyNames(P)) {
+      if (!CHANGES.test(name) || typeof Object.getOwnPropertyDescriptor(P, name).value !== 'function') continue;
+      this[name] = (id) => { onTry(message); if (name === 'updateNote') return this.getNote(id); throw new StoreError(message); };
+    }
   }
 
   on(fn) {
@@ -198,6 +216,8 @@ export class NotesStore {
     if (!changed) return note;
     next.updatedAt = this.now();
     next.updatedBy = this.device;
+    next.extras = settleExtras(note, next).extras;
+    if (!next.extras) delete next.extras;
     this.replaceNote(next);
     if (!silent) {
       this.emit({ type: 'note-updated', ids: [id], lanes: [...new Set([note.laneId, next.laneId])], fields: Object.keys(patch) });
@@ -603,8 +623,9 @@ export class NotesStore {
   snapshot() {
     return {
       format: 'notas-workflow',
-      version: 1,
+      version: this.data.version || 1,
       app: { name: 'notas-workflow-web', version: APP_VERSION },
+      ...(this.data.unknown ? { unknown: this.data.unknown } : {}),
       savedAt: this.now(),
       folders: this.data.folders,
       notebooks: this.data.notebooks,

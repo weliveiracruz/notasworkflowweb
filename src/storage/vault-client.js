@@ -5,9 +5,12 @@
 import { VaultSet } from './vault-storage.js';
 import { FileCache } from './file-cache.js';
 
+// Juntados na mesclagem sem mudar a data da nota: também contam.
+const small = (list) => (list && list.length ? JSON.stringify(list) : '');
+
 /** O que identifica a versão de uma nota: se nada disto mudou, o Worker já tem a nota. */
 export function noteKey(n) {
-  return `${n.updatedAt}|${n.laneId}|${n.notebookId || ''}|${n.folderId || ''}|${n.title}|${(n.content || '').length}|${(n.tags || []).join(',')}|${n.completedAt || ''}|${n.updatedBy || ''}`;
+  return `${n.updatedAt}|${n.laneId}|${n.notebookId || ''}|${n.folderId || ''}|${n.title}|${(n.content || '').length}|${(n.tags || []).join(',')}|${n.completedAt || ''}|${n.updatedBy || ''}|${small(n.tasks)}|${small(n.attachments)}|${n.extras ? small([n.extras]) : ''}`;
 }
 
 /**
