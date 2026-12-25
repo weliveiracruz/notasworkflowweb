@@ -58,8 +58,10 @@ test('FUN-EDT-01 digitar a marcação vira formatação de verdade; Enter e Back
   await expect(field(page).locator('h3')).toHaveCount(0);
   expect(await inner(page)).toMatch(/<p>### <\/p>$/);
   // Backspace no começo de um título tira a formatação.
+  // Milésimos depois do Ctrl+Z o editor ainda está redesenhando e o cursor pode ficar onde estava:
+  // espera o mínimo de uma pessoa e aperta uma vez só.
+  await page.waitForTimeout(200);
   await page.keyboard.press('Control+Home');
-  // O navegador avisa a mudança do cursor um instante depois; uma pessoa não chega a ser tão rápida.
   await expect(note(page).getByRole('button', { name: 'Título 2' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Backspace');
   expect(await inner(page)).toMatch(/^<p>Decisões<\/p>/);
