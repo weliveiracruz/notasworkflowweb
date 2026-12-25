@@ -2,6 +2,7 @@
 // (#/pessoas/candidatos?id=…), com as anotações da entrevista já no campo de texto. Candidatos
 // não se misturam ao time: ao virar Contratado, a pessoa é criada em Pessoas.
 
+import { unknownHint, withUnknown } from '../unknown.js';
 import { h, nextId, icon, focusEl } from '../dom.js';
 import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, promptDialog, menuButton } from '../dialogs.js';
@@ -185,6 +186,7 @@ export function candidateDialog(ctx, candidate = null) {
         field('profile', 'Perfil', profile, { hint: 'O tipo de profissional, por exemplo Desenvolvedor, QA ou Designer.', extra: newProfile }),
         field('level', 'Nível', level),
         field('stage', 'Etapa (obrigatório)', stage),
+        unknownHint(candidate, 'stage', stage),
         notesBox,
         h('div', { class: 'janela-botoes' },
           h('button', { type: 'button', class: 'botao secundario', onclick: () => cancel() }, 'Cancelar'),
@@ -367,7 +369,7 @@ function renderCandidate(ctx, main, id) {
     const person = c.personId ? store.getPerson(c.personId) : null;
     const row = (t, v) => [h('dt', {}, t), h('dd', {}, v)];
     info.replaceChildren(h('h2', { id: 'candidato-cadastro' }, 'Cadastro'),
-      h('dl', { class: 'cadastro' }, ...row('Etapa', `${stageName(c.stage)}, desde ${day(c.stageAt)}`), ...row('Telefone', phoneLink(c)), ...row('E-mail', mailLink(c)), ...row('Perfil', c.profile || '—'), ...row('Nível', c.level || '—'),
+      h('dl', { class: 'cadastro' }, ...row('Etapa', withUnknown(c, 'stage', `${stageName(c.stage)}, desde ${day(c.stageAt)}`)), ...row('Telefone', phoneLink(c)), ...row('E-mail', mailLink(c)), ...row('Perfil', c.profile || '—'), ...row('Nível', c.level || '—'),
         ...(person ? row('No Time', h('a', { href: personHref(person.id) }, person.name)) : [])),
       h('div', { class: 'linha-botoes' },
         h('button', { type: 'button', class: 'botao secundario', id: 'alterar-candidato', onclick: async () => {

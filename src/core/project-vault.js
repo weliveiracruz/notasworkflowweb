@@ -14,9 +14,10 @@
 // pasta muda o título; arquivo apagado por fora vira marca de exclusão.
 
 import { textToHtml, htmlToText } from './markup.js';
-import { hash, nfc, nameKey, safeName, parseFrontMatter, laneFrom } from './vault.js';
+import { hash, nfc, nameKey, safeName, parseFrontMatter, laneFrom, laneKnown } from './vault.js';
 import { isValidId, parseIso, MAX_CONTENT, MAX_NAME, cleanText, LANES } from './model.js';
 import { isDay } from './people.js';
+import { headExtras, attachExtras, withExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign, lineTail, attachLine } from './unknown.js';
 import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
 import { sanitizeProject, sanitizeProjectNote, cleanLevel, levelToFile } from './projects.js';
 
@@ -35,6 +36,12 @@ const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 
 const laneLabel = (id) => (LANES.find((l) => l.id === id) || LANES[0]).name;
 const fold = (s) => String(s).trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
 
+const PROJECT_KEYS = new Set(['tipo', 'id', 'titulo', 'status', 'prioridade', 'esforco', 'impacto', 'release', 'sprint', 'squads', 'cadernos', 'arquivado', 'concluido', 'criado', 'atualizado']);
+const levelKnown = (v) => cleanLevel(v) !== null;
+const PROJECT_ENUMS = { status: ['laneId', laneKnown], prioridade: ['priority', levelKnown], esforco: ['effort', levelKnown], impacto: ['impact', levelKnown] };
+const NOTE_KEYS = new Set(['tipo', 'id', 'projeto', 'data', 'tipo_anotacao', 'criada', 'atualizada', 'alterada_por']);
+const NOTE_ENUMS = { data: ['date', isDay] };
+
 function projectCheck(p, body) {
   return hash(['projeto', p.title, p.laneId, p.priority, p.effort, p.impact, p.release, p.sprint, p.squads.join(','), p.notebookIds.join(','), p.archivedAt || '', body].join('\u0001'));
 }
@@ -51,7 +58,7 @@ export function projectFile(p) {
   let f = fileCache.get(p);
   if (f !== undefined) return f;
   const body = textOf(p, 'description');
-  f = [
+  f = withExtras([
     '---',
     'tipo: projeto',
     `id: ${p.id}`,
@@ -72,7 +79,7 @@ export function projectFile(p) {
     '---',
     '',
     body,
-  ].join('\n').replace(/\n*$/, '\n');
+  ].join('\n').replace(/\n*$/, '\n'), p);
   fileCache.set(p, f);
   return f;
 }
@@ -84,7 +91,7 @@ export function projectNoteFile(a) {
   const lines = ['---', 'tipo: anotacao-projeto', `id: ${a.id}`, `projeto: ${a.projectId}`, `data: ${a.date}`, ...(a.type ? [`tipo_anotacao: ${q(a.type)}`] : []), `criada: ${a.createdAt}`, `atualizada: ${a.updatedAt}`];
   if (a.updatedBy) lines.push(`alterada_por: ${q(a.updatedBy)}`);
   lines.push(`verificacao: ${noteCheck(a, body)}`, '---', '');
-  f = `${lines.join('\n')}\n${body}\n`;
+  f = withExtras(`${lines.join('\n')}\n${body}\n`, a);
   fileCache.set(a, f);
   return f;
 }
@@ -103,7 +110,7 @@ const itemCheck = (key, name) => hash([key, name].join('\u0001'));
 export function milestoneFile(key, list) {
   const [title, one] = TITLES[key];
   const lines = [`# ${title}`, '', `<!-- Notas Workflow: cada "- " é uma ${one}, para o campo ${title.slice(0, -1)} dos projetos. Pode editar aqui; o comentário no fim de cada linha identifica o item. -->`, ''];
-  for (const x of list) lines.push(`- ${lineName(x.name)} <!-- id: ${x.id}; atualizado: ${x.updatedAt}; criado: ${x.createdAt}; verificacao: ${itemCheck(key, x.name)} -->`);
+  for (const x of list) lines.push(`- ${lineName(x.name)} <!-- id: ${x.id}; atualizado: ${x.updatedAt}; criado: ${x.createdAt}; verificacao: ${itemCheck(key, x.name)}${lineTail(x)} -->`);
   return `${lines.join('\n').replace(/\n+$/, '')}\n`;
 }
 
@@ -125,9 +132,11 @@ function readMilestones(key, f, used, now) {
     used.add(id);
     const fileTime = new Date(Number(f.mtime) || now).toISOString();
     let updatedAt = isoOr(fields.atualizado, fileTime);
+    const item = { id, name };
+    const other = m ? attachLine(item, m[1], fields) : false;
     if (!m) updatedAt = fileTime;
-    else if (fields.verificacao !== itemCheck(key, name)) updatedAt = isoAfter(updatedAt, f.mtime);
-    out.push({ id, name, createdAt: isoOr(fields.criado, updatedAt), updatedAt });
+    else if (other || fields.verificacao !== itemCheck(key, name)) updatedAt = isoAfter(updatedAt, f.mtime);
+    out.push({ ...item, createdAt: isoOr(fields.criado, updatedAt), updatedAt });
   }
   return out;
 }
@@ -176,10 +185,12 @@ export function buildProjectsLayout(snap, prev = new Map()) {
     pathById.set(a.id, path);
     add(path, projectNoteFile(a));
   }
-  for (const [key, name] of Object.entries(MILESTONE_FILES)) add(name, milestoneFile(key, snap[key] || []));
+  const unknown = (snap.unknown || {})[PROJECTS_DIR] || {};
+  const own = (name, text) => withForeign(text, (unknown.lines || {})[name]);
+  for (const [key, name] of Object.entries(MILESTONE_FILES)) add(name, own(name, milestoneFile(key, snap[key] || [])));
   const types = typesFile('projects', snap.projectNoteTypes);
-  if (types) add(TYPES_FILE, types);
-  const control = { formato: 'notas-workflow-projetos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] };
+  if (types) add(TYPES_FILE, own(TYPES_FILE, types));
+  const control = joinControl({ formato: 'notas-workflow-projetos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown);
   add(PROJECTS_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   return { files, hashes, dirs, pathById };
 }
@@ -234,7 +245,8 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
     if (!project) continue;
     if (project.laneId === 'done' && !project.doneAt) project.doneAt = project.updatedAt;
     const written = htmlToText(project.description);
-    if (marker && meta.verificacao !== projectCheck(project, text) && meta.verificacao !== projectCheck(project, written)) project.updatedAt = isoAfter(project.updatedAt, marker.mtime);
+    const other = attachExtras(project, marker ? headExtras(marker.text, PROJECT_KEYS, PROJECT_ENUMS) : null, meta, projectFile);
+    if (marker && (other || (meta.verificacao !== projectCheck(project, text) && meta.verificacao !== projectCheck(project, written)))) project.updatedAt = isoAfter(project.updatedAt, marker.mtime);
     projects.push(project);
     dirProject.set(dir, project.id);
     pathById.set(project.id, dir);
@@ -260,7 +272,8 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
       updatedBy: typeof meta.alterada_por === 'string' ? meta.alterada_por : '',
     }, nowIso);
     if (!a) continue;
-    if (hasMeta && meta.verificacao !== noteCheck(a, body) && meta.verificacao !== noteCheck(a, htmlToText(a.content))) a.updatedAt = isoAfter(a.updatedAt, f.mtime);
+    const other = attachExtras(a, headExtras(f.text, NOTE_KEYS, NOTE_ENUMS), meta, projectNoteFile);
+    if (hasMeta && (other || (meta.verificacao !== noteCheck(a, body) && meta.verificacao !== noteCheck(a, htmlToText(a.content))))) a.updatedAt = isoAfter(a.updatedAt, f.mtime);
     projectNotes.push(a);
     pathById.set(a.id, path);
   }
@@ -271,7 +284,9 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
     lists[key] = f ? readMilestones(key, f, used, now) : [];
     if (f) present.add(key);
   }
-  const ctl = control && typeof control === 'object' ? control : {};
+  const { ctl, unknown } = splitControl(control, ['excluidas', 'lixeira']);
+  const lines = {};
+  for (const [p, f] of byPath) if (!p.includes('/')) lines[p] = foreignLines(f.text);
   const deleted = Array.isArray(ctl.excluidas) ? [...ctl.excluidas] : [];
   const trash = Array.isArray(ctl.lixeira) ? ctl.lixeira : [];
   const vanished = [];
@@ -291,7 +306,7 @@ export function readProjects({ files, dirs = [], control = null, prev = null, no
   const types = readTypesFile('projects', byPath.get(TYPES_FILE), { prev: prev && prev.types ? prev.types : null, now });
   const dead = new Set(deleted.map((t) => t && t.id));
   for (const t of types.deleted) if (!dead.has(t.id)) { deleted.push(t); vanished.push({ id: t.id, kind: t.kind }); }
-  return { data: { projects, projectNotes, ...lists, projectNoteTypes: types.list, deleted, trash }, pathById, vanished };
+  return { data: { projects, projectNotes, ...lists, projectNoteTypes: types.list, deleted, trash, unknown: areaUnknown(PROJECTS_DIR, unknown, lines) }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos, na Lixeira ou que mudaram de lugar). */

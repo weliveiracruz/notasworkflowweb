@@ -1,5 +1,6 @@
 // Notas Workflow Web - aplicação: escolha do armazenamento, rotas, atalhos e salvamento.
 
+import { versionNotice, LOCKED_TEXT } from './unknown.js';
 import { NotesStore } from '../core/store.js';
 import { sanitizeData, byLane, parseIso, APP_VERSION } from '../core/model.js';
 import { importInto } from '../core/merge.js';
@@ -112,6 +113,7 @@ ctx.applySpellcheck = () => {
 // ---- estado do salvamento no cabeçalho ----------------------------------------------------
 
 function statusLabel(s) {
+  if (ctx.persistence && ctx.persistence.readOnly) return 'Só para leitura';
   if (s.state === 'error') return 'Não salvo (tentando de novo)';
   if (s.state === 'dirty') return 'Alterações não salvas…';
   if (s.lastSavedAt) return `Salvo em ${formatFullDateTime(new Date(s.lastSavedAt).toISOString())}`;
@@ -268,6 +270,11 @@ async function start(storage) {
     onStatus,
     beforeSave: () => { if (ctx.view && ctx.view.flush) ctx.view.flush(); },
     syncDiff: syncWorker(storage),
+    onNewer: ({ readOnly }) => {
+      if (readOnly) ctx.store.lock(LOCKED_TEXT, () => announceError(LOCKED_TEXT));
+      versionNotice(readOnly);
+      if (ctx.started) onStatus({ state: 'saved', lastSavedAt: ctx.persistence.lastSavedAt });
+    },
     onExternal: ({ conflicts }) => {
       if (conflicts.length) announce(`Notas atualizadas de outro computador. ${conflicts.length} ${conflicts.length === 1 ? 'nota foi mudada' : 'notas foram mudadas'} nos dois computadores: a outra versão virou uma nota com “versão de” no título.`);
       else announce(ctx.storage && ctx.storage.vault ? 'Notas atualizadas pelos arquivos da pasta' : 'Notas atualizadas de outro computador');
@@ -595,6 +602,9 @@ ctx.exportData = () => {
   const snap = Object.fromEntries(['format', 'version', 'app', 'savedAt', 'orderedAt', 'folders', 'notebooks', 'notes', 'templates'].map((k) => [k, all[k]]));
   snap.deleted = all.deleted.filter((t) => KINDS.includes(t.kind));
   snap.trash = all.trash.filter((e) => KINDS.includes(e.kind));
+  // O que esta versão não conhece nestas pastas vai junto (o mesmo limite: só notas e modelos).
+  const unknown = Object.fromEntries(Object.entries(all.unknown || {}).filter(([k]) => ['notas', 'modelos', 'dados'].includes(k)));
+  if (Object.keys(unknown).length) snap.unknown = unknown;
   const text = ctx.persistence.serializer.serialize(snap);
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');

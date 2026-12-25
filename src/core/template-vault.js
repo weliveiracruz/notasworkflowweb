@@ -10,6 +10,7 @@
 import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter, withTasks } from './vault.js';
 import { isValidId, parseIso, splitTasks } from './model.js';
+import { headExtras, attachExtras, withExtras, splitControl, joinControl, areaUnknown } from './unknown.js';
 import { sanitizeTemplate } from './templates.js';
 
 export const TEMPLATES_DIR = 'modelos';
@@ -18,6 +19,7 @@ export const TEMPLATES_BACKUP = '_copia-de-seguranca.json';
 
 const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.trim() : v); return t === null ? fallback : new Date(t).toISOString(); };
 const check = (title, body) => hash(['modelo', title, body].join('\u0001'));
+const KEYS = new Set(['tipo', 'id', 'titulo', 'criado', 'atualizado']);
 const bodyOf = (t) => withTasks(htmlToText(t.content || '').replace(/\r\n?/g, '\n'), t.tasks);
 const fits = (base, title) => {
   const want = safeName(title);
@@ -27,7 +29,7 @@ const fits = (base, title) => {
 
 export function templateFile(t) {
   const body = bodyOf(t);
-  return ['---', 'tipo: modelo', `id: ${t.id}`, `titulo: ${JSON.stringify(t.title)}`, `criado: ${t.createdAt}`, `atualizado: ${t.updatedAt}`, `verificacao: ${check(t.title, body)}`, '---', '', body, ''].join('\n');
+  return withExtras(['---', 'tipo: modelo', `id: ${t.id}`, `titulo: ${JSON.stringify(t.title)}`, `criado: ${t.createdAt}`, `atualizado: ${t.updatedAt}`, `verificacao: ${check(t.title, body)}`, '---', '', body, ''].join('\n'), t);
 }
 
 /** Onde cada modelo fica. prev: Map id -> caminho (para não renomear à toa). */
@@ -50,7 +52,7 @@ export function buildTemplatesLayout(snap, prev = new Map()) {
     place(t, base);
   }
   for (const t of snap.templates || []) add(pathById.get(t.id), templateFile(t));
-  add(TEMPLATES_CONTROL, `${JSON.stringify({ formato: 'notas-workflow-modelos', versao: 1, excluidas: snap.deleted || [] }, null, 1)}\n`);
+  add(TEMPLATES_CONTROL, `${JSON.stringify(joinControl({ formato: 'notas-workflow-modelos', versao: 1, excluidas: snap.deleted || [] }, (snap.unknown || {})[TEMPLATES_DIR]), null, 1)}\n`);
   return { files, hashes, dirs: new Set(), pathById };
 }
 
@@ -84,13 +86,15 @@ export function readTemplates({ files, control = null, prev = null, now = Date.n
     }, nowIso);
     if (!t) continue;
     // Mudado fora da ferramenta: data nova, para valer na mesclagem.
-    if (hasMeta && meta.verificacao !== check(t.title, body) && meta.verificacao !== check(t.title, bodyOf(t))) {
+    const other = attachExtras(t, headExtras(f.text, KEYS), meta, templateFile);
+    if (hasMeta && (other || (meta.verificacao !== check(t.title, body) && meta.verificacao !== check(t.title, bodyOf(t))))) {
       t.updatedAt = new Date(Math.max((parseIso(t.updatedAt) || 0) + 1, Number(f.mtime) || 0)).toISOString();
     }
     templates.push(t);
     pathById.set(t.id, path);
   }
-  const deleted = control && Array.isArray(control.excluidas) ? [...control.excluidas] : [];
+  const { ctl, unknown } = splitControl(control, ['excluidas']);
+  const deleted = Array.isArray(ctl.excluidas) ? [...ctl.excluidas] : [];
   const vanished = [];
   const before = prev && prev.templateIds;
   if (before && before.size) {
@@ -101,7 +105,7 @@ export function readTemplates({ files, control = null, prev = null, now = Date.n
       for (const id of gone) { vanished.push({ id, kind: 'template' }); deleted.push({ id, kind: 'template', deletedAt: nowIso }); }
     }
   }
-  return { data: { templates, deleted, trash: [] }, pathById, vanished };
+  return { data: { templates, deleted, trash: [], unknown: areaUnknown(TEMPLATES_DIR, unknown) }, pathById, vanished };
 }
 
 /** Ids que podem ter o arquivo apagado (excluídos ou renomeados). */

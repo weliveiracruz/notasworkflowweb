@@ -2,6 +2,7 @@
 // (#/pessoas/<id>) com Cadastro, Cadernos vinculados e Anotações. Sempre permissivo: só o nome
 // e o texto da anotação são obrigatórios; nome repetido salva e avisa.
 
+import { unknownHint, withUnknown } from '../unknown.js';
 import { h, nextId, icon, focusEl, highlighted } from '../dom.js';
 import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, newNotebookDialog } from '../dialogs.js';
@@ -62,7 +63,7 @@ export function personDialog(ctx, person = null, { kind = DEFAULT_PERSON_KIND } 
       const kindId = nextId('campo');
       const current = person ? person.kind || DEFAULT_PERSON_KIND : kind;
       const kindSel = h('select', { id: kindId }, ...PERSON_KINDS.map(([id, name]) => h('option', { value: id, selected: id === current }, name)));
-      fields.splice(1, 0, h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel));
+      fields.splice(1, 0, h('div', { class: 'campo' }, h('label', { for: kindId }, 'Tipo de pessoa'), kindSel, unknownHint(person, 'kind', kindSel)));
       const fill = (key) => {
         const values = store.suggestionsFor(key, { squad: inputs.squad.value, cargo: inputs.cargo.value });
         lists[key].replaceChildren(...values.map((v) => h('option', { value: v })));
@@ -639,7 +640,7 @@ function renderPerson(ctx, main, id) {
       ? h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.reactivatePerson(id); announce(`${p.name} reativada`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Reativar')
       : h('button', { type: 'button', class: 'botao secundario', onclick: () => { store.archivePerson(id); announce(`${p.name} arquivada`); showUndo(ctx, `${p.name} arquivada.`); paintAll(); focusEl(cadastro.querySelector('button:last-of-type')); } }, 'Arquivar');
     const dl = h('dl', { class: 'cadastro' },
-      h('dt', {}, 'Tipo de pessoa'), h('dd', {}, personKindName(p.kind)),
+      h('dt', {}, 'Tipo de pessoa'), h('dd', {}, ...withUnknown(p, 'kind', personKindName(p.kind))),
       ...PERSON_FIELDS.flatMap((k) => [h('dt', {}, PERSON_FIELD_NAMES[k]), h('dd', {}, p[k] || '—')]));
     const interview = store.candidateOfPerson(id);
     cadastro.replaceChildren(h('h2', { id: 'pessoa-cadastro' }, 'Cadastro'), dl, interview ? h('p', { class: 'cadastros' }, h('a', { href: candidateHref(interview.id) }, 'Ver a entrevista')) : '', h('div', { class: 'linha-botoes' }, editBtn, toggle));

@@ -3,6 +3,7 @@
 // histórico de anotações com data. Ideia e projeto são a mesma coisa: nasce em Backlog.
 // Releases e sprints são listas cadastradas na própria área Projetos.
 
+import { settleExtras } from './unknown.js';
 import { cleanType } from './annotation-types.js';
 import {
   newId, nowIso, cleanText, isValidId, parseIso, isoOr, MAX_NAME, MAX_TITLE, MAX_CONTENT, LANES, LANE_IDS, DEFAULT_LANE, PEOPLE_HOOKS,
@@ -230,6 +231,8 @@ export function installProjects(Store, StoreError) {
     const changed = Object.keys(next).some((k) => JSON.stringify(next[k]) !== JSON.stringify(cur[k]));
     if (!changed) return { project: cur, duplicate: false };
     next.updatedAt = this.now();
+    Object.assign(next, { extras: settleExtras(cur, next).extras });
+    if (!next.extras) delete next.extras;
     put(this, next);
     ensureMilestones(this, next);
     this.pushUndo(`Alteração desfeita: ${cur.title}`, () => put(this, { ...cur, updatedAt: this.now() }));

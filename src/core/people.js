@@ -4,6 +4,7 @@
 
 import { newId, nowIso, cleanText, isValidId, parseIso, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { settleExtras } from './unknown.js';
 import { cleanGrowth, hasGrowth } from './expectations.js';
 import { cleanAgenda, openTopics } from './agenda.js';
 import { cleanType } from './annotation-types.js';
@@ -19,6 +20,7 @@ export const PERSON_KINDS = [
 ];
 export const DEFAULT_PERSON_KIND = 'team';
 export const personKindName = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[1];
+export const personKindKnown = (v) => { const t = fold(String(v || '')).trim(); return PERSON_KINDS.some((names) => names.some((n) => fold(n) === t)); };
 export const personKindToFile = (id) => (PERSON_KINDS.find(([k]) => k === id) || PERSON_KINDS[0])[2];
 /** Id, nome ou palavra do arquivo (sem diferenciar maiúsculas e acentos); o resto vira Time. */
 export function cleanPersonKind(v) {
@@ -218,6 +220,8 @@ export function installPeople(Store, StoreError) {
     }
     for (const k of PERSON_FIELDS) if (k in fields) next[k] = field(fields[k]);
     if ('kind' in fields) next.kind = cleanPersonKind(fields.kind);
+    Object.assign(next, { extras: settleExtras(cur, next).extras });
+    if (!next.extras) delete next.extras;
     next.updatedAt = this.now();
     // Empresa nova entra na lista de empresas (a mesma de nome igual é reaproveitada).
     if (next.empresa && this.ensureChildren) this.ensureChildren('companies', [next.empresa]);

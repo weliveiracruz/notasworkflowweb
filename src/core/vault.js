@@ -18,8 +18,10 @@
 // o campo "verificacao" mostra que o arquivo mudou fora da ferramenta, e a nota ganha uma
 // data de atualização nova (assim a mesclagem fica com a versão de fora).
 
+import { hash } from './hash.js';
 import { attachmentsText, splitAttachments, withAttachments } from './attachments.js';
 import { textToHtml, htmlToText } from './markup.js';
+import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown } from './unknown.js';
 import { fold } from './search.js';
 import {
   LANES, LANE_IDS, DEFAULT_LANE, isValidId, parseIso, cleanText, cleanTags, MAX_TITLE, MAX_NAME,
@@ -37,20 +39,7 @@ const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
 // ---- utilidades ---------------------------------------------------------------------------
 
-/** Hash curto e estável (cyrb53) em base 36. */
-export function hash(text) {
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-
+export { hash };
 export const nfc = (s) => String(s).normalize('NFC');
 /** Chave para comparar nomes como o macOS e o Windows comparam (sem maiúsculas). */
 export const nameKey = (s) => nfc(s).toLowerCase();
@@ -91,6 +80,9 @@ export function laneFrom(value) {
   return DEFAULT_LANE;
 }
 
+/** O status escrito no arquivo é um dos que esta versão conhece? */
+export const laneKnown = (value) => laneFrom(value) !== DEFAULT_LANE || [DEFAULT_LANE, fold(LANES[0].name), 'a fazer', 'todo'].includes(fold(String(value)).trim());
+
 const laneLabel = (id) => (LANES.find((l) => l.id === id) || LANES[0]).name;
 
 function isoAfter(stored, mtime) {
@@ -120,9 +112,15 @@ export function parseFrontMatter(text) {
   const after = t.indexOf('\n', end + 4);
   const head = t.slice(4, end);
   t = after === -1 ? '' : t.slice(after + 1);
+  let empty = '';
   for (const line of head.split('\n')) {
     const m = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
-    if (!m) continue;
+    if (!m) {
+      // Lista do YAML em várias linhas: "tags:" e, embaixo, "  - a".
+      const li = empty && /^\s*-\s+(.*)$/.exec(line);
+      if (li) meta[empty] = [...(meta[empty] || []), li[1].trim().replace(/^(["'])(.*)\1$/, '$2')];
+      continue;
+    }
     let v = m[2].trim();
     if (v.startsWith('"') || v.startsWith('[')) {
       try {
@@ -136,6 +134,7 @@ export function parseFrontMatter(text) {
     } else if (v.startsWith("'") && v.endsWith("'") && v.length > 1) {
       v = v.slice(1, -1).replace(/''/g, "'");
     }
+    empty = v === '' ? m[1].toLowerCase() : '';
     meta[m[1].toLowerCase()] = v;
   }
   return { meta, body: tail(t.replace(/^\n/, '')), hasMeta: true };
@@ -171,6 +170,12 @@ export function withTasks(text, tasks) {
   return base ? `${base}\n\n${t}` : t;
 }
 
+const NOTE_KEYS = new Set(['id', 'titulo', 'status', 'criada', 'atualizada', 'concluida', 'alterada_por', 'tags', 'vence_em', 'fixada']);
+const NOTE_ENUMS = { status: ['laneId', laneKnown], vence_em: ['dueDate', (v) => cleanDue(v) !== null], fixada: ['pinned', (v) => cleanPinned(v) !== null] };
+const PLACE_KEYS = new Set(['tipo', 'id', 'nome', 'cor', 'criada', 'atualizada']);
+const PLACE_ENUMS = { cor: ['color', (v) => COLOR_RE.test(v)] };
+const PLACE_TEXT = /^Dados d[ao] (?:pasta|caderno) “.*Notas Workflow/;
+
 const fileCache = new WeakMap();
 const fileHashCache = new WeakMap();
 
@@ -201,13 +206,14 @@ export function noteFile(note) {
   if (note.dueDate) lines.push(`vence_em: ${note.dueDate}`);
   if (note.pinned) lines.push(`fixada: ${note.pinned}`);
   lines.push(`verificacao: ${noteCheck(note.title || '', note.laneId, note.notebookId, note.folderId, tags, body, note.dueDate, note.pinned)}`, '---', '');
-  f = `${lines.join('\n')}\n${body}\n`;
+  f = withExtras(`${lines.join('\n')}\n${body}\n`, note);
   fileCache.set(note, f);
   return f;
 }
 
 /** Conteúdo do _pasta.md ou _caderno.md. */
 export function placeFile(kind, item) {
+  const x = item.extras || {};
   const label = kind === 'folder' ? 'pasta' : 'caderno';
   const lines = [
     '---',
@@ -223,8 +229,9 @@ export function placeFile(kind, item) {
     `Dados ${kind === 'folder' ? 'da pasta' : 'do caderno'} “${item.name}” para o Notas Workflow. Não apague este arquivo:`
       + ` para mudar o nome, renomeie ${kind === 'folder' ? 'a pasta' : 'a pasta do caderno'} ou use a ferramenta.`,
     '',
+    ...[x.before, x.after].filter(Boolean).flatMap((t) => [t, '']),
   ];
-  return lines.join('\n');
+  return withExtras(lines.join('\n'), item);
 }
 
 // ---- leitura da pasta -------------------------------------------------------------------------
@@ -237,20 +244,27 @@ export function placeFile(kind, item) {
  * Devolve {data (formato do .json), pathById, vanished}.
  */
 /** Versão do que parseNoteText entende (muda quando a marcação ganha algo novo). */
-const PARSED = 2;
+const PARSED = 3;
 
 /** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
 function parseNoteText(f) {
   // Leitura guardada por uma versão que ainda não conhecia anexos e links: lê de novo só esses arquivos.
-  if (f.parsed && typeof f.parsed === 'object' && f.parsed.meta && Array.isArray(f.parsed.tasks) && (f.parsed.v === PARSED || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) return f.parsed;
+  const old = f.parsed && typeof f.parsed === 'object' && f.parsed.meta && Array.isArray(f.parsed.tasks) ? f.parsed : null;
+  if (old && old.v === PARSED) return old;
   const { meta, body, hasMeta } = parseFrontMatter(f.text);
+  const extras = headExtras(f.text, NOTE_KEYS, NOTE_ENUMS);
+  // O texto já convertido por uma versão anterior serve, se ela já conhecia links e anexos ou não há nenhum.
+  if (old && (old.v === 2 || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) {
+    f.parsed = { v: PARSED, meta, body, hasMeta, content: old.content, tasks: old.tasks, ...(old.attachments ? { attachments: old.attachments } : {}), written: old.written, ...(extras ? { extras } : {}) };
+    return f.parsed;
+  }
   // A seção final "## Tarefas" vira a lista de tarefas; o resto é o conteúdo.
   const split = splitTasks(body);
   const files = splitAttachments(split.text);
   const content = files.text ? textToHtml(files.text).slice(0, MAX_CONTENT) : '';
   const written = withTasks(withAttachments(htmlToText(content), files.attachments), split.tasks);
   // Na maioria dos arquivos gravados pela ferramenta o texto volta igual: não guarda de novo.
-  f.parsed = { v: PARSED, meta, body, hasMeta, content, tasks: split.tasks, ...(files.attachments.length ? { attachments: files.attachments } : {}), written: written === body ? null : written };
+  f.parsed = { v: PARSED, meta, body, hasMeta, content, tasks: split.tasks, ...(files.attachments.length ? { attachments: files.attachments } : {}), written: written === body ? null : written, ...(extras ? { extras } : {}) };
   return f.parsed;
 }
 
@@ -307,7 +321,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     else if (nMarker) kind = 'notebook';
     else kind = hasChildDir.has(d) ? 'folder' : 'notebook';
     const marker = kind === 'folder' ? fMarker : nMarker;
-    const parsed = marker ? parseFrontMatter(marker.text) : { meta: {}, hasMeta: false };
+    const parsed = marker ? parseFrontMatter(marker.text) : { meta: {}, body: '', hasMeta: false };
     const meta = parsed.meta;
     let wanted = meta.id;
     if (reserved(wanted, marker ? nfc(marker.path) : d)) wanted = null;
@@ -318,8 +332,10 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const folderId = kind === 'notebook' && parentInfo && parentInfo.kind === 'folder' ? parentInfo.id : null;
     const created = isoOr(meta.criada, NO_DATE);
     let updated = isoOr(meta.atualizada, created);
-    if (marker && meta.verificacao !== placeCheck(kind, name, color, folderId)) updated = isoAfter(updated, marker.mtime);
     const item = { id, name, color, createdAt: created, updatedAt: updated };
+    const found = marker ? { ...headExtras(marker.text, PLACE_KEYS, PLACE_ENUMS), ...bodyExtras(parsed.body, PLACE_TEXT) } : {};
+    const other = attachExtras(item, found, meta, (x) => placeFile(kind, x));
+    if (marker && (other || meta.verificacao !== placeCheck(kind, name, color, folderId))) { updated = isoAfter(updated, marker.mtime); item.updatedAt = updated; }
     if (kind === 'folder') folders.push(item); else notebooks.push({ ...item, folderId });
     dirInfo.set(d, { kind, id, folderId });
     pathById.set(id, d);
@@ -364,6 +380,10 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       parsed.editedAt = where;
       parsed.edited = edited;
     }
+    const item = {
+      id, title, content, tags, tasks, dueDate, pinned, laneId, notebookId, folderId, createdAt: created, updatedAt: updated, completedAt: null, updatedBy: '',
+    };
+    if (parsed.extras || meta.verificacao_extras) edited = attachExtras(item, parsed.extras, meta, noteFile) || edited;
     if (edited) updated = isoAfter(updated, f.mtime);
     const completedAt = laneId === 'done' ? isoOr(meta.concluida, updated) : null;
     notes.push({
@@ -371,12 +391,13 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       notebookId, folderId, createdAt: created, updatedAt: updated, completedAt,
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
       ...(parsed.attachments ? { attachments: parsed.attachments } : {}),
+      ...(item.extras ? { extras: item.extras } : {}),
     });
     pathById.set(id, p);
   }
 
   // Ordem das listas, Lixeira e marcas de exclusão.
-  const ctl = control && typeof control === 'object' ? control : {};
+  const { ctl, unknown } = splitControl(control, ['app', 'ordenadaEm', 'ordem', 'excluidas', 'lixeira'], { app: ['name', 'version', 'device'], ordenadaEm: ['folders', 'notebooks', 'notes'], ordem: ['pastas', 'cadernos', 'notas'] });
   const order = ctl.ordem && typeof ctl.ordem === 'object' ? ctl.ordem : {};
   const sortBy = (list, ids) => {
     if (!Array.isArray(ids) || !ids.length) return list;
@@ -414,6 +435,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     notes: sortBy(notes, order.notas),
     deleted,
     trash,
+    unknown: areaUnknown(VAULT_DIR, unknown),
   };
   return { data, pathById, vanished };
 }
@@ -524,7 +546,7 @@ export function buildLayout(snap, prevPathById = new Map()) {
   };
   // Sem o nome do computador: senão o arquivo mudaria só por gravar em outra máquina.
   control.app = { name: control.app.name || 'notas-workflow-web', version: control.app.version || '' };
-  files.set(CONTROL_FILE, `${JSON.stringify(control, null, 1)}\n`);
+  files.set(CONTROL_FILE, `${JSON.stringify(joinControl(control, (snap.unknown || {})[VAULT_DIR]), null, 1)}\n`);
   for (const [p, text] of files) if (!hashes.has(p)) hashes.set(p, hash(text));
   return { files, hashes, dirs, pathById };
 }

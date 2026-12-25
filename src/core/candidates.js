@@ -4,6 +4,7 @@
 
 import { newId, cleanText, isValidId, isoOr, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
+import { settleExtras } from './unknown.js';
 
 /** Etapas: [id, nome na tela, palavra no .md]. */
 export const STAGES = [
@@ -16,11 +17,12 @@ export const STAGES = [
 ];
 export const stageName = (id) => (STAGES.find(([k]) => k === id) || STAGES[0])[1];
 export const stageToFile = (id) => (STAGES.find(([k]) => k === id) || STAGES[0])[2];
-export function cleanStage(v) {
+function findStage(v) {
   const t = fold(String(v || '')).trim().replace(/[\s_]+/g, '-');
-  const hit = STAGES.find(([k, name, file]) => k === t || file === t || fold(name).replace(/\s+/g, '-') === t);
-  return hit ? hit[0] : 'contact';
+  return STAGES.find(([k, name, file]) => k === t || file === t || fold(name).replace(/\s+/g, '-') === t);
 }
+export const stageKnown = (v) => Boolean(findStage(v));
+export const cleanStage = (v) => (findStage(v) || ['contact'])[0];
 export const NO_VALUE = '__sem-valor__';
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
@@ -175,10 +177,10 @@ export function installCandidates(Store, StoreError) {
         created = true;
       } else if (person.archivedAt) { reactivated = person; person = this.reactivatePerson(person.id); }
     }
-    const candidate = put(this, { ...cur, stage, stageAt: this.now(), personId: person ? person.id : cur.personId });
+    const candidate = put(this, settleExtras(cur, { ...cur, stage, stageAt: this.now(), personId: person ? person.id : cur.personId }));
     this.pushUndo(`${cur.name}: ${stageName(cur.stage)}`, () => {
       const now = this.getCandidate(id);
-      if (now) put(this, { ...now, stage: cur.stage, stageAt: cur.stageAt, personId: cur.personId });
+      if (now) put(this, { ...now, stage: cur.stage, stageAt: cur.stageAt, personId: cur.personId, ...(cur.extras ? { extras: cur.extras } : {}) });
       if (reactivated && this.getPerson(reactivated.id)) this.archivePersonQuiet(reactivated);
       // A pessoa criada agora sai do Time; se já ganhou anotações ou assuntos, fica, para nada se perder.
       const p = created ? this.getPerson(person.id) : null;

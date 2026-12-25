@@ -6,6 +6,7 @@
 import { newId, cleanText, isValidId, isoOr, MAX_TASK, PEOPLE_HOOKS } from './model.js';
 import { hash } from './vault.js';
 import { fold } from './search.js';
+import { lineTail, attachLine } from './unknown.js';
 
 export const EXPECTATIONS_FILE = '_expectativas.md';
 const MAX_PER_LEVEL = 200;
@@ -35,12 +36,14 @@ export function cleanGrowth(raw) {
     if (!isValidId(id) || !g || typeof g !== 'object') continue;
     const state = cleanState(g.state);
     const examples = Array.isArray(g.examples) ? [...new Set(g.examples.filter(isValidId))] : [];
-    if (state || examples.length) out[id] = { state, examples };
+    // Situação que esta versão não conhece: fica escrita como veio até outra ser escolhida.
+    const raw = state ? '' : cleanText(typeof g.raw === 'string' && g.raw ? g.raw : typeof g.state === 'string' ? g.state : '', 100);
+    if (state || examples.length || raw) out[id] = { state, examples, ...(raw ? { raw } : {}) };
   }
   return out;
 }
 export const hasGrowth = (g) => Boolean(g && Object.keys(g).length);
-const rows = (g) => Object.keys(g).sort().map((id) => [id, (GROWTH_STATES.find(([k]) => k === g[id].state) || [])[2] || '', ...g[id].examples]);
+const rows = (g) => Object.keys(g).sort().map((id) => [id, (GROWTH_STATES.find(([k]) => k === g[id].state) || [])[2] || g[id].raw || '', ...g[id].examples]);
 /** Linha do cabeçalho do _pessoa.md: [["id", "atende", "anotação", …], …]. */
 export const growthToFile = (g) => JSON.stringify(rows(g));
 export const growthFromFile = (v) => (Array.isArray(v) ? cleanGrowth(Object.fromEntries(v.filter(Array.isArray).map(([id, state, ...examples]) => [String(id), { state, examples }]))) : {});
@@ -78,7 +81,7 @@ export function expectationsFile(snap) {
       if (!here.length) continue;
       const level = levels.get(lid);
       lines.push(`### ${level ? level.name : 'Nível excluído'} <!-- id: ${lid} -->`, '');
-      here.forEach((e, i) => lines.push(`- ${e.text} <!-- id: ${e.id}; atualizado: ${e.updatedAt}; criado: ${e.createdAt}; verificacao: ${check(e.text, i)} -->`));
+      here.forEach((e, i) => lines.push(`- ${e.text} <!-- id: ${e.id}; atualizado: ${e.updatedAt}; criado: ${e.createdAt}; verificacao: ${check(e.text, i)}${lineTail(e)} -->`));
       lines.push('');
     }
   }
@@ -98,7 +101,7 @@ export function readExpectationsFile(f, { cargos = [], levels = [], prev = null,
     const m = /<!--([\s\S]*?)-->\s*$/.exec(s);
     const meta = {};
     if (m) for (const part of m[1].split(';')) { const k = part.indexOf(':'); if (k > 0) meta[part.slice(0, k).trim()] = part.slice(k + 1).trim(); }
-    return { name: text(m ? s.slice(0, m.index) : s), meta, has: Boolean(m) };
+    return { name: text(m ? s.slice(0, m.index) : s), meta, has: Boolean(m), comment: m ? m[1] : '' };
   };
   const find = (p, all) => (isValidId(p.meta.id) ? p.meta.id : (all.find((x) => same(x.name, p.name)) || {}).id || null);
   for (const raw of String(f.text).replace(/\r\n?/g, '\n').split('\n')) {
@@ -112,9 +115,11 @@ export function readExpectationsFile(f, { cargos = [], levels = [], prev = null,
     while (ids.has(id)) id = `ex-${hash(id)}`;
     ids.add(id);
     let updatedAt = isoOr(p.meta.atualizado, fileTime);
+    const item = { id };
+    const other = attachLine(item, p.comment, p.meta);
     if (!p.has) updatedAt = fileTime;
-    else if (p.meta.verificacao !== check(p.name, i)) updatedAt = new Date(Math.max(Date.parse(updatedAt) + 1, Number(f.mtime) || 0)).toISOString();
-    list.push({ id, cargoId, levelId, text: p.name, order: i, createdAt: isoOr(p.meta.criado, updatedAt), updatedAt });
+    else if (other || p.meta.verificacao !== check(p.name, i)) updatedAt = new Date(Math.max(Date.parse(updatedAt) + 1, Number(f.mtime) || 0)).toISOString();
+    list.push({ ...item, cargoId, levelId, text: p.name, order: i, createdAt: isoOr(p.meta.criado, updatedAt), updatedAt });
     i += 1;
   }
   const gone = prev ? [...prev].filter((id) => !ids.has(id)) : [];
@@ -250,8 +255,8 @@ export function installExpectations(Store, StoreError) {
   P.setGrowthState = function setGrowthState(personId, id, state) {
     const before = growthNow(this, personId, id);
     if ((before.state || '') === state) return;
-    putGrowth(this, personId, id, { ...before, state });
-    this.pushUndo(`Situação voltou para ${growthName(before.state)}`, () => putGrowth(this, personId, id, { ...growthNow(this, personId, id), state: before.state }));
+    putGrowth(this, personId, id, { ...before, state, raw: '' });
+    this.pushUndo(`Situação voltou para ${growthName(before.state)}`, () => putGrowth(this, personId, id, { ...growthNow(this, personId, id), state: before.state, raw: before.raw }));
   };
   P.setGrowthExamples = function setGrowthExamples(personId, id, examples) {
     const before = growthNow(this, personId, id);
