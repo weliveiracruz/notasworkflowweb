@@ -38,7 +38,7 @@ async function folder(page) {
 test('FUN-DES-01 editar pela tela mantém campos, valores e seções; o valor aparece ligado ao campo', async ({ page }) => {
   await folder(page);
   edit('notas/Ata.md', (t) => add('cliente: "Cartões"')(t).replace(/^status: .*$/m, 'status: Em revisão'));
-  edit('pessoas/Ana Souza/_pessoa.md', (t) => `${add('aniversario: 10/03')(t).replace('tipo_pessoa: mentor', 'tipo_pessoa: fornecedor')}\n## Metas\n\n- certificação\n`);
+  edit('pessoas/Ana Souza/_pessoa.md', (t) => `${add('hobby: 10/03')(t).replace('tipo_pessoa: mentor', 'tipo_pessoa: fornecedor')}\n## Metas\n\n- certificação\n`);
   edit('projetos/Portal/_projeto.md', (t) => add('orcamento: 10')(t).replace(/^prioridade: .*$/m, 'prioridade: <b>urgente</b>'));
   edit('candidatos/Bia Lima.md', (t) => add('origem: indicação')(t).replace(/^etapa: .*$/m, 'etapa: teste-pratico'));
   await openApp(page);
@@ -80,7 +80,7 @@ test('FUN-DES-01 editar pela tela mantém campos, valores e seções; o valor ap
   await flushSave(page);
 
   expect(read('notas/Ata.md')).toMatch(/^status: Em revisão$[\s\S]*^cliente: "Cartões"$[\s\S]*texto mudado/m);
-  expect(read('pessoas/Ana Souza/_pessoa.md')).toMatch(/^papel: "Tech Lead"$[\s\S]*^tipo_pessoa: fornecedor$[\s\S]*^aniversario: 10\/03$[\s\S]*## Metas\n\n- certificação/m);
+  expect(read('pessoas/Ana Souza/_pessoa.md')).toMatch(/^papel: "Tech Lead"$[\s\S]*^tipo_pessoa: fornecedor$[\s\S]*^hobby: 10\/03$[\s\S]*## Metas\n\n- certificação/m);
   expect(read('projetos/Portal/_projeto.md')).toMatch(/^prioridade: alta$[\s\S]*^esforco: baixo$[\s\S]*^orcamento: 10$/m);
   expect(read('candidatos/Bia Lima.md')).toMatch(/^etapa: teste-pratico$[\s\S]*^origem: indicação$/m);
 });

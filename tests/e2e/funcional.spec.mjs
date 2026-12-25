@@ -720,7 +720,7 @@ test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota,
   await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
   await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
   // As raias ficam uma embaixo da outra
-  const boxes = await page.locator('section.coluna:not(.coluna-vencimentos)').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  const boxes = await page.locator('.board section.coluna').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
   expect(boxes).toEqual([...boxes].sort((x, y) => x - y));
   expect(new Set(boxes).size).toBe(4);
   await page.goto('/#/notas?status=todo');
@@ -1526,7 +1526,7 @@ test('FUN-VC-02 vencimento escrito nas tabelas da Home, de Notas e da Busca', as
     { title: 'Feita', dueDate: dayFromToday(-10), laneId: 'done' }, { title: 'Sem data' },
   ] });
   await openApp(page);
-  const line = (title) => page.locator('section.coluna:not(.coluna-vencimentos)').getByRole('row', { name: new RegExp(`^${title}`) }).locator('.cartao-vencimento');
+  const line = (title) => page.locator('.board section.coluna').getByRole('row', { name: new RegExp(`^${title}`) }).locator('.cartao-vencimento');
   await expect(line('Atrasada')).toHaveText(`Atrasada há 3 dias (venceu em ${br(dayFromToday(-3))})`);
   await expect(line('Hoje')).toHaveText(`Vence hoje (${br(dayFromToday(0))})`);
   await expect(line('Daqui a 5')).toHaveText(`Vence em 5 dias (${br(dayFromToday(5))})`);

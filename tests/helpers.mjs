@@ -11,7 +11,7 @@ export const DATA_FILE = path.join(DATA_DIR, 'notas-workflow-web.json');
 
 export function resetData() {
   mkdirSync(DATA_DIR, { recursive: true });
-  for (const f of readdirSync(DATA_DIR)) rmSync(path.join(DATA_DIR, f), { force: true, recursive: true });
+  for (const f of readdirSync(DATA_DIR)) rmSync(path.join(DATA_DIR, f), { force: true, recursive: true, maxRetries: 10, retryDelay: 50 }); // o servidor pode estar terminando de gravar
 }
 
 const iso = (d) => new Date(d).toISOString();
