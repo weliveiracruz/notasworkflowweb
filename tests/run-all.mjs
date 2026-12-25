@@ -54,6 +54,7 @@ const pw = (file) => () => {
   };
   for (const s of j.suites || []) walk(s);
   Object.defineProperty(j, 'details', { value: details.slice(0, 12).join('\n'), enumerable: false });
+  if (process.env.CI && flaky) process.stdout.write(`Instável:\n${j.details}\n`);
   if (process.env.CI && flaky) return { passed: j.stats.expected + flaky, failed: j.stats.unexpected, skipped: j.stats.skipped, note: `${flaky} ${flaky === 1 ? 'teste passou' : 'testes passaram'} só na segunda tentativa` };
   const out = { passed: j.stats.expected, failed: j.stats.unexpected + flaky, skipped: j.stats.skipped };
   if (out.failed) Object.defineProperty(out, 'details', { value: j.details, enumerable: false });
