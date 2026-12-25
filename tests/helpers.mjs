@@ -11,7 +11,16 @@ export const DATA_FILE = path.join(DATA_DIR, 'notas-workflow-web.json');
 
 export function resetData() {
   mkdirSync(DATA_DIR, { recursive: true });
-  for (const f of readdirSync(DATA_DIR)) rmSync(path.join(DATA_DIR, f), { force: true, recursive: true });
+  // O servidor pode estar terminando de gravar o teste anterior: um arquivo novo aparece no meio da limpeza.
+  for (let i = 0; ; i += 1) {
+    try {
+      for (const f of readdirSync(DATA_DIR)) rmSync(path.join(DATA_DIR, f), { force: true, recursive: true });
+      return;
+    } catch (e) {
+      if (i >= 40 || !['ENOTEMPTY', 'EBUSY', 'EPERM'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
 
 const iso = (d) => new Date(d).toISOString();

@@ -5,7 +5,7 @@ import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
   MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue, cleanPinned, pinnedNotes, MAX_PINNED,
 } from './model.js';
-import { settleExtras } from './unknown.js';
+import { settleExtras, versionOf } from './unknown.js';
 import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
@@ -623,7 +623,7 @@ export class NotesStore {
   snapshot() {
     return {
       format: 'notas-workflow',
-      version: this.data.version || 1,
+      version: Math.max(this.data.version || 1, versionOf(this.data)),
       app: { name: 'notas-workflow-web', version: APP_VERSION },
       ...(this.data.unknown ? { unknown: this.data.unknown } : {}),
       savedAt: this.now(),

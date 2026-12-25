@@ -72,6 +72,8 @@ Antes de gravar, e a cada 15 s com a janela visível ou ao voltar o foco, a data
 4. Um campo novo sai da lista de desconhecidos ao entrar na lista de campos do tipo (`NOTE_KEYS`, `PERSON_KEYS`…) e em `ITEM_KEYS`; `extras.json` devolve o que uma versão anterior guardou em JSON.
 5. Todo campo novo vem com um teste de ida e volta pela versão anterior (casos DES).
 
+O primeiro campo por estas regras é `aniversario` (25/12/2026): está em `ADDED`, e a pasta `pessoas` só passa ao formato 2 quando alguém tem a data (`versionOf`).
+
 Abrir não regrava: `VaultStorage.untouched` compara o que seria escrito com o que a leitura daria. Se o item não mudou, o arquivo fica como está. A exceção é o arquivo editado fora da ferramenta, que ganha data e verificação novas, como antes.
 
 ### 2.5 Pessoas

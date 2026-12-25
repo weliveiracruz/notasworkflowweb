@@ -14,9 +14,10 @@
 
 import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
-import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign } from './unknown.js';
+import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign, versionOf } from './unknown.js';
 import { isValidId, parseIso, MAX_CONTENT } from './model.js';
 import { isDay, sanitizePerson, sanitizeAnnotation, personKindToFile, personKindKnown, DEFAULT_PERSON_KIND } from './people.js';
+import { cleanBirthday } from './birthdays.js';
 import { growthToFile, growthFromFile, growthCheck, hasGrowth, expectationsFile, readExpectationsFile, EXPECTATIONS_FILE } from './expectations.js';
 import { agendaText, parseAgenda, agendaCheck } from './agenda.js';
 import { typesFile, readTypesFile, TYPES_FILE } from './annotation-types.js';
@@ -33,8 +34,8 @@ const split = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? ['', p] :
 const isoOr = (v, fallback) => { const t = parseIso(typeof v === 'string' ? v.trim() : v); return t === null ? fallback : new Date(t).toISOString(); };
 const isoAfter = (stored, mtime) => new Date(Math.max((parseIso(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
 
-const PERSON_KEYS = new Set(['tipo', 'id', 'nome', 'tipo_pessoa', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'cadernos', 'expectativas', 'arquivada', 'criada', 'atualizada']);
-const PERSON_ENUMS = { tipo_pessoa: ['kind', personKindKnown] };
+const PERSON_KEYS = new Set(['tipo', 'id', 'nome', 'tipo_pessoa', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'cadernos', 'expectativas', 'arquivada', 'criada', 'atualizada', 'aniversario']);
+const PERSON_ENUMS = { tipo_pessoa: ['kind', personKindKnown], aniversario: ['birthday', (v) => cleanBirthday(v) !== ''] };
 const PERSON_TEXT = /^Cadastro de “.*Notas Workflow/;
 const AGENDA_SECTION = /^##\s+pr[oó]xima conversa\s*$/i;
 const NOTE_KEYS = new Set(['tipo', 'id', 'pessoa', 'data', 'tipo_anotacao', 'criada', 'atualizada', 'alterada_por']);
@@ -70,6 +71,7 @@ export function personFile(p) {
     `papel: ${q(p.papel)}`,
     `squad: ${q(p.squad)}`,
     `empresa: ${q(p.empresa)}`,
+    ...(p.birthday ? [`aniversario: ${p.birthday}`] : []), // fora de "verificacao": ver ADDED em unknown.js
     `cadernos: ${JSON.stringify(p.notebookIds)}`,
     ...(hasGrowth(p.growth) ? [`expectativas: ${growthToFile(p.growth)}`] : []),
     `arquivada: ${p.archivedAt || '""'}`,
@@ -177,7 +179,7 @@ export function buildPeopleLayout(snap, prev = new Map()) {
     files.set(name, withForeign(files.get(name), list));
     hashes.set(name, hash(files.get(name)));
   }
-  const control = joinControl({ formato: 'notas-workflow-pessoas', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown);
+  const control = joinControl({ formato: 'notas-workflow-pessoas', versao: versionOf(snap), excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown);
   files.set(PEOPLE_CONTROL, `${JSON.stringify(control, null, 1)}\n`);
   hashes.set(PEOPLE_CONTROL, hash(files.get(PEOPLE_CONTROL)));
   return { files, hashes, dirs, pathById };
@@ -221,6 +223,7 @@ export function readPeople({ files, dirs = [], control = null, prev = null, now 
       empresa: meta.empresa || '',
       notebookIds: Array.isArray(meta.cadernos) ? meta.cadernos : [],
       archivedAt: meta.arquivada ? meta.arquivada : null,
+      birthday: meta.aniversario,
       growth: growthFromFile(meta.expectativas),
       agenda: parseAgenda(body, marker ? new Date(Number(marker.mtime) || now).toISOString().slice(0, 10) : ''),
       createdAt: isoOr(meta.criada, NO_DATE),

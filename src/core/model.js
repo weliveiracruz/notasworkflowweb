@@ -5,7 +5,7 @@
 import { cleanUnknown, dataVersions, hoist, keepExtras, splitControl, trashItem, DELETED_KINDS, TRASH_KINDS } from './unknown.js';
 
 export const FORMAT = 'notas-workflow';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 /** O que um arquivo JSON tem além das listas. */
 const SRC_KEYS = new Set(['app', 'savedAt', 'journal', 'unknown']);
 export const APP_NAME = 'notas-workflow-web';
@@ -315,7 +315,7 @@ export const PEOPLE_HOOKS = {};
 export const OTHER_AREAS = new Set(['templates-changed', 'annotation-types-changed', 'expectations-changed', 'candidates-changed']);
 
 export function emptyData() {
-  return { format: FORMAT, version: FORMAT_VERSION, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], annotationTypes: [], projectNoteTypes: [], expectations: [], candidates: [], candidateProfiles: [], releases: [], sprints: [], templates: [], deleted: [], trash: [], orderedAt: {} };
+  return { format: FORMAT, version: 1, folders: [], notebooks: [], notes: [], people: [], annotations: [], squads: [], roles: [], cargos: [], levels: [], companies: [], projects: [], projectNotes: [], annotationTypes: [], projectNoteTypes: [], expectations: [], candidates: [], candidateProfiles: [], releases: [], sprints: [], templates: [], deleted: [], trash: [], orderedAt: {} };
 }
 
 function sanitizeFolder(raw, now) {

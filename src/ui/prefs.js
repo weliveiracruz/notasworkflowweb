@@ -31,6 +31,7 @@ export const DEFAULTS = {
   openLanes: { todo: true, inprogress: true, blocked: true, done: false },
   noteSort: 'manual', // ordem das notas nas raias da Home e de Notas
   notesTreeOpen: [], // pastas abertas na árvore da tela Notas
+  birthdaysDismissed: [], // lembretes de aniversário descartados neste computador
   filter: { kind: 'all', id: null },
   lastLane: 'todo',
   lastPlace: { notebookId: null, folderId: null },

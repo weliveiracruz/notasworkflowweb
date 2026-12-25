@@ -18,7 +18,14 @@
 import { hash } from './hash.js';
 
 /** Formato dos dados que esta versão entende (o "versao" do _controle.json). */
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
+
+/**
+ * Campos criados depois que a fórmula de "verificacao" foi congelada (25/12/2026): conhecidos aqui,
+ * mas conferidos pelo texto da linha, em verificacao_extras, como as versões anteriores os veem.
+ */
+const ADDED = new Set(['aniversario']);
+const fieldOf = (line) => { const m = FIELD_RE.exec(line); return m ? m[1].toLowerCase() : ''; };
 
 const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
 const isObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
@@ -60,6 +67,7 @@ export function headExtras(text, known, enums = {}) {
   const end = src.indexOf('\n---', 3);
   if (end === -1) return null;
   const head = [];
+  const all = []; // o que conta em verificacao_extras, na ordem do arquivo
   const values = [];
   let json = null;
   let open = false; // a linha anterior é de um campo desconhecido: as recuadas são dele
@@ -67,14 +75,16 @@ export function headExtras(text, known, enums = {}) {
     const m = FIELD_RE.exec(line);
     if (!m) {
       if (!line.trim()) continue;
-      if (/^\s|^-\s/.test(line)) { if (open) head[head.length - 1] += `\n${line}`; continue; }
+      if (/^\s|^-\s/.test(line)) { if (open) { head[head.length - 1] += `\n${line}`; all[all.length - 1] += `\n${line}`; } continue; }
       head.push(line);
+      all.push(line);
       open = false;
       continue;
     }
     const key = m[1].toLowerCase();
     open = !known.has(key) && !COMMON.has(key);
-    if (open) { head.push(line); continue; }
+    if (open) { head.push(line); all.push(line); continue; }
+    if (ADDED.has(key)) all.push(line);
     if (key === 'outros_dados') { try { const v = JSON.parse(m[2]); if (isObj(v)) json = v; } catch { /* escrito errado à mão */ } }
     const e = enums[key];
     if (!e) continue;
@@ -82,8 +92,8 @@ export function headExtras(text, known, enums = {}) {
     const plain = raw.replace(/^(["'])(.*)\1$/, '$2').trim();
     if (plain && !e[1](plain)) values.push({ f: key, k: e[0], raw });
   }
-  if (!head.length && !values.length && !json) return null;
-  return { ...(head.length ? { head } : {}), ...(values.length ? { values } : {}), ...(json ? { json } : {}) };
+  if (!all.length && !values.length && !json) return null;
+  return { ...(head.length ? { head } : {}), ...(values.length ? { values } : {}), ...(json ? { json } : {}), ...(all.length !== head.length ? { all } : {}) };
 }
 
 /** Verificação do que é desconhecido: só o texto, sem entender os campos. */
@@ -91,7 +101,7 @@ export function extrasHash(x) {
   // O texto do corpo conta inteiro: a seção conhecida no meio dele pode aparecer e sumir.
   const body = [x.before, x.after].filter(Boolean).join('\n\n');
   const parts = [
-    ...(x.values || []).map((v) => `${v.f}: ${v.raw}`).sort(), ...(x.head || []),
+    ...(x.values || []).filter((v) => !ADDED.has(v.f)).map((v) => `${v.f}: ${v.raw}`).sort(), ...(x.head || []),
     ...(x.json ? [JSON.stringify(x.json)] : []), ...(body ? [`corpo\u0002${body}`] : []),
   ];
   return parts.length ? hash(parts.join('\u0001')) : '';
@@ -107,22 +117,23 @@ const headLines = (text) => text.slice(4, text.indexOf('\n---', 3)).split('\n');
 export function attachExtras(item, found, meta, file) {
   const x = cleanExtras(found);
   const said = typeof meta.verificacao_extras === 'string' ? meta.verificacao_extras : '';
-  if (!x) return Boolean(said);
+  const now = extrasHash({ ...x, head: (found && found.all) || (x && x.head) });
+  if (!x) return said !== now;
   if (x.values) {
     // O que a ferramenta escreveria no lugar: enquanto o campo continuar assim, vale o texto original.
     const lines = headLines(file({ ...item }));
     x.values = x.values.map((v) => ({ ...v, as: lineValue(lines, v.f) }));
   }
   item.extras = x;
-  return said !== extrasHash(x);
+  return said !== now;
 }
 
 /** O arquivo com o que era desconhecido de volta no cabeçalho, antes da verificação. */
 export function withExtras(text, item) {
-  const x = item.extras;
-  if (!x || !(x.head || x.values || x.json || x.before || x.after)) return text;
+  const x = item.extras || {};
   const end = text.indexOf('\n---', 3);
   const lines = headLines(text);
+  if (!(x.head || x.values || x.json || x.before || x.after) && !lines.some((l) => ADDED.has(fieldOf(l)))) return text;
   const add = [];
   const values = [];
   for (const v of x.values || []) {
@@ -134,9 +145,9 @@ export function withExtras(text, item) {
   }
   add.push(...(x.head || []));
   if (x.json) add.push(`outros_dados: ${JSON.stringify(x.json)}`);
-  const h = extrasHash({ ...x, values });
   const at = lines.findIndex((l) => l.startsWith('verificacao:'));
   lines.splice(at, 0, ...add);
+  const h = extrasHash({ ...x, values, head: [...lines.filter((l) => ADDED.has(fieldOf(l))), ...(x.head || [])] });
   if (h) lines.splice(at + add.length + 1, 0, `verificacao_extras: ${h}`);
   return `---\n${lines.join('\n')}${text.slice(end)}`;
 }
@@ -153,7 +164,7 @@ export function unknownValue(item, key) {
 export function settleExtras(prev, next) {
   const x = next.extras;
   if (!x || !(x.values || x.json)) return next;
-  const changed = (k) => k in prev && JSON.stringify(prev[k]) !== JSON.stringify(next[k]);
+  const changed = (k) => JSON.stringify(prev[k]) !== JSON.stringify(next[k]);
   const values = (x.values || []).filter((v) => !changed(v.k));
   const json = x.json ? Object.fromEntries(Object.entries(x.json).filter(([k]) => !changed(k))) : undefined;
   if (values.length === (x.values || []).length && (!json || Object.keys(json).length === Object.keys(x.json).length)) return next;
@@ -313,7 +324,7 @@ export function splitControl(control, known, sub = {}) {
     const odd = control[k].filter(foreignKind(kinds));
     if (odd.length) { u[name] = odd; ctl[k] = control[k].filter((t) => !odd.includes(t)); }
   }
-  if (intOr(control.versao, 1) > DATA_VERSION) u.versao = control.versao;
+  if (intOr(control.versao, 1) > 1) u.versao = control.versao;
   if (intOr(control.versao_minima, 1) > DATA_VERSION) u.minimo = control.versao_minima;
   return { ctl, unknown: Object.keys(u).length ? u : null };
 }
@@ -344,6 +355,9 @@ export function cleanUnknown(raw) {
   return Object.keys(out).length ? out : null;
 }
 
+/** O formato que estes dados pedem: 2 com algum aniversário; senão 1, e os arquivos não mudam. */
+export const versionOf = (data) => ((data.people || []).some((p) => p.birthday) ? 2 : 1);
+
 /** O maior formato e o mínimo exigido que as pastas dizem ter. */
 export function dataVersions(data) {
   const all = Object.values(data.unknown || {});
@@ -357,7 +371,7 @@ const ITEM_KEYS = {
   folders: ['name', 'color'],
   notebooks: ['name', 'color', 'folderId'],
   notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments'],
-  people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth'],
+  people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth', 'birthday'],
   annotations: ['personId', 'date', 'type', 'content', 'updatedBy'],
   projects: ['title', 'description', 'laneId', 'priority', 'effort', 'impact', 'release', 'sprint', 'squads', 'notebookIds', 'archivedAt', 'doneAt'],
   projectNotes: ['projectId', 'date', 'type', 'content', 'updatedBy'],

@@ -65,7 +65,7 @@ test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome;
   await dialog(page).getByLabel('Cargo').fill('Engenheira de software');
   await dialog(page).getByRole('button', { name: 'Salvar' }).focus();
   await page.keyboard.press('Enter');
-  await expect(dialog(page).locator('.erro-campo')).toHaveText(/Digite o nome da pessoa/);
+  await expect(dialog(page).locator('.erro-campo:not([hidden])')).toHaveText(/Digite o nome da pessoa/);
   await expect(dialog(page).getByLabel('Cargo')).toHaveValue('Engenheira de software');
   await expect(dialog(page).getByLabel('Nome', { exact: false })).toBeFocused();
   await dialog(page).getByLabel('Nome', { exact: false }).fill('Bruno Lima');
@@ -79,7 +79,7 @@ test('FUN-PES-01 menu em todas as telas; cadastro só com o nome; erro sem nome;
   expect(await names(page)).toEqual(['Ana Souza', 'Bruno Lima']);
   await expect(page.locator('.tabela-pessoas caption')).toHaveText('Pessoas ativas, 2');
   const heads = await page.locator('.tabela-pessoas thead th').allTextContents();
-  expect(heads).toEqual(['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Cadernos', 'Ações']);
+  expect(heads).toEqual(['Nome', 'Tipo', 'Cargo', 'Nível', 'Papel', 'Squad', 'Empresa', 'Aniversário', 'Cadernos', 'Ações']);
 
   // Nome repetido: salva e avisa.
   await newPerson(page, { Nome: 'ana souza' });
@@ -114,7 +114,7 @@ test('FUN-PES-02 alterar mantém anotações e cadernos; arquivar, desfazer, arq
   await fillPerson(page, { 'Nome': 'Ana Souza', 'Cargo': 'Engenheira', 'Nível': 'Sênior', 'Papel': 'QA', 'Squad': 'Pesquisa' });
   await expect(page.locator('.tabela-pessoas a', { hasText: 'Ana Souza' })).toBeFocused();
   const row = page.locator('.tabela-pessoas tbody tr', { hasText: 'Ana Souza' });
-  await expect(row.locator('td')).toHaveText(['Time', 'Engenheira', 'Sênior', 'QA', 'Pesquisa', '', '1', /Alterar/]);
+  await expect(row.locator('td')).toHaveText(['Time', 'Engenheira', 'Sênior', 'QA', 'Pesquisa', '', '—', '1', /Alterar/]);
   const kept = await page.evaluate((id) => ({ nb: window.__nww.store.getPerson(id).notebookIds, an: window.__nww.store.annotationsOf(id).length }), ana);
   expect(kept).toEqual({ nb: ['nb1'], an: 1 });
 
