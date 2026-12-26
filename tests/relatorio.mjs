@@ -7,7 +7,8 @@
 //  causas: {teste: {causa, de: 'programa' | 'teste' | 'máquina', correcao}},
 //  retirados: {teste: motivo}, alterados: {teste: motivo}, naoTestado: [texto]}
 //
-// Uso: node tests/relatorio.mjs   (refaz o .md da alteração atual)
+// Uso: node tests/relatorio.mjs                    (refaz o .md da alteração atual)
+//      node tests/relatorio.mjs --rodada '<json>'  (anota uma rodada do GitHub, da linha RODADA do log)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,12 @@ export function reportMd(r, tests = { added: [], gone: [], changed: [] }) {
   return out.join('\n');
 }
 
+/** O relatório com mais uma rodada, na ordem do início; a mesma rodada não entra duas vezes. */
+export function withRound(r, round) {
+  const others = (r.rodadas || []).filter((x) => x.inicio !== round.inicio);
+  return { ...r, rodadas: [...others, round].sort((a, b) => (a.inicio < b.inicio ? -1 : 1)) };
+}
+
 /** Resultado de uma suíte do Playwright: {falhas: [{teste, erro}], instaveis: [teste]}. */
 export function playwrightResults(json) {
   const falhas = [];
@@ -102,6 +109,7 @@ export function startRound(onde) {
     const i = now.rodadas.findIndex((x) => x.inicio === inicio);
     if (i === -1) return;
     now.rodadas[i] = { ...now.rodadas[i], fim: new Date().toISOString(), completa: true, ...result };
+    if (process.env.CI) console.log(`RODADA ${JSON.stringify(now.rodadas[i])}`);
     save(file, now, (gather() || g).tests);
   };
 }
@@ -109,6 +117,7 @@ export function startRound(onde) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const g = gather();
   if (!g || !g.file) { console.log('Nenhum relatório nesta alteração.'); process.exit(1); }
-  save(g.file, g.report, g.tests);
+  const at = process.argv.indexOf('--rodada');
+  save(g.file, at === -1 ? g.report : withRound(g.report, JSON.parse(process.argv[at + 1])), g.tests);
   console.log(g.file.replace(/\.json$/, '.md'));
 }

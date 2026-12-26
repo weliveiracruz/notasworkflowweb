@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listTests, compareTests, check, approved, isCode } from '../regressao.mjs';
-import { reportMd, playwrightResults, unitFailures } from '../relatorio.mjs';
+import { withRound, reportMd, playwrightResults, unitFailures } from '../relatorio.mjs';
 
 const F = 'tests/unit/x.test.mjs';
 const one = (title, body = "{ ok(1); }", how = '') => `test${how}('${title}', () => ${body});\n`;
@@ -123,4 +123,12 @@ test('REG-14 relatório bom de ler: títulos na ordem, sem pular nível, listas 
   assert.deepEqual([...md.matchAll(/^## (.*)$/gm)].map((m) => m[1]), ['Resultado final', 'Testes novos (1)', 'Rodadas', 'Falhas e correções (0)', 'Testes alterados ou retirados', 'O que não foi testado']);
   assert.doesNotMatch(md, /^\|/m);
   assert.match(md, /- NVDA no Edge/);
+});
+
+test('REG-15 rodada do GitHub entra na ordem do início e não se repete', () => {
+  const at = (h) => ({ ...ok, inicio: `2026-12-26T${h}:00:00.000Z` });
+  const r = report({ rodadas: [at('10'), at('12')] });
+  const next = withRound(withRound(r, at('11')), at('11'));
+  assert.deepEqual(next.rodadas.map((x) => x.inicio.slice(11, 13)), ['10', '11', '12']);
+  assert.equal(r.rodadas.length, 2, 'o original não muda');
 });

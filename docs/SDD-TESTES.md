@@ -162,7 +162,7 @@ Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é abert
 | --- | --- |
 | REG-01 a 04 | Teste retirado, desligado, retirado com motivo, só renomeado |
 | REG-05 a 07 | Código sem teste novo, código com teste novo, só documentação |
-| REG-08 a 14 | Rodadas, falhas repetidas, instável, interrompida, causa em falta, extração dos testes, formato |
+| REG-08 a 15 | Rodadas, falhas repetidas, instável, interrompida, causa em falta, extração dos testes, formato |
 
 ### Comentários (COM)
 

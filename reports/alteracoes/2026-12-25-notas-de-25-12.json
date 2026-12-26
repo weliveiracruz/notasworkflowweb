@@ -27,13 +27,29 @@
         }
       ],
       "instaveis": []
+    },
+    {
+      "inicio": "2026-12-26T02:46:46.000Z",
+      "versao": "8bddd1d",
+      "onde": "GitHub",
+      "completa": true,
+      "ok": false,
+      "passaram": 509,
+      "falharam": 1,
+      "falhas": [
+        {
+          "teste": "FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marcar, F2, Delete com Desfazer e ordem",
+          "erro": "ordem dos botões"
+        }
+      ],
+      "instaveis": []
     }
   ],
   "causas": {
     "FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marcar, F2, Delete com Desfazer e ordem": {
-      "causa": "O teste esperava a linha de botões sem Novo comentário entre Nova tarefa e Mais ações.",
+      "causa": "O teste conferia quatro botões da linha, sem Novo comentário entre Nova tarefa e Mais ações. O primeiro ajuste pôs o nome novo na lista e continuou olhando só quatro; por isso falhou de novo.",
       "de": "teste",
-      "correcao": "A lista esperada recebeu o botão novo, a pedido."
+      "correcao": "Confere os cinco botões, na ordem pedida."
     },
     "PERF 10000 notas: abrir, busca, índice, digitação durante o salvamento, status, abrir nota, gravar, mesclar, memória (mediana de 3 execuções)": {
       "causa": "A busca levou 32 ms e o limite é 30. A versão oficial, medida no mesmo computador e no mesmo dia, deu 33 ms.",
