@@ -1,7 +1,21 @@
 {
   "titulo": "Colunas Prioridade e Tarefas nas tabelas de notas",
   "branch": "colunas-prioridade-tarefas",
-  "rodadas": [],
+  "rodadas": [
+    {
+      "inicio": "2026-12-26T05:07:20.925Z",
+      "versao": "13c8aa0",
+      "onde": "computador de desenvolvimento",
+      "completa": true,
+      "ok": true,
+      "fim": "2026-12-26T05:22:04.454Z",
+      "passaram": 517,
+      "falharam": 0,
+      "duracaoS": 887,
+      "falhas": [],
+      "instaveis": []
+    }
+  ],
   "causas": {},
   "retirados": {},
   "alterados": {
