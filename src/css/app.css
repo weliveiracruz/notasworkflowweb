@@ -466,8 +466,10 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .cartao-resumo-vencimento .icone { color: var(--cor-erro); }
 .coluna-vencimentos { margin-bottom: var(--esp-6); }
 .coluna-vencimentos .coluna-titulo .icone { color: var(--cor-erro); }
-.cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
-.cartao-vencimento .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
+.cartao-prioridade, .cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
+.cartao-prioridade .icone, .cartao-vencimento .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
+.prioridade-urgent { color: var(--cor-erro); font-weight: 700; }
+.prioridade-high { color: var(--cor-texto); font-weight: 700; }
 .vencimento-overdue { color: var(--cor-erro); font-weight: 700; }
 .vencimento-today, .vencimento-tomorrow { color: var(--cor-texto); font-weight: 700; }
 .vencimento { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
@@ -621,6 +623,7 @@ main p, .janela p, .dica { max-width: 38em; }
 /* Campo de conteúdo que mostra a formatação */
 .conteudo-ferramentas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-2) 0; }
 .menu-envoltorio[hidden] { display: none; }
+.linha-botoes[hidden] { display: none; }
 .campo-formatado {
   position: relative; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-font-variant-ligatures: none; font-variant-ligatures: none;
   color: var(--cor-texto); background: var(--cor-superficie); border: 1px solid var(--cor-borda-campo); border-radius: var(--raio);

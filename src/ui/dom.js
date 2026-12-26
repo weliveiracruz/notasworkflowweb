@@ -73,6 +73,18 @@ export function focusEl(el, { preventScroll = false } = {}) {
   el.focus({ preventScroll });
 }
 
+const STOPS = 'button, [href], input:not([type="hidden"]), select, textarea, [contenteditable="true"], [tabindex="0"]';
+/** Mantém o Tab dentro da janela (sem fugir para a barra do navegador): do último volta ao primeiro. */
+export function wrapTab(e, dlg) {
+  if (e.key !== 'Tab') return;
+  const items = [...dlg.querySelectorAll(STOPS)].filter((el) => !el.disabled && el.getAttribute('tabindex') !== '-1' && !el.closest('[role="menu"]') && !el.closest('[hidden]') && el.getClientRects().length);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
 /** Ícones de contorno, 24 × 24, traço de 2 px, uma cor (docs/LAYOUT-ITAU.md, seção 6).
  *  Desenhos próprios no estilo dos ícones do Itaú; o nome do ícone oficial está ao lado. */
 const ICONS = {
@@ -97,6 +109,10 @@ const ICONS = {
   next: 'M9 5l7 7-7 7', // seta_direita
   down: 'M5 9l7 7 7-7', // seta_baixo
   up: 'M5 15l7-7 7 7', // seta_cima
+  prioUrgent: 'M5 12l7-7 7 7M5 19l7-7 7 7', // prioridade: duas setas para cima
+  prioHigh: 'M12 20V5M6 11l6-6 6 6', // prioridade: seta para cima
+  prioMedium: 'M4 12h15M13 6l6 6-6 6', // prioridade: seta para o lado
+  prioLow: 'M12 4v15M6 13l6 6 6-6', // prioridade: seta para baixo
   sort: 'M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5', // ordenar_outline
   upload: 'M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v5h16v-5', // upload_outline
   download: 'M12 4v12M7.5 11.5 12 16l4.5-4.5M4 15v5h16v-5', // download_outline

@@ -294,3 +294,17 @@ test('COM-20 nota com mil comentários: ler e gravar em menos de 500 ms', () => 
   assert.equal(withComments(s.text, s.comments), text);
   assert.ok(performance.now() - t < 500, `${performance.now() - t} ms`);
 });
+
+test('COM-21 no limite de caracteres salva inteiro; acima dele, erro com os números e nada muda', () => {
+  const store = new NotesStore(undefined, { device: 'Mac' });
+  const n = store.createNote({ title: 'N' });
+  const c = store.addComment(n.id, `<p>${'a'.repeat(1048576)}</p>`);
+  assert.equal(htmlToText(c.content).length, 1048576);
+  const before = store.getNote(n.id);
+  const big = `<p>${'a'.repeat(1048577)}</p>`;
+  assert.throws(() => store.addComment(n.id, big), /tem 1\.048\.577 caracteres, e o máximo é 1\.048\.576\. Nada foi salvo/);
+  assert.throws(() => store.updateComment(n.id, c.id, big), StoreError);
+  assert.equal(store.getNote(n.id), before);
+  const s = splitComments(noteBody(before));
+  assert.equal(htmlToText(s.comments[0].content).length, 1048576, 'volta inteiro do arquivo');
+});

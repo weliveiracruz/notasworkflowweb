@@ -1,9 +1,9 @@
 // Notas Workflow Web - janelas modais (elemento <dialog> nativo) e menus de ações.
 // Toda janela devolve o foco ao elemento que a abriu, na mesma posição do cursor.
 
-import { h, nextId, icon, releaseFields } from './dom.js';
+import { h, nextId, icon, releaseFields, wrapTab } from './dom.js';
 import { Tree } from './tree.js';
-import { LANES, MAX_TITLE, MAX_NAME, cleanDue } from '../core/model.js';
+import { LANES, MAX_TITLE, MAX_NAME, cleanDue, PRIORITIES, NO_PRIORITY, NO_PRIORITY_NAME, prioName } from '../core/model.js';
 import { sortTemplates } from '../core/templates.js';
 import { announce, announceError } from './announce.js';
 
@@ -51,17 +51,7 @@ export function modal({ title, build, className = '', isConfirm = false, onCance
     };
     // onCancel (Esc) pode fazer outra coisa que fechar sem valor; a anotação salva e fecha.
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (onCancel) onCancel(); else close(undefined); });
-    // Mantém o Tab dentro da janela (sem fugir para a barra do navegador).
-    dlg.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab') return;
-      const items = [...dlg.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex="0"]')]
-        .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    });
+    dlg.addEventListener('keydown', (e) => wrapTab(e, dlg));
     const { body, initialFocus } = build(close);
     dlg.append(h('h2', { id: titleId, class: 'janela-titulo' }, title), body);
     document.body.append(dlg);
@@ -411,13 +401,19 @@ function joinNames(names) {
 /** Filtro com vários cadernos: só os que ainda existem; nenhum vira Todas as notas, um vira Caderno. */
 export function cleanFilter(store, filter) {
   if (!filter || filter.kind !== 'notebooks') return filter;
+  const more = filter.prio ? { prio: filter.prio } : {};
   const ids = (filter.ids || []).filter((id) => store.getNotebook(id));
-  if (!ids.length) return { kind: 'all', id: null };
-  if (ids.length === 1) return { kind: 'notebook', id: ids[0] };
-  return ids.length === filter.ids.length ? filter : { kind: 'notebooks', id: null, ids };
+  if (!ids.length) return { kind: 'all', id: null, ...more };
+  if (ids.length === 1) return { kind: 'notebook', id: ids[0], ...more };
+  return ids.length === filter.ids.length ? filter : { kind: 'notebooks', id: null, ids, ...more };
 }
 
 export function filterLabel(store, filter) {
+  const place = placeFilterLabel(store, filter);
+  if (!filter || !filter.prio) return place;
+  return `${place}, ${filter.prio === NO_PRIORITY ? 'sem prioridade' : `prioridade ${prioName(filter.prio)}`}`;
+}
+function placeFilterLabel(store, filter) {
   if (!filter || filter.kind === 'all') return 'Todas as notas';
   if (filter.kind === 'loose') return 'Notas soltas';
   if (filter.kind === 'recent') return 'Notas recentes';
@@ -454,6 +450,10 @@ export function filterDialog(ctx, current) {
     className: 'janela-larga',
     build(close) {
       const labelId = nextId('rot');
+      const prioId = nextId('campo');
+      const prio = h('select', { id: prioId }, h('option', { value: '' }, 'Todas'), ...[...PRIORITIES].reverse().map((p) => h('option', { value: p.id }, p.name)), h('option', { value: NO_PRIORITY }, NO_PRIORITY_NAME));
+      prio.value = (current && current.prio) || '';
+      const done = (f) => close(f && prio.value ? { ...f, prio: prio.value } : f);
       // Vários cadernos de uma vez: caixas agrupadas por pasta (deixe de fora os que não importam agora).
       const marked = new Set(current && current.kind === 'notebooks' ? current.ids : current && current.kind === 'notebook' ? [current.id] : []);
       const severalId = nextId('rot');
@@ -494,7 +494,7 @@ export function filterDialog(ctx, current) {
           announce('Marque pelo menos um caderno.');
           return;
         }
-        close(ids.length === 1 ? { kind: 'notebook', id: ids[0] } : { kind: 'notebooks', id: null, ids });
+        done(ids.length === 1 ? { kind: 'notebook', id: ids[0] } : { kind: 'notebooks', id: null, ids });
       });
       const several = boxes.length || groups.length ? h('section', { class: 'varios-cadernos', 'aria-labelledby': severalId },
         h('h3', { id: severalId }, 'Vários cadernos'),
@@ -507,7 +507,7 @@ export function filterDialog(ctx, current) {
           showMarked)) : null;
       const tree = new Tree({
         labelledBy: labelId,
-        onActivate: (n) => close(n.filter),
+        onActivate: (n) => done(n.filter),
         onKey: (e, n) => handlePlaceReorder(ctx, e, n, tree, () => tree.setNodes(filterNodes(store))),
       });
       tree.setNodes(filterNodes(store), { activeId: filterKey(current) });
@@ -516,10 +516,11 @@ export function filterDialog(ctx, current) {
         h('p', { id: labelId, class: 'rotulo' }, 'Mostrar quais notas'),
         tree.el,
         h('p', { class: 'dica' }, 'Enter escolhe. Ctrl+Shift+Seta para cima ou para baixo muda a ordem de pastas e cadernos.'),
+        h('div', { class: 'campo' }, h('label', { for: prioId }, 'Prioridade'), prio),
         several,
         buttons(
           h('button', { type: 'button', class: 'botao secundario', onclick: () => close(undefined) }, 'Cancelar'),
-          h('button', { type: 'button', class: 'botao primario', onclick: () => close(tree.active && tree.active.filter) }, 'Mostrar'),
+          h('button', { type: 'button', class: 'botao primario', onclick: () => done(tree.active && tree.active.filter) }, 'Mostrar'),
         ));
       return { body, initialFocus: () => { tree.focus(); return null; } };
     },

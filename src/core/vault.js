@@ -26,7 +26,7 @@ import { splitComments, withComments, mayHaveComments } from './comments.js';
 import { fold } from './search.js';
 import {
   LANES, LANE_IDS, DEFAULT_LANE, isValidId, parseIso, cleanText, cleanTags, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS, splitTasks, tasksText, cleanDue, cleanPinned,
+  MAX_CONTENT, FOLDER_COLORS, NOTEBOOK_COLORS, splitTasks, tasksText, cleanDue, cleanPinned, cleanPrio, prioKnown, prioName,
 } from './model.js';
 
 export const VAULT_DIR = 'notas';
@@ -171,8 +171,8 @@ export function withTasks(text, tasks) {
   return base ? `${base}\n\n${t}` : t;
 }
 
-const NOTE_KEYS = new Set(['id', 'titulo', 'status', 'criada', 'atualizada', 'concluida', 'alterada_por', 'tags', 'vence_em', 'fixada']);
-const NOTE_ENUMS = { status: ['laneId', laneKnown], vence_em: ['dueDate', (v) => cleanDue(v) !== null], fixada: ['pinned', (v) => cleanPinned(v) !== null] };
+const NOTE_KEYS = new Set(['id', 'titulo', 'status', 'criada', 'atualizada', 'concluida', 'alterada_por', 'tags', 'vence_em', 'fixada', 'prioridade']);
+const NOTE_ENUMS = { prioridade: ['prio', prioKnown], status: ['laneId', laneKnown], vence_em: ['dueDate', (v) => cleanDue(v) !== null], fixada: ['pinned', (v) => cleanPinned(v) !== null] };
 const PLACE_KEYS = new Set(['tipo', 'id', 'nome', 'cor', 'criada', 'atualizada']);
 const PLACE_ENUMS = { cor: ['color', (v) => COLOR_RE.test(v)] };
 const PLACE_TEXT = /^Dados d[ao] (?:pasta|caderno) “.*Notas Workflow/;
@@ -206,6 +206,7 @@ export function noteFile(note) {
   if (tags.length) lines.push(`tags: ${JSON.stringify(tags)}`);
   if (note.dueDate) lines.push(`vence_em: ${note.dueDate}`);
   if (note.pinned) lines.push(`fixada: ${note.pinned}`);
+  if (note.prio) lines.push(`prioridade: ${prioName(note.prio)}`); // fora de "verificacao": ver NOTE_ADDED em unknown.js
   lines.push(`verificacao: ${noteCheck(note.title || '', note.laneId, note.notebookId, note.folderId, tags, body, note.dueDate, note.pinned)}`, '---', '');
   f = withExtras(`${lines.join('\n')}\n${body}\n`, note);
   fileCache.set(note, f);
@@ -245,7 +246,7 @@ export function placeFile(kind, item) {
  * Devolve {data (formato do .json), pathById, vanished}.
  */
 /** Versão do que parseNoteText entende (muda quando a marcação ganha algo novo). */
-const PARSED = 4;
+const PARSED = 5;
 
 /** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
 function parseNoteText(f) {
@@ -255,8 +256,8 @@ function parseNoteText(f) {
   const { meta, body, hasMeta } = parseFrontMatter(f.text);
   const extras = headExtras(f.text, NOTE_KEYS, NOTE_ENUMS);
   // O texto já convertido por uma versão anterior serve, se ela já conhecia links, anexos e comentários ou não há nenhum.
-  if (old && !mayHaveComments(body) && (old.v >= 2 || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) {
-    f.parsed = { v: PARSED, meta, body, hasMeta, content: old.content, tasks: old.tasks, ...(old.attachments ? { attachments: old.attachments } : {}), written: old.written, ...(extras ? { extras } : {}) };
+  if (old && (old.v >= 4 || !mayHaveComments(body)) && (old.v >= 2 || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) {
+    f.parsed = { v: PARSED, meta, body, hasMeta, content: old.content, tasks: old.tasks, ...(old.attachments ? { attachments: old.attachments } : {}), ...(old.comments ? { comments: old.comments } : {}), written: old.written, ...(extras ? { extras } : {}) };
     return f.parsed;
   }
   // A seção final "## Tarefas" vira a lista de tarefas; o resto é o conteúdo.
@@ -366,6 +367,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
     const laneId = laneFrom(meta.status);
     const tags = cleanTags(meta.tags);
     const dueDate = cleanDue(meta.vence_em); // data inválida no arquivo é ignorada
+    const prio = cleanPrio(meta.prioridade); // valor não reconhecido fica guardado em extras
     const pinned = cleanPinned(meta.fixada); // "fixada: 2" (posição na Home); inválida é ignorada
     const mtimeIso = new Date(Number(f.mtime) || now).toISOString();
     const created = isoOr(meta.criada, hasMeta ? NO_DATE : mtimeIso);
@@ -383,7 +385,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       parsed.edited = edited;
     }
     const item = {
-      id, title, content, tags, tasks, dueDate, pinned, laneId, notebookId, folderId, createdAt: created, updatedAt: updated, completedAt: null, updatedBy: '',
+      id, title, content, tags, tasks, dueDate, pinned, laneId, notebookId, folderId, createdAt: created, updatedAt: updated, completedAt: null, updatedBy: '', ...(prio ? { prio } : {}),
     };
     if (parsed.extras || meta.verificacao_extras) edited = attachExtras(item, parsed.extras, meta, noteFile) || edited;
     if (edited) updated = isoAfter(updated, f.mtime);
@@ -394,6 +396,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
       ...(parsed.attachments ? { attachments: parsed.attachments } : {}),
       ...(parsed.comments ? { comments: parsed.comments } : {}),
+      ...(prio ? { prio } : {}),
       ...(item.extras ? { extras: item.extras } : {}),
     });
     pathById.set(id, p);

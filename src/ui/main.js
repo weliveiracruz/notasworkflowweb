@@ -23,11 +23,12 @@ import { zipEntries, zipText } from '../core/zip.js';
 // O trabalho com os arquivos (listar, conferir, montar e gravar) roda num Web Worker.
 const fsVault = (dir) => new VaultWorkerClient({ kind: 'fs', label: dir.name, dir, code: VAULT_CODE });
 const serverVault = (token) => new VaultWorkerClient({ kind: 'server', label: 'servidor local', token, code: VAULT_CODE });
-import { h, icon, focusEl, releaseFields } from './dom.js';
+import { h, icon, focusEl, releaseFields, wrapTab } from './dom.js';
 import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
-import { actionFor, SHORTCUT_ACTIONS, displayCombo } from './shortcuts.js';
+import { priorityFlow } from './actions.js';
+import { actionFor, SHORTCUT_ACTIONS, PRIO_ACTIONS, displayCombo } from './shortcuts.js';
 import { SearchClient } from './searchClient.js';
 import { readDocument } from './importer.js';
 import {
@@ -394,17 +395,7 @@ function openNoteDialog(route) {
       e.preventDefault();
       if (ctx.view && ctx.view.leave) ctx.view.leave(); else ctx.navigate(ctx.baseHash || '#/');
     });
-    // Mantém o Tab dentro da janela (sem fugir para a barra do navegador).
-    dlg.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab' || e.target.closest('dialog') !== dlg) return;
-      const items = [...dlg.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex="0"]')]
-        .filter((el) => !el.disabled && !el.closest('[hidden]') && !el.closest('[role="menu"]') && el.getClientRects().length);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    });
+    dlg.addEventListener('keydown', (e) => { if (e.target.closest('dialog') === dlg) wrapTab(e, dlg); });
     document.body.append(dlg);
     dlg.showModal();
     noteDlg = dlg;
@@ -940,7 +931,14 @@ async function quickAnnotation() {
 }
 
 document.addEventListener('keydown', (e) => {
-  const action = actionFor(e, ctx.prefs.shortcuts);
+  let action = actionFor(e, ctx.prefs.shortcuts);
+  if (action && action in PRIO_ACTIONS) {
+    // Só no título de uma nota numa lista; em outro lugar a tecla continua do sistema.
+    const card = e.target.closest && e.target.closest('a.cartao-titulo[data-note-id], a.fixada-link[data-note-id]');
+    const note = ctx.started && card ? ctx.store.getNote(card.dataset.noteId) : null;
+    if (note) { e.preventDefault(); e.stopPropagation(); priorityFlow(ctx, note, PRIO_ACTIONS[action]); return; }
+    action = null;
+  }
   if (action) {
     e.preventDefault();
     e.stopPropagation();

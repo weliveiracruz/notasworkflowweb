@@ -2,7 +2,7 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED, prioName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { attachmentCount } from './attachments.js';
@@ -188,6 +188,7 @@ export function noteRow(ctx, note, opts = {}) {
   const place = ctx.store.placeOf(note);
   return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
+      note.prio ? prioLine(note) : null,
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
       note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
       attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
@@ -267,6 +268,21 @@ export async function editDueFlow(ctx, note) {
   showUndo(ctx, answer ? `Vencimento definido para ${dueLabel(answer)}.` : 'Data de vencimento removida.');
   return next;
 }
+
+/** Define a prioridade sem abrir a nota, com anúncio e Desfazer. */
+export function priorityFlow(ctx, note, prio) {
+  const name = prioName(prio);
+  if ((note.prio || null) === prio) { announce(prio ? `Já está em prioridade ${name}` : 'Já está sem prioridade'); return; }
+  ctx.pendingFocus = { noteId: note.id };
+  ctx.store.setPriority(note.id, prio);
+  const msg = prio ? `Prioridade ${name}` : name;
+  announce(msg);
+  showUndo(ctx, `${msg}.`);
+}
+
+const PRIO_ICON = { urgent: 'prioUrgent', high: 'prioHigh', medium: 'prioMedium', low: 'prioLow' };
+/** "Prioridade Alta", por escrito, com a seta só de reforço. */
+export const prioLine = (note) => h('span', { class: `cartao-prioridade prioridade-${note.prio}` }, ' ', icon(PRIO_ICON[note.prio]), ` Prioridade ${prioName(note.prio)}`);
 
 /** Fixar na Home ou desafixar, com anúncio e Desfazer. */
 export function pinFlow(ctx, note) {

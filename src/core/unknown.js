@@ -18,13 +18,17 @@
 import { hash } from './hash.js';
 
 /** Formato dos dados que esta versão entende (o "versao" do _controle.json). */
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
 
 /**
  * Campos criados depois que a fórmula de "verificacao" foi congelada (25/12/2026): conhecidos aqui,
  * mas conferidos pelo texto da linha, em verificacao_extras, como as versões anteriores os veem.
  */
 const ADDED = new Set(['aniversario']);
+// Nas notas, prioridade é nova; nos projetos, o campo de mesmo nome sempre esteve na verificacao.
+const NOTE_ADDED = new Set(['prioridade']);
+const addedIn = (note) => (note ? NOTE_ADDED : ADDED);
+const isNote = (item) => Boolean(item && Array.isArray(item.tags));
 const fieldOf = (line) => { const m = FIELD_RE.exec(line); return m ? m[1].toLowerCase() : ''; };
 
 const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : []);
@@ -66,6 +70,7 @@ export function headExtras(text, known, enums = {}) {
   const src = t.includes('\r') ? t.replace(/\r\n?/g, '\n') : t;
   const end = src.indexOf('\n---', 3);
   if (end === -1) return null;
+  const added = addedIn(!known.has('tipo')); // só o arquivo de nota não tem o campo tipo
   const head = [];
   const all = []; // o que conta em verificacao_extras, na ordem do arquivo
   const values = [];
@@ -84,7 +89,7 @@ export function headExtras(text, known, enums = {}) {
     const key = m[1].toLowerCase();
     open = !known.has(key) && !COMMON.has(key);
     if (open) { head.push(line); all.push(line); continue; }
-    if (ADDED.has(key)) all.push(line);
+    if (added.has(key)) all.push(line);
     if (key === 'outros_dados') { try { const v = JSON.parse(m[2]); if (isObj(v)) json = v; } catch { /* escrito errado à mão */ } }
     const e = enums[key];
     if (!e) continue;
@@ -97,11 +102,12 @@ export function headExtras(text, known, enums = {}) {
 }
 
 /** Verificação do que é desconhecido: só o texto, sem entender os campos. */
-export function extrasHash(x) {
+export function extrasHash(x, note = false) {
+  const added = addedIn(note);
   // O texto do corpo conta inteiro: a seção conhecida no meio dele pode aparecer e sumir.
   const body = [x.before, x.after].filter(Boolean).join('\n\n');
   const parts = [
-    ...(x.values || []).filter((v) => !ADDED.has(v.f)).map((v) => `${v.f}: ${v.raw}`).sort(), ...(x.head || []),
+    ...(x.values || []).filter((v) => !added.has(v.f)).map((v) => `${v.f}: ${v.raw}`).sort(), ...(x.head || []),
     ...(x.json ? [JSON.stringify(x.json)] : []), ...(body ? [`corpo\u0002${body}`] : []),
   ];
   return parts.length ? hash(parts.join('\u0001')) : '';
@@ -117,7 +123,7 @@ const headLines = (text) => text.slice(4, text.indexOf('\n---', 3)).split('\n');
 export function attachExtras(item, found, meta, file) {
   const x = cleanExtras(found);
   const said = typeof meta.verificacao_extras === 'string' ? meta.verificacao_extras : '';
-  const now = extrasHash({ ...x, head: (found && found.all) || (x && x.head) });
+  const now = extrasHash({ ...x, head: (found && found.all) || (x && x.head) }, isNote(item));
   if (!x) return said !== now;
   if (x.values) {
     // O que a ferramenta escreveria no lugar: enquanto o campo continuar assim, vale o texto original.
@@ -131,9 +137,10 @@ export function attachExtras(item, found, meta, file) {
 /** O arquivo com o que era desconhecido de volta no cabeçalho, antes da verificação. */
 export function withExtras(text, item) {
   const x = item.extras || {};
+  const added = addedIn(isNote(item));
   const end = text.indexOf('\n---', 3);
   const lines = headLines(text);
-  if (!(x.head || x.values || x.json || x.before || x.after) && !lines.some((l) => ADDED.has(fieldOf(l)))) return text;
+  if (!(x.head || x.values || x.json || x.before || x.after) && !lines.some((l) => added.has(fieldOf(l)))) return text;
   const add = [];
   const values = [];
   for (const v of x.values || []) {
@@ -147,7 +154,7 @@ export function withExtras(text, item) {
   if (x.json) add.push(`outros_dados: ${JSON.stringify(x.json)}`);
   const at = lines.findIndex((l) => l.startsWith('verificacao:'));
   lines.splice(at, 0, ...add);
-  const h = extrasHash({ ...x, values, head: [...lines.filter((l) => ADDED.has(fieldOf(l))), ...(x.head || [])] });
+  const h = extrasHash({ ...x, values, head: [...lines.filter((l) => added.has(fieldOf(l))), ...(x.head || [])] }, isNote(item));
   if (h) lines.splice(at + add.length + 1, 0, `verificacao_extras: ${h}`);
   return `---\n${lines.join('\n')}${text.slice(end)}`;
 }
@@ -356,8 +363,10 @@ export function cleanUnknown(raw) {
 }
 
 const commented = (n) => Boolean(n && n.comments && n.comments.length);
-/** O formato que estes dados pedem: 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
-export const versionOf = (data) => ((data.notes || []).some(commented) || (data.trash || []).some((e) => e && (commented(e.item) || (e.children || []).some(commented))) ? 3
+const ranked = (n) => Boolean(n && n.prio);
+const anyNote = (data, test) => (data.notes || []).some(test) || (data.trash || []).some((e) => e && (test(e.item) || (e.children || []).some(test)));
+/** O formato que estes dados pedem: 4 com alguma prioridade em nota, 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
+export const versionOf = (data) => (anyNote(data, ranked) ? 4 : anyNote(data, commented) ? 3
   : (data.people || []).some((p) => p.birthday) ? 2 : 1);
 
 /** O maior formato e o mínimo exigido que as pastas dizem ter. */
@@ -372,7 +381,7 @@ const BASE_KEYS = ['id', 'createdAt', 'updatedAt', 'extras'];
 const ITEM_KEYS = {
   folders: ['name', 'color'],
   notebooks: ['name', 'color', 'folderId'],
-  notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments', 'comments'],
+  notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments', 'comments', 'prio'],
   people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth', 'birthday'],
   annotations: ['personId', 'date', 'type', 'content', 'updatedBy'],
   projects: ['title', 'description', 'laneId', 'priority', 'effort', 'impact', 'release', 'sprint', 'squads', 'notebookIds', 'archivedAt', 'doneAt'],

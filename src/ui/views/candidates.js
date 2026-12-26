@@ -5,7 +5,7 @@
 import { unknownHint, withUnknown } from '../unknown.js';
 import { h, nextId, icon, focusEl } from '../dom.js';
 import { announce, announceError } from '../announce.js';
-import { modal, confirmDialog, promptDialog, menuButton } from '../dialogs.js';
+import { modal, confirmDialog, menuButton } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { copyRich } from '../clipboard.js';
 import { contentField, labelledField } from '../contentField.js';
@@ -13,16 +13,21 @@ import { escapeHtml, escapeAttr } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { dayLong, todayLocal } from '../../core/people.js';
 import { STAGES, NO_VALUE, stageName, listCandidates, isEmail, digits } from '../../core/candidates.js';
+import { catalogDialog } from './catalogs.js';
 import { focusAfterDialog, focusKey, refocus, personDialog } from './people.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const LIST = '#/pessoas/candidatos';
 export const candidateHref = (id) => `${LIST}?id=${encodeURIComponent(id)}`;
+const sameText = (a, b) => String(a || '').localeCompare(String(b || ''), 'pt-BR', { sensitivity: 'base' }) === 0;
 const personHref = (id) => `#/pessoas/${encodeURIComponent(id)}`;
 const PRIVACY = 'Escreva só o que tem relação com a vaga. Nada de idade, saúde ou vida pessoal.';
 const day = (iso) => dayLong(todayLocal(Date.parse(iso)));
 const phoneLink = (c) => (digits(c.phone) ? h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}` }, c.phone) : c.phone || '—');
 const mailLink = (c) => (isEmail(c.email) ? h('a', { href: `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}` }, c.email) : c.email || '—');
+
+/** O cargo por escrito: "QA (não está em Cargos)" quando não há um cargo com esse nome. */
+const cargoText = (store, value) => { const c = store.candidateCargo(value); return !c.name ? '—' : c.known ? c.name : `${c.name} (não está em Cargos)`; };
 
 // ---- mudar de etapa, copiar e excluir (na lista, na página e na janela) ----------------------------
 
@@ -135,23 +140,49 @@ export function candidateDialog(ctx, candidate = null) {
       const name = text(c.name, { lang: 'pt-BR', required: true });
       const phone = text(c.phone, { type: 'tel', inputmode: 'tel' });
       const email = text(c.email, { type: 'email', inputmode: 'email', spellcheck: 'false' });
-      const profile = h('select', {});
-      const fillProfiles = (value) => {
-        profile.replaceChildren(h('option', { value: '' }, 'Sem perfil'), ...store.profileNames().map((n) => h('option', { value: n }, n)));
-        profile.value = value || '';
+      // Cargo: só os cadastrados em Pessoas > Cargos. Um nome que não está lá continua à escolha até ser trocado.
+      const cargo = h('select', {});
+      const fillCargos = (value) => {
+        const names = store.cargos.map((x) => x.name).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base', numeric: true }));
+        const cur = store.candidateCargo(value);
+        cargo.replaceChildren(h('option', { value: '' }, 'Sem cargo'), ...names.map((n) => h('option', { value: n }, n)), ...(cur.name && !cur.known ? [h('option', { value: cur.name }, cargoText(store, cur.name))] : []));
+        cargo.value = cur.name;
       };
-      fillProfiles(c.profile);
-      const newProfile = h('button', { type: 'button', class: 'botao secundario', onclick: async () => {
-        const v = await promptDialog({ title: 'Novo perfil', label: 'Nome do perfil', okLabel: 'Criar' });
-        if (v) {
-          const r = store.createProfile(v);
-          fillProfiles(r.item.name);
-          announce(r.existing ? `O perfil ${r.item.name} já existe` : `Perfil ${r.item.name} criado`);
+      // Nível: só os do cargo escolhido; sem cargo cadastrado, todos.
+      const level = h('select', {});
+      const levelsOf = () => (store.candidateCargo(cargo.value).known ? store.suggestionsFor('nivel', { cargo: cargo.value }) : store.candidateLevels());
+      const fillLevels = (value, keep) => {
+        const names = levelsOf();
+        const mine = names.find((n) => sameText(n, value));
+        const odd = value && !mine && keep;
+        level.replaceChildren(h('option', { value: '' }, 'Sem nível'), ...names.map((n) => h('option', { value: n }, n)), ...(odd ? [h('option', { value }, `${value} (não está neste cargo)`)] : []));
+        level.value = mine || (odd ? value : '');
+      };
+      fillCargos(c.profile);
+      fillLevels(c.level, true);
+      const cargoChanged = () => {
+        const before = level.value;
+        fillLevels(before, false);
+        if (before && !level.value) announce(`O cargo ${cargo.value} não tem o nível ${before}. Agora: Sem nível`);
+      };
+      cargo.addEventListener('change', cargoChanged);
+      const newCargo = h('button', { type: 'button', class: 'botao secundario', onclick: async () => {
+        const item = await catalogDialog(ctx, 'cargo');
+        if (item) {
+          fillCargos(item.name);
+          paintHelp();
+          announce(`Cargo ${item.name} criado e escolhido`);
+          cargoChanged();
         }
-        focusEl(v ? profile : newProfile);
-      } }, 'Novo perfil…');
-      const level = h('select', {}, h('option', { value: '' }, 'Sem nível'), ...store.candidateLevels().map((n) => h('option', { value: n }, n)));
-      level.value = c.level || '';
+        focusEl(item ? cargo : newCargo);
+      } }, 'Novo cargo…');
+      const toCargos = h('a', { href: '#/pessoas/cargos', onclick: async (e) => {
+        e.preventDefault();
+        if (await cancel() !== false) ctx.navigate('#/pessoas/cargos');
+      } }, 'Abrir Cargos');
+      const cargoHelp = h('span', {});
+      const paintHelp = () => { cargoHelp.textContent = store.cargos.length ? 'Cadastre os cargos em Pessoas > Cargos. ' : 'Nenhum cargo cadastrado. Cadastre primeiro em Pessoas > Cargos. '; };
+      paintHelp();
       const stage = h('select', { required: true }, ...STAGES.map(([id, label]) => h('option', { value: id }, label)));
       stage.value = c.stage || 'contact';
       const { field: notes, el: notesBox } = labelledField(ctx, 'Anotações da entrevista', { html: c.notes || '', rows: 6, maxlength: MAX_CONTENT, more: `Pode ficar em branco agora. ${PRIVACY}` });
@@ -160,7 +191,7 @@ export function candidateDialog(ctx, candidate = null) {
         errors[key].replaceChildren(icon('warn'), ` ${msg}`);
         el.setAttribute('aria-invalid', 'true');
       };
-      const state = () => JSON.stringify([name, phone, email, profile, level, stage].map((x) => x.value).concat(notes.html));
+      const state = () => JSON.stringify([name, phone, email, cargo, level, stage].map((x) => x.value).concat(notes.html));
       const submit = async () => {
         for (const e of Object.values(errors)) e.hidden = true;
         for (const el of [name, phone, email]) el.removeAttribute('aria-invalid');
@@ -173,7 +204,7 @@ export function candidateDialog(ctx, candidate = null) {
           const ok = await confirmDialog({ title: 'Contato repetido', confirmLabel: 'Salvar mesmo assim', cancelLabel: 'Voltar ao cadastro', message: `${twin.candidate.name} já tem este ${twin.by}. Salvar mesmo assim?` });
           if (!ok) return;
         }
-        const fields = { name: name.value, phone: phone.value, email: email.value, profile: profile.value, level: level.value, notes: notes.empty ? '' : notes.html };
+        const fields = { name: name.value, phone: phone.value, email: email.value, profile: cargo.value, level: level.value, notes: notes.empty ? '' : notes.html };
         try {
           const saved = candidate ? store.updateCandidate(c.id, fields) : store.createCandidate({ ...fields, stage: stage.value });
           close({ id: saved.id, stage: stage.value });
@@ -183,7 +214,7 @@ export function candidateDialog(ctx, candidate = null) {
         field('name', 'Nome (obrigatório)', name),
         field('phone', 'Telefone', phone),
         field('email', 'E-mail', email),
-        field('profile', 'Perfil', profile, { hint: 'O tipo de profissional, por exemplo Desenvolvedor, QA ou Designer.', extra: newProfile }),
+        field('profile', 'Cargo', cargo, { hint: [cargoHelp, toCargos], extra: newCargo }),
         field('level', 'Nível', level),
         field('stage', 'Etapa (obrigatório)', stage),
         unknownHint(candidate, 'stage', stage),
@@ -193,8 +224,9 @@ export function candidateDialog(ctx, candidate = null) {
           h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
       const before = state();
       cancel = async () => {
-        if (state() !== before && !await confirmDialog({ title: 'Descartar o que foi digitado?', message: 'O cadastro ainda não foi salvo.', confirmLabel: 'Descartar', cancelLabel: 'Continuar', danger: true })) return;
+        if (state() !== before && !await confirmDialog({ title: 'Descartar o que foi digitado?', message: 'O cadastro ainda não foi salvo.', confirmLabel: 'Descartar', cancelLabel: 'Continuar', danger: true })) return false;
         close(undefined);
+        return true;
       };
       return { body: form, initialFocus: name };
     },
@@ -229,22 +261,22 @@ export function renderCandidates(ctx, main, params) {
   const filters = () => ({ q: q.value, stage: stage.value, profile: profile.value, level: level.value });
   const visible = () => listCandidates(store.candidates, filters());
 
-  function fill(el, names, none, first) {
+  function fill(el, names, none, first, text = (n) => n) {
     const cur = el.options.length ? el.value : kept[first] || '';
-    el.replaceChildren(h('option', { value: '' }, 'Todos'), ...names.map((n) => h('option', { value: n }, n)), h('option', { value: NO_VALUE }, none));
+    el.replaceChildren(h('option', { value: '' }, 'Todos'), ...names.map((n) => h('option', { value: n }, text(n))), h('option', { value: NO_VALUE }, none));
     el.value = cur;
     if (el.value !== cur) el.value = '';
   }
   function scope() {
     const parts = [stage.value === 'all' ? 'Todas as etapas' : stage.value ? stageName(stage.value) : 'Em andamento'];
-    if (profile.value) parts.push(profile.value === NO_VALUE ? 'sem perfil' : `perfil ${profile.value}`);
+    if (profile.value) parts.push(profile.value === NO_VALUE ? 'sem cargo' : `cargo ${profile.value}`);
     if (level.value) parts.push(level.value === NO_VALUE ? 'sem nível' : `nível ${level.value}`);
     if (q.value.trim()) parts.push(`com “${q.value.trim()}”`);
     return `${parts.join(', ')}: ${plural(visible().length, 'candidato', 'candidatos')}`;
   }
 
   function paint() {
-    fill(profile, store.profileNames(), 'Sem perfil', 'profile');
+    fill(profile, store.candidateCargoNames(), 'Sem cargo', 'profile', (n) => cargoText(store, n));
     fill(level, store.candidateLevels(), 'Sem nível', 'level');
     ctx.candidateFilters = filters();
     const list = visible();
@@ -252,11 +284,11 @@ export function renderCandidates(ctx, main, params) {
     if (!list.length) { area.replaceChildren(h('p', { class: 'vazio' }, store.candidates.length ? 'Nenhum candidato com estes filtros.' : 'Nenhum candidato cadastrado. Use Novo candidato.')); return; }
     area.replaceChildren(h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela tabela-pessoas tabela-projetos' },
       h('caption', {}, `Candidatos, ${list.length}`),
-      h('thead', {}, h('tr', {}, ...['Nome', 'Etapa', 'Perfil', 'Nível', 'Telefone', 'E-mail', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
+      h('thead', {}, h('tr', {}, ...['Nome', 'Etapa', 'Cargo', 'Nível', 'Telefone', 'E-mail', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
       h('tbody', {}, ...list.map((c) => {
         const tr = h('tr', { dataset: { candidateId: c.id } },
           h('th', { scope: 'row' }, h('a', { class: 'pessoa-nome', href: candidateHref(c.id), dataset: { candidateId: c.id } }, c.name), c.notes ? h('span', { class: 'cartao-tarefas' }, 'com anotações da entrevista') : null),
-          h('td', {}, h('span', { class: `etapa etapa-${c.stage}` }, stageName(c.stage))), h('td', {}, c.profile || '—'), h('td', {}, c.level || '—'), h('td', { class: 'contato' }, phoneLink(c)), h('td', { class: 'contato' }, mailLink(c)),
+          h('td', {}, h('span', { class: `etapa etapa-${c.stage}` }, stageName(c.stage))), h('td', {}, cargoText(store, c.profile)), h('td', {}, c.level || '—'), h('td', { class: 'contato' }, phoneLink(c)), h('td', { class: 'contato' }, mailLink(c)),
           h('td', { class: 'col-acoes' }, menuButton({
             label: '', iconName: 'more', ariaLabel: `Ações de ${c.name}`, className: 'botao icone-so pequeno',
             items: () => [
@@ -318,7 +350,7 @@ export function renderCandidates(ctx, main, params) {
     h('h1', { tabindex: '-1' }, 'Candidatos'),
     h('div', { class: 'linha-botoes' }, newBtn),
     h('div', { class: 'filtros-busca filtros-linha', role: 'group', 'aria-label': 'Filtros' },
-      field(ids.q, 'Buscar (nome, telefone ou e-mail)', q), field(ids.stage, 'Etapa', stage), field(ids.profile, 'Perfil', profile), field(ids.level, 'Nível', level)),
+      field(ids.q, 'Buscar (nome, telefone ou e-mail)', q), field(ids.stage, 'Etapa', stage), field(ids.profile, 'Cargo', profile), field(ids.level, 'Nível', level)),
     summary, area);
   paint();
   return { title: 'Candidatos', update() { const key = focusKey(main); paint(); refocus(main, key); } };
@@ -369,7 +401,7 @@ function renderCandidate(ctx, main, id) {
     const person = c.personId ? store.getPerson(c.personId) : null;
     const row = (t, v) => [h('dt', {}, t), h('dd', {}, v)];
     info.replaceChildren(h('h2', { id: 'candidato-cadastro' }, 'Cadastro'),
-      h('dl', { class: 'cadastro' }, ...row('Etapa', withUnknown(c, 'stage', `${stageName(c.stage)}, desde ${day(c.stageAt)}`)), ...row('Telefone', phoneLink(c)), ...row('E-mail', mailLink(c)), ...row('Perfil', c.profile || '—'), ...row('Nível', c.level || '—'),
+      h('dl', { class: 'cadastro' }, ...row('Etapa', withUnknown(c, 'stage', `${stageName(c.stage)}, desde ${day(c.stageAt)}`)), ...row('Telefone', phoneLink(c)), ...row('E-mail', mailLink(c)), ...row('Cargo', cargoText(store, c.profile)), ...row('Nível', c.level || '—'),
         ...(person ? row('No Time', h('a', { href: personHref(person.id) }, person.name)) : [])),
       h('div', { class: 'linha-botoes' },
         h('button', { type: 'button', class: 'botao secundario', id: 'alterar-candidato', onclick: async () => {

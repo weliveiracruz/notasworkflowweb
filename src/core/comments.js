@@ -53,7 +53,7 @@ export function lowerHeadings(md) {
 const trimBlank = (md) => md.replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
 const bodyText = (html) => trimBlank(lowerHeadings(htmlToText(html || '').replace(/\r\n?/g, '\n')));
 /** O conteúdo como fica guardado (e como volta do arquivo). */
-export const cleanContent = (html) => textToHtml(bodyText(html).slice(0, MAX_CONTENT));
+export const cleanContent = (html) => textToHtml(bodyText(html));
 
 const orderOf = (list) => list.map((c, i) => [c, i]).sort((a, b) => (a[0].at < b[0].at ? -1 : a[0].at > b[0].at ? 1 : a[1] - b[1])).map(([c]) => c);
 
@@ -180,7 +180,14 @@ export function mergeComments(winner, loser) {
 export function installComments(Store, StoreError) {
   const P = Store.prototype;
   const listOf = (store, id) => { const n = store.getNote(id); if (!n) throw new StoreError('Esta nota foi excluída.'); return n.comments || []; };
-  const textOf = (html) => { const content = cleanContent(html); if (!htmlToText(content).trim()) throw new StoreError('Escreva o comentário.'); return content; };
+  const textOf = (html) => {
+    const text = bodyText(html);
+    if (!text.trim()) throw new StoreError('Escreva o comentário.');
+    const n = (v) => v.toLocaleString('pt-BR');
+    // Nunca corta: quem escreveu decide o que tirar.
+    if (text.length > MAX_CONTENT) throw new StoreError(`O comentário tem ${n(text.length)} caracteres, e o máximo é ${n(MAX_CONTENT)}. Nada foi salvo.`);
+    return cleanContent(html);
+  };
   P.addComment = function addComment(noteId, html) {
     const list = listOf(this, noteId);
     const c = { id: newId(), at: stampOf(this.clock()), device: this.device, content: textOf(html) };

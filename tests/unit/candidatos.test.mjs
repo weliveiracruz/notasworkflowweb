@@ -46,7 +46,7 @@ test('CAN-03 Contratado cria a pessoa no Time uma vez só; Desfazer volta tudo; 
   const r = s.setCandidateStage(c.id, 'hired');
   assert.equal(r.created, true);
   const p = s.getPerson(r.person.id);
-  assert.deepEqual([p.name, p.kind, p.nivel, p.papel, p.cargo, p.archivedAt], ['Ana', 'team', 'Pleno', 'QA', '', null]);
+  assert.deepEqual([p.name, p.kind, p.nivel, p.papel, p.cargo, p.archivedAt], ['Ana', 'team', 'Pleno', '', 'QA', null]);
   assert.equal(s.candidateOfPerson(p.id).id, c.id);
   s.undo();
   assert.equal(s.people.length, 0);
@@ -131,4 +131,65 @@ test('CAN-08 candidatos ficam só na pasta candidatos/', () => {
   const { notesSnap, peopleSnap, projectsSnap, templatesSnap, candidatesSnap } = set.split(s.snapshot());
   assert.doesNotMatch(JSON.stringify([notesSnap, peopleSnap, projectsSnap, templatesSnap]), /Sigilo|Fora/);
   assert.equal(candidatesSnap.trash.length, 1);
+});
+
+test('CAN-09 cargo: vale o de Pessoas sem contar acento e maiúscula; nome fora de Cargos fica e aparece no filtro', () => {
+  const s = mk();
+  s.createCargo({ name: 'Análise', newChildren: ['Pleno'] }); s.createProfile('Perfil antigo');
+  s.createCandidate({ name: 'Ana', profile: 'analise' });
+  s.createCandidate({ name: 'Bia', profile: 'QA' });
+  s.createCandidate({ name: 'Cris' });
+  assert.deepEqual(s.candidateCargo('ANALISE'), { name: 'Análise', known: true });
+  assert.deepEqual(s.candidateCargo('QA'), { name: 'QA', known: false });
+  assert.deepEqual(s.candidateCargo(''), { name: '', known: false });
+  assert.deepEqual(s.candidateCargoNames(), ['Análise', 'QA']);
+  assert.deepEqual(listCandidates(s.candidates, { profile: 'Análise' }).map((c) => c.name), ['Ana']);
+  assert.deepEqual(listCandidates(s.candidates, { profile: 'QA' }).map((c) => c.name), ['Bia']);
+});
+
+test('CAN-10 contratar leva o cargo com o nome de Cargos; usar pessoa que já existe não muda o cadastro dela', () => {
+  const s = mk();
+  s.createCargo({ name: 'Análise' });
+  const a = s.createCandidate({ name: 'Ana', profile: 'analise', level: 'Pleno' });
+  const p = s.setCandidateStage(a.id, 'hired').person;
+  assert.deepEqual([p.cargo, p.nivel, p.papel], ['Análise', 'Pleno', '']);
+  s.undo();
+  assert.equal(s.people.length, 0);
+  const old = s.createPerson({ name: 'Ana', cargo: 'Gestor', papel: 'Líder' }).person;
+  s.setCandidateStage(a.id, 'hired', { usePersonId: old.id });
+  assert.deepEqual([s.getPerson(old.id).cargo, s.getPerson(old.id).papel], ['Gestor', 'Líder']);
+});
+
+test('CAN-11 renomear o cargo muda nas pessoas e nos candidatos; excluir e desfazer não mexe em nenhum', () => {
+  const s = mk();
+  const { item } = s.createCargo({ name: 'Eng' });
+  s.createPerson({ name: 'Zé', cargo: 'Eng' });
+  const a = s.createCandidate({ name: 'Ana', profile: 'eng' });
+  const b = s.createCandidate({ name: 'Bia', profile: 'QA' });
+  s.updateCargo(item.id, { name: 'Engenheiro' });
+  assert.equal(s.getCandidate(a.id).profile, 'Engenheiro');
+  assert.equal(s.getCandidate(b.id), b, 'quem não tem o cargo nem muda de data');
+  assert.equal(s.people[0].cargo, 'Engenheiro');
+  s.deleteCargo(item.id);
+  assert.deepEqual([s.getCandidate(a.id).profile, s.candidateCargo('Engenheiro').known], ['Engenheiro', false]);
+  s.undo();
+  assert.equal(s.candidateCargo('Engenheiro').known, true);
+});
+
+test('CAN-12 cargo renomeado num computador e o candidato alterado no outro: nada do candidato se perde', () => {
+  const s = mk();
+  const { item } = s.createCargo({ name: 'Eng' });
+  const c = s.createCandidate({ name: 'Ana', profile: 'Eng', notes: '<p>base</p>' });
+  const base = s.stamps();
+  const copy = (ms) => { const x = mk(sanitizeData(JSON.parse(JSON.stringify(s.data)))); x.clock = () => Date.now() + ms; return x; };
+  const a = copy(1000); const b = copy(2000);
+  a.updateCargo(item.id, { name: 'Engenheiro' });
+  b.updateCandidate(c.id, { phone: '11 98888-1234', notes: '<p>nova</p>' });
+  const m = merge(a.data, b.data, { base }).data;
+  const all = m.candidates.filter((x) => x.name.startsWith('Ana'));
+  assert.ok(all.some((x) => x.notes === '<p>nova</p>' && x.phone === '11 98888-1234'));
+  assert.equal(m.cargos[0].name, 'Engenheiro');
+  // O nome antigo continua escrito e visível, para ser trocado.
+  const st = mk(m);
+  assert.ok(st.candidateCargoNames().includes('Engenheiro'));
 });

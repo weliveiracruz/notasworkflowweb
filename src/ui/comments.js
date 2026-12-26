@@ -67,10 +67,12 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
   let disabled = false;
   let painted = null;
   const heading = h('h2', { id: 'nota-comentarios', class: 'comentarios-titulo' });
-  const newBtn = h('button', { type: 'button', class: 'botao secundario', id: 'novo-comentario', onclick: () => create() }, icon('plus'), ' Novo comentário');
+  const newBtn = h('button', { type: 'button', class: 'botao secundario', id: 'novo-comentario', onclick: () => create() }, 'Novo comentário');
   const orderBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-pressed': String(newestFirst) }, 'Mais recentes primeiro');
+  const orderRow = h('div', { class: 'linha-botoes' }, orderBtn);
   const list = h('div', {});
-  const section = h('section', { class: 'secao-nota comentarios', 'aria-labelledby': 'nota-comentarios' }, heading, h('div', { class: 'linha-botoes' }, newBtn, orderBtn), list);
+  // Novo comentário fica na linha de botões da nota, ao lado de Nova tarefa (newBtn, para editor.js).
+  const section = h('section', { class: 'secao-nota comentarios', 'aria-labelledby': 'nota-comentarios' }, heading, orderRow, list);
   const items = () => (store.getNote(noteId) || {}).comments || [];
   const shown = () => (newestFirst ? [...items()].reverse() : items());
   const card = (id) => (id ? list.querySelector(`article[data-comentario="${CSS.escape(id)}"]`) : null);
@@ -99,7 +101,7 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
     painted = (store.getNote(noteId) || {}).comments;
     const all = shown();
     heading.textContent = `Comentários (${all.length})`;
-    orderBtn.hidden = all.length < 2;
+    orderRow.hidden = all.length < 2;
     newBtn.disabled = disabled;
     list.replaceChildren(...(all.length ? all.map(article) : [h('p', { class: 'vazio' }, 'Nenhum comentário.')]));
   }
@@ -151,7 +153,7 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
     paint();
     announce(newestFirst ? 'Mais recentes primeiro' : 'Mais antigos primeiro');
   });
-  section.addEventListener('keydown', (e) => {
+  const undoKey = (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
       const r = store.undo();
@@ -160,11 +162,13 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
       afterChange();
       if (!section.contains(document.activeElement)) focusEl(newBtn);
     }
-  });
+  };
+  section.addEventListener('keydown', undoKey);
+  newBtn.addEventListener('keydown', undoKey);
   paint();
   return {
     section,
-    create,
+    newBtn,
     setDisabled(off) { disabled = off; paint(); },
     /** Mudou por fora ou por Desfazer: redesenha, com o foco no mesmo lugar. */
     refresh() {

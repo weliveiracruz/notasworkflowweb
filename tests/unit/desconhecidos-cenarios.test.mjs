@@ -128,7 +128,7 @@ test('DES-21 a pasta passa a exigir uma versão mais nova com a ferramenta abert
   const { disk, ids } = await base();
   const a = await computer(disk, 'Mac', '2026-12-26T10:00:00Z');
   a.store.updateNote(ids.note, { content: '<p>antes</p>' });
-  disk.edit('projetos/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 4, versao_minima: 4 }));
+  disk.edit('projetos/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 9, versao_minima: 9 }));
   const before = disk.dump();
   assert.ok(await a.save());
   assert.equal(a.p.readOnly, true);

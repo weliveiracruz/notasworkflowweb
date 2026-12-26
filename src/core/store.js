@@ -3,7 +3,7 @@
 
 import {
   emptyData, makeNote, makeFolder, makeNotebook, nowIso, cleanText, LANE_IDS, MAX_TITLE, MAX_NAME,
-  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue, cleanPinned, pinnedNotes, MAX_PINNED,
+  MAX_CONTENT, NOTEBOOK_COLORS, FOLDER_COLORS, neighbourLane, laneName, filterNotes, TRASH_DAYS, parseIso, APP_VERSION, cleanTasks, MAX_TASK, MAX_TASKS, cleanDue, cleanPinned, pinnedNotes, MAX_PINNED, cleanPrio, prioName,
 } from './model.js';
 import { settleExtras, versionOf } from './unknown.js';
 import { installPeople } from './people.js';
@@ -202,6 +202,10 @@ export class NotesStore {
       const list = cleanAttachments(patch.attachments);
       if (JSON.stringify(list) !== JSON.stringify(note.attachments || [])) { if (list.length) next.attachments = list; else delete next.attachments; changed = true; }
     }
+    if ('prio' in patch) {
+      const v = cleanPrio(patch.prio);
+      if (v !== (note.prio || null)) { if (v) next.prio = v; else delete next.prio; changed = true; }
+    }
     if ('comments' in patch) {
       const list = cleanComments(patch.comments);
       if (JSON.stringify(list) !== JSON.stringify(note.comments || [])) { if (list.length) next.comments = list; else delete next.comments; changed = true; }
@@ -227,6 +231,16 @@ export class NotesStore {
     if (!silent) {
       this.emit({ type: 'note-updated', ids: [id], lanes: [...new Set([note.laneId, next.laneId])], fields: Object.keys(patch) });
     }
+    return next;
+  }
+
+  /** Define a prioridade (null ou 'none': sem prioridade), com Desfazer. */
+  setPriority(id, prio) {
+    const note = this.getNote(id);
+    if (!note) throw new StoreError('Esta nota foi excluída.');
+    const before = note.prio || null;
+    const next = this.updateNote(id, { prio });
+    if (next !== note) this.pushUndo(`Prioridade: ${prioName(before)}`, () => this.updateNote(id, { prio: before }));
     return next;
   }
 

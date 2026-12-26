@@ -570,7 +570,7 @@ test('UNI-AR atalho Nova anotação: Ctrl+Shift+O por padrão, aceito, sem repet
   assert.deepEqual(parseCombo('Ctrl+Shift+O'), { combo: 'Ctrl+Shift+KeyO' });
   const all = Object.values(DEFAULT_SHORTCUTS).filter(Boolean); // o Assunto para uma pessoa vem sem atalho
   assert.equal(new Set(all).size, all.length); // nenhum padrão repetido
-  for (const c of all) assert.ok(!parseCombo(c.replace(/Key/, '')).error, c);
+  for (const c of all) assert.ok(!parseCombo(c.replace(/Key|Digit/, '')).error, c);
   // Quem já escolheu Ctrl+Shift+O para outra ação continua com ela; a anotação fica sem atalho.
   const m = migrateShortcuts({ home: 'Ctrl+Shift+KeyO' });
   assert.equal(m.home, 'Ctrl+Shift+KeyO');
