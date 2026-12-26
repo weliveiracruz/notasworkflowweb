@@ -2,9 +2,9 @@
 
 ## Resultado final
 
-- **Não passou:** 1 teste falhou, 516 passaram.
-- Rodada 2, em 26/12/2026, 02:27, 13 minutos, GitHub.
-- Versão do código: b1593d6.
+- **Passou:** 517 testes, nenhuma falha.
+- Rodada 3, em 26/12/2026, 02:42, 12 minutos, GitHub.
+- Versão do código: d83a597.
 
 ## Testes novos (6)
 
@@ -19,6 +19,7 @@
 
 1. 26/12/2026, 02:07: 517 passaram (computador de desenvolvimento).
 2. 26/12/2026, 02:27: 516 passaram, 1 falhou (GitHub).
+3. 26/12/2026, 02:42: 517 passaram (GitHub).
 
 ## Falhas e correções (1)
 
@@ -26,7 +27,7 @@
   - Falhou na rodada 2.
   - Causa: erro do programa. No celular (320 px), com a fonte mais larga do GitHub, a coluna Local ficava com 88 px, menos do que os 100 do teste.
   - Correção: A coluna Local ganhou uma largura mínima no celular. O teste passou a medir também com a fonte larga, para pegar isso sem depender do GitHub.
-  - Ainda não passou.
+  - Passou na rodada 3.
 
 ## Testes alterados ou retirados
 
