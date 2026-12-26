@@ -72,7 +72,7 @@ test('DES-17 dois computadores na mesma pasta: um muda a nota, o outro a pessoa,
   keepsHead(disk.text(F.person));
   assert.match(disk.text(F.person), /^papel: "QA"$/m);
   assert.match(disk.text(F.person), /## Metas/);
-  assert.equal(JSON.parse(disk.text('notas/_controle.json')).versao, 3);
+  assert.equal(JSON.parse(disk.text('notas/_controle.json')).versao, 9);
   a.done(); b.done();
 });
 

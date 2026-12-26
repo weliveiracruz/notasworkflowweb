@@ -7,6 +7,7 @@ import { SearchIndex } from '../core/search.js';
 function slim(n) {
   const s = { id: n.id, title: n.title, content: n.content, updatedAt: n.updatedAt, laneId: n.laneId, notebookId: n.notebookId, folderId: n.folderId };
   if (n.tasks && n.tasks.length) s.tasks = n.tasks; // o texto das tarefas entra na busca
+  if (n.comments && n.comments.length) s.comments = n.comments.map((c) => ({ content: c.content })); // e o dos comentários
   return s;
 }
 

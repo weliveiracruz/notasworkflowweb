@@ -34,6 +34,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#modelos">Modelos de nota</a></li>
+<li><a href="#comentarios">Comentários</a></li>
 <li><a href="#anexos">Anexos, links e e-mail</a></li>
 <li><a href="#nota">A janela da nota</a></li>
 <li><a href="#formatacao">Formatação do conteúdo</a></li>
@@ -173,6 +174,17 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Cada modelo é um arquivo <code>.md</code> na pasta <code>modelos</code>, ao lado de <code>notas</code>, e pode ser editado num editor de texto.</li>
 </ul>
 
+<h2 id="comentarios">Comentários</h2>
+<p>O conteúdo diz o que a nota é; os comentários contam o que aconteceu com ela, com data e hora. A seção <strong>Comentários</strong> fica no fim da nota, e cada comentário tem um título de nível 3, como “18/12/2026 às 14:30, Mac”: a tecla de títulos do leitor de tela salta de um para outro.</p>
+<ul>
+<li><strong>Novo comentário</strong> (na seção ou em <strong>Mais ações</strong>) abre a janela, com a mesma marcação das notas. <kbd>Ctrl+Enter</kbd> salva. <kbd>Esc</kbd> cancela e, se há texto, pergunta antes.</li>
+<li><strong>Alterar</strong> e <strong>Excluir</strong> (<kbd>Delete</kbd>) ficam em cada comentário. <kbd>Ctrl+Z</kbd> desfaz. A data do comentário não muda; “Alterado” aparece embaixo do texto.</li>
+<li><strong>Mais recentes primeiro</strong> inverte a ordem e fica lembrado neste computador.</li>
+<li>A busca acha o texto dos comentários e escreve “Em comentário” abaixo do título. Exportar leva os comentários; Enviar por e-mail, Copiar como texto formatado e Salvar como modelo não levam.</li>
+<li>No arquivo da nota, os comentários ficam na seção <code>## Comentários</code>, cada um com <code>### 2026-12-18 14:30 — Mac</code>. Você pode escrever um assim em outro editor.</li>
+<li>Dois computadores comentando ao mesmo tempo: ficam os comentários dos dois. Se um excluir um comentário enquanto o outro muda a mesma nota, o comentário pode voltar.</li>
+<li>Uma versão anterior da ferramenta mostra os comentários no fim do texto da nota e não apaga nada.</li>
+</ul>
 <h2 id="anexos">Anexos, links e e-mail</h2>
 <h3>Anexar arquivos</h3>
 <p><strong>Mais ações</strong> &gt; <strong>Anexar arquivo…</strong> copia um ou mais arquivos para a nota (o original fica onde estava). A seção <strong>Anexos</strong> aparece depois das Tarefas, com <strong>Abrir</strong>, <strong>Renomear</strong> (<kbd>F2</kbd>) e <strong>Remover</strong> (<kbd>Delete</kbd>, com Desfazer).</p>

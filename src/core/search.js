@@ -5,6 +5,7 @@
 
 import { decodeEntities } from './markup.js';
 import { parseIso, contentWithTasks } from './model.js';
+import { commentsHtml } from './comments.js';
 
 const SKIP_RE = /<(script|style|template|noscript|iframe|object|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const TAG_RE = /<[^>]*>/g;
@@ -130,6 +131,19 @@ export function excerpt(plain, query, maxLen = EXCERPT_LENGTH) {
   return { text: pre + slice + post, marks: merged.map(([a, b]) => [a + pre.length, b + pre.length]) };
 }
 
+/** Algum termo está nos comentários e não está no título nem no resto da nota? (texto em HTML) */
+export function inComment(title, main, said, wanted) {
+  const hit = (text, ws, t) => (t.includes(' ') ? text.includes(t) : ws.some((w) => w.startsWith(t)));
+  const plain = (html) => fold(searchText(html)).replace(SPACES_RE, ' ');
+  const c = plain(said);
+  const cw = words(c);
+  const found = wanted.filter((t) => hit(c, cw, t));
+  if (!found.length) return false;
+  const m = `${fold(title || '')} \u0001 ${plain(main)}`;
+  const mw = words(m);
+  return found.some((t) => !hit(m, mw, t));
+}
+
 /** Os k índices com maior chave (sem ordenar todos): seleção rápida. */
 function quickTop(order, keys, k) {
   let lo = 0;
@@ -196,10 +210,14 @@ export class SearchIndex {
   }
 
   set(raw) {
-    // As tarefas entram na busca junto do conteúdo.
-    const note = raw.tasks && raw.tasks.length ? { ...raw, content: contentWithTasks(raw) } : raw;
+    // As tarefas e os comentários entram na busca junto do conteúdo.
+    const base = raw.tasks && raw.tasks.length ? contentWithTasks(raw) : raw.content;
+    const said = commentsHtml(raw);
+    const note = base === raw.content && !said ? raw : { ...raw, content: (base || '') + said };
+    // Onde os comentários começam, para dizer "em comentário" nos resultados (null: não há nenhum).
+    const split = said ? (base || '').length : null;
     const cur = this.byId.has(note.id) ? this.docs[this.byId.get(note.id)] : null;
-    if (cur && cur.title === note.title && cur.content === note.content && cur.updatedAt === note.updatedAt
+    if (cur && cur.split === split && cur.title === note.title && cur.content === note.content && cur.updatedAt === note.updatedAt
       && cur.laneId === note.laneId && cur.notebookId === note.notebookId && cur.folderId === note.folderId) return;
     const sameText = cur && cur.content === note.content && cur.title === note.title;
     // Espaços são normalizados só no trecho mostrado (excerpt), não aqui.
@@ -209,7 +227,7 @@ export class SearchIndex {
     const doc = {
       id: note.id, title: note.title, content: note.content, plain, titleF, folded: folded === null ? cur.folded : folded,
       updatedAt: note.updatedAt, updated: Date.parse(note.updatedAt) || parseIso(note.updatedAt) || 0,
-      laneId: note.laneId, notebookId: note.notebookId, folderId: note.folderId, alive: true,
+      laneId: note.laneId, notebookId: note.notebookId, folderId: note.folderId, alive: true, split,
     };
     const idx = this.docs.length;
     if (cur && sameText) {
@@ -437,6 +455,6 @@ export class SearchIndex {
     });
     scored.sort((a, b) => b.score - a.score || b.titleHits - a.titleHits || b.updated - a.updated);
     void tcounts;
-    return scored.slice(0, limit).map((r) => ({ id: r.e.id, score: r.score, titleHits: r.titleHits, updated: r.updated, excerpt: excerpt(r.e.plain, query) }));
+    return scored.slice(0, limit).map((r) => ({ id: r.e.id, score: r.score, titleHits: r.titleHits, updated: r.updated, excerpt: excerpt(r.e.plain, query), ...(r.e.split !== null && inComment(r.e.title, r.e.content.slice(0, r.e.split), r.e.content.slice(r.e.split), wanted) ? { inComment: true } : {}) }));
   }
 }

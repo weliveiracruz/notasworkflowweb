@@ -1,7 +1,8 @@
 // Notas Workflow Web - índice de busca num Web Worker: a digitação nunca trava.
 // O índice é montado em lotes; uma busca feita antes de terminar recebe os resultados do
 // que já foi indexado mais uma varredura simples do resto, marcada como parcial.
-import { SearchIndex, terms, fold, searchText, excerpt } from '../core/search.js';
+import { SearchIndex, terms, fold, searchText, excerpt, inComment } from '../core/search.js';
+import { commentsHtml } from '../core/comments.js';
 import { contentWithTasks } from '../core/model.js';
 
 let index = new SearchIndex();
@@ -20,14 +21,15 @@ function scanPending(q, limit) {
   if (!wanted.length) return [];
   const out = [];
   for (const n of pending) {
-    const plain = searchText(contentWithTasks(n));
+    const said = commentsHtml(n);
+    const plain = searchText(contentWithTasks(n) + said);
     const hay = `${fold(n.title)} ${fold(plain)}`;
     let hits = 0;
     for (const t of wanted) if (hay.includes(t)) hits += 1;
-    if (hits) out.push({ id: n.id, score: hits / wanted.length, titleHits: 0, updatedAt: n.updatedAt, plain });
+    if (hits) out.push({ id: n.id, score: hits / wanted.length, titleHits: 0, updatedAt: n.updatedAt, plain, inComment: Boolean(said) && inComment(n.title, contentWithTasks(n), said, wanted) });
   }
   out.sort((a, b) => b.score - a.score || (b.updatedAt > a.updatedAt ? 1 : -1));
-  return out.slice(0, limit).map((r) => ({ id: r.id, score: r.score, titleHits: 0, excerpt: excerpt(r.plain, q) }));
+  return out.slice(0, limit).map((r) => ({ id: r.id, score: r.score, titleHits: 0, excerpt: excerpt(r.plain, q), ...(r.inComment ? { inComment: true } : {}) }));
 }
 
 function runQuery(msg) {

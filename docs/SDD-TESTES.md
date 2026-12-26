@@ -145,6 +145,18 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 
 Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
 
+### Comentários (COM)
+
+| Casos | O que conferem |
+|---|---|
+| COM-01 a 03 | Seção no `.md`, ida e volta sem mudar byte, pasta sem comentários igual |
+| COM-04 a 08 | `## Comentários` do texto, escrito à mão, texto depois da seção, comentário que imita outras seções |
+| COM-09, 10 | Comentar, alterar, excluir, desfazer; erros; só leitura |
+| COM-11 a 13 | Mesclagem nos três caminhos, o mesmo comentário alterado nos dois, exclusão |
+| COM-14 a 17 | Versão anterior, versão ainda mais nova, Lixeira e JSON, dados inválidos |
+| COM-18 a 20 | Busca, exportação, e-mail e modelo, mil comentários |
+| FUN-COM-01 a 09, SEC-COM, ACE-COM | Pela tela, só com o teclado, nos dois jeitos do campo; texto hostil; axe nos dois temas e 320 px |
+
 ### Aniversários (ANI)
 
 | ID | Caso |

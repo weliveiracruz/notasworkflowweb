@@ -17,6 +17,7 @@ import { deleteNoteFlow, checkOpenTasks, showUndo, editDueFlow, dueLine, pinFlow
 import { mailNoteFlow, copyNoteFlow } from '../share.js';
 import { attachmentsSection } from '../attachments.js';
 import { tasksSection } from '../tasks.js';
+import { commentsSection } from '../comments.js';
 import { safeFragment } from '../safeHtml.js';
 
 const SHORTCUT_LABEL = { bold: 'Ctrl+B', italic: 'Ctrl+I' };
@@ -104,6 +105,7 @@ export function renderEditor(ctx, main, params, noteId) {
   const backBtn = h('button', { type: 'button', class: 'botao primario' }, 'Fechar');
   const openLinked = (id) => { commit(); ctx.openLinkedNote(noteId, id); };
   const links = linksSection(ctx, noteId, { field, open: openLinked, commit: () => commit(), fallback: () => linkBtn });
+  const comments = commentsSection(ctx, noteId, { beforeChange: () => commit(), afterChange: () => paintUpdated(), onOpen: openLinked });
   linkBtn.addEventListener('click', () => links.pick());
 
   // ---- situação do salvamento (sem anúncio, sem foco) ----------------------------------
@@ -154,6 +156,7 @@ export function renderEditor(ctx, main, params, noteId) {
     for (const el of [titleInput, laneSelect, placeBtn, insertBtn, linkBtn, ...fmtButtons]) el.disabled = true;
     field.setDisabled(true);
     tasks.setDisabled(true);
+    comments.setDisabled(true);
     paintStatus();
     announceError('Esta nota foi excluída.');
   }
@@ -301,6 +304,7 @@ export function renderEditor(ctx, main, params, noteId) {
     items: () => [
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
+      { label: 'Novo comentário…', action: () => comments.create() },
       { label: 'Linkar nota…', action: () => links.pick() },
       { label: 'Anexar arquivo…', action: () => attachments.pick() },
       { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
@@ -330,6 +334,7 @@ export function renderEditor(ctx, main, params, noteId) {
     dueSection,
     h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, linkBtn, insertInput, tasks.newBtn, actions),
     preview,
+    comments.section,
     status,
     h('div', { class: 'linha-botoes' }, backBtn));
 
@@ -367,6 +372,7 @@ export function renderEditor(ctx, main, params, noteId) {
         if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
         tasks.refresh();
         attachments.refresh();
+        comments.refresh();
         paintDue();
       }
       links.refresh(); // outra nota pode ter mudado de título, ido para a Lixeira ou citado esta

@@ -10,6 +10,7 @@ import { installPeople } from './people.js';
 import { installProjects } from './projects.js';
 import { installTemplates } from './templates.js';
 import { installAttachments, cleanAttachments } from './attachments.js';
+import { installComments, cleanComments } from './comments.js';
 import { installCandidates } from './candidates.js';
 import { installExpectations } from './expectations.js';
 import { installAgenda } from './agenda.js';
@@ -200,6 +201,10 @@ export class NotesStore {
     if ('attachments' in patch) {
       const list = cleanAttachments(patch.attachments);
       if (JSON.stringify(list) !== JSON.stringify(note.attachments || [])) { if (list.length) next.attachments = list; else delete next.attachments; changed = true; }
+    }
+    if ('comments' in patch) {
+      const list = cleanComments(patch.comments);
+      if (JSON.stringify(list) !== JSON.stringify(note.comments || [])) { if (list.length) next.comments = list; else delete next.comments; changed = true; }
     }
     if ('laneId' in patch && LANE_IDS.includes(patch.laneId) && patch.laneId !== note.laneId) {
       next.laneId = patch.laneId;
@@ -675,3 +680,4 @@ installAgenda(NotesStore, StoreError);
 installExpectations(NotesStore, StoreError);
 installCandidates(NotesStore, StoreError);
 installAttachments(NotesStore, StoreError);
+installComments(NotesStore, StoreError);

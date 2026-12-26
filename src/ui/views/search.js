@@ -75,6 +75,7 @@ export function renderSearch(ctx, main, params) {
     const tr = noteRow(ctx, note, {
       from: 'busca',
       recent: true,
+      inComment: Boolean(r.inComment),
       visibleIds: () => found.filter((x) => store.getNote(x.id) && store.getNote(x.id).laneId === note.laneId).map((x) => x.id),
       neighbours: () => { const nx = found[i + 1] || found[i - 1]; return nx ? { noteId: nx.id } : { selector: '#resultados-titulo' }; },
       // Seta para cima e para baixo passam de um resultado a outro; acima do primeiro, volta ao campo de busca.

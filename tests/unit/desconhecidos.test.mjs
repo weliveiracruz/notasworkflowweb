@@ -34,7 +34,7 @@ test('DES-02 abrir e gravar uma pasta da versão mais nova não muda nenhum byte
   assert.equal(s.store.data.templates.length, 1);
   assert.equal(s.store.data.candidates.length, 1);
   assert.equal(s.store.folders.length, 1);
-  assert.deepEqual(dataVersions(s.store.data), { version: 3, minimum: 1 });
+  assert.deepEqual(dataVersions(s.store.data), { version: 9, minimum: 1 });
   const w = await s.save();
   assert.deepEqual(diffOf(before, disk.dump()), []);
   assert.deepEqual([w.written, w.removed], [0, 0]);
@@ -129,7 +129,7 @@ test('DES-06 controle: chaves, marcas e Lixeira de tipos desconhecidos', async (
   s.store.createNote({ title: 'Mais uma' });
   await s.save();
   const c = JSON.parse(disk.text('notas/_controle.json'));
-  assert.equal(c.versao, 3);
+  assert.equal(c.versao, 9);
   assert.deepEqual(c.regras, [{ se: 'x' }]);
   assert.deepEqual(c.ordem.quadros, ['q1']);
   assert.deepEqual(c.excluidas.map((t) => t.kind).sort(), ['coisaNova', 'note']);
@@ -241,13 +241,13 @@ test('DES-10 dois computadores mudam o mesmo item: ficam os campos dos dois', as
 
 test('DES-11 JSON de uma versão mais nova (exportação e só navegador): ida e volta', () => {
   const raw = {
-    format: 'notas-workflow', version: 3, quadros: [{ id: 'q' }],
+    format: 'notas-workflow', version: 9, quadros: [{ id: 'q' }],
     notes: [{ id: 'n1', title: 'A', content: '', laneId: 'review', cliente: 'X', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' }],
     deleted: [{ id: 'z', kind: 'coisaNova', deletedAt: '2026-12-01T00:00:00.000Z' }],
     trash: [{ kind: 'folder', por: 'Ana', item: { id: 'f', name: 'F', icone: 'x' }, children: [{ id: 'n2', title: 'B', laneId: 'todo', cliente: 'Y' }, null], deletedAt: '2026-12-01T00:00:00.000Z' }],
   };
   const d = sanitizeData(raw);
-  assert.equal(d.version, 3);
+  assert.equal(d.version, 9);
   assert.deepEqual(d.notes[0].extras.json, { cliente: 'X', laneId: 'review' });
   assert.equal(unknownValue(d.notes[0], 'laneId'), 'review');
   assert.deepEqual(d.unknown.dados.keys, { quadros: [{ id: 'q' }] });
@@ -256,7 +256,7 @@ test('DES-11 JSON de uma versão mais nova (exportação e só navegador): ida e
   assert.deepEqual(d.trash[0].item.extras.json, { icone: 'x' });
   assert.deepEqual(d.trash[0].children[0].extras.json, { cliente: 'Y' });
   const snap = JSON.parse(JSON.stringify(new NotesStore(d).snapshot()));
-  assert.equal(snap.version, 3);
+  assert.equal(snap.version, 9);
   assert.deepEqual(sanitizeData(snap).notes, d.notes, 'gravar e ler de novo dá o mesmo');
   // Um JSON comum, com restos quaisquer, continua sendo limpo como antes.
   assert.equal(sanitizeData({ ...raw, version: 1 }).notes[0].extras, undefined);
@@ -329,7 +329,7 @@ test('DES-14 situações, assuntos e anexos com dados a mais; diário e JSON com
   const { store } = await open(f.disk);
   const text = new Serializer().serialize(store.snapshot());
   const back = sanitizeData(JSON.parse(text));
-  assert.equal(back.version, 3);
+  assert.equal(back.version, 9);
   assert.deepEqual(back.unknown, JSON.parse(JSON.stringify(store.data.unknown)));
   assert.deepEqual(back.notes.find((n) => n.id === f.ids.note).extras, store.getNote(f.ids.note).extras);
   const p = new Persistence(store, { kind: 'teste' });

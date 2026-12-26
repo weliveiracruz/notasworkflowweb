@@ -191,6 +191,8 @@ export function noteRow(ctx, note, opts = {}) {
       // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
       note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
       attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
+      // Na busca: a palavra está nos comentários, não no texto da nota.
+      opts.inComment ? h('span', { class: 'cartao-tarefas' }, ' Em comentário') : null,
       // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
       note.dueDate ? dueLine(note) : null,
       note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),
