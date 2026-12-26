@@ -193,6 +193,7 @@ export function renderHome(ctx, main) {
   }, icon('calendar'), h('span', { class: 'cartao-resumo-nome' }, DUE_TITLE, h('span', { class: 'virgula-oculta' }, ',')), dueQty);
   summaryCards.append(h('li', {}, dueCard));
   const dueArea = h('section', { class: 'coluna coluna-vencimentos', 'aria-labelledby': 'vencimentos', hidden: true });
+  let fromDue = false; // a última mudança foi feita com o foco em Atrasadas e próximos 7 dias?
   const filterBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-describedby': 'filtro-atual' }, 'Mostrar…');
   const filterNow = h('span', { id: 'filtro-atual', class: 'filtro-atual' });
   const board = h('div', { class: 'board' });
@@ -346,6 +347,7 @@ export function renderHome(ctx, main) {
     title: 'Home',
     count: shownCount,
     update(change) {
+      fromDue = dueArea.contains(document.activeElement);
       if (!change || ['people-changed', 'external', 'loaded', 'restored', 'undo'].includes(change.type)) paintBirthdays();
       if (change && OTHER_AREAS.has(change.type)) return; // os modelos não aparecem aqui
       if (change && change.type === 'places-changed') cards.clear(); // locais mudaram de nome
@@ -366,6 +368,7 @@ export function renderHome(ctx, main) {
       if (change.type === 'note-updated') lanes.add('done');
       for (const l of lanes) renderColumn(l);
     },
-    focusNote(id) { return focusNoteCard(board, id); },
+    // A mesma nota pode estar em Atrasadas e na raia: mudada pela lista de cima, o foco fica nela.
+    focusNote(id) { return (fromDue && focusNoteCard(dueArea, id)) || focusNoteCard(board, id); },
   };
 }
