@@ -76,6 +76,10 @@ O primeiro campo por estas regras é `aniversario` (25/12/2026): está em `ADDED
 
 Os comentários (`src/core/comments.js`, formato 3) não são campo de cabeçalho: são uma seção do corpo, `## Comentários`, entre o conteúdo e `## Anexos`, com `### AAAA-MM-DD HH:MM — Computador <!-- id: …; alterado: … -->` por comentário. Entram na `verificacao` junto do corpo, e uma versão anterior os vê como texto e os regrava iguais. `splitComments` só reconhece a seção se logo depois do título vier um subtítulo com data e hora, fora de bloco de código; títulos dentro de um comentário ficam do nível 4 para baixo. `mergeComments` junta por id: vale a última alteração, e, se os dois lados alteraram o mesmo, a outra versão fica como mais um. Não há marca de exclusão por comentário: excluído num lado, com a mesma nota mudada no outro, ele pode voltar, como as tarefas e os anexos.
 
+A prioridade das notas (`note.prio`, `prioridade: Alta` no `.md`, formato 4) é campo de cabeçalho, em `NOTE_ADDED`. O campo de mesmo nome dos projetos é anterior à regra e continua na `verificacao`; por isso a lista de campos novos é uma para notas e outra para o resto.
+
+Nos candidatos, o cargo fica no campo que já existia (`profile`, `perfil:` no `.md`): só o nome na tela mudou, e nenhum arquivo muda. `_perfis.md` continua guardado, sem uso.
+
 Abrir não regrava: `VaultStorage.untouched` compara o que seria escrito com o que a leitura daria. Se o item não mudou, o arquivo fica como está. A exceção é o arquivo editado fora da ferramenta, que ganha data e verificação novas, como antes.
 
 ### 2.5 Pessoas

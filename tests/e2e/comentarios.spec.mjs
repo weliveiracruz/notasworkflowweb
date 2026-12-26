@@ -12,7 +12,7 @@ const bodies = (page) => sec(page).locator('.anotacao-texto');
 const press = async (page, loc, key = 'Enter') => { await loc.focus(); await page.keyboard.press(key); };
 const undoKey = (page) => page.keyboard.press('Control+z');
 async function comment(page, text) {
-  await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+  await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
   await expect(dlg(page).getByRole('textbox', { name: 'Comentário' })).toBeFocused();
   await page.keyboard.type(text);
   await page.keyboard.press('Control+Enter');
@@ -80,7 +80,7 @@ test('FUN-COM-02 alterar e excluir, com Desfazer; o foco nunca se perde', async 
     await press(page, sec(page).locator('article').first(), 'Delete');
     await press(page, dlg(page).getByRole('button', { name: 'Excluir' }));
   }
-  await expect(sec(page).getByRole('button', { name: 'Novo comentário' })).toBeFocused();
+  await expect(note(page).getByRole('button', { name: 'Novo comentário' })).toBeFocused();
   await flushSave(page);
   expect(readNoteFile('Contrato')).not.toContain('Comentários');
 });
@@ -105,7 +105,7 @@ test('FUN-COM-03 ordem: mais antigos ou mais recentes primeiro, lembrada', async
 test('FUN-COM-04 vazio dá erro no campo; Esc com texto pergunta antes de descartar', async ({ page }) => {
   await seedN(page);
   await page.goto('/#/nota/n1');
-  const add = sec(page).getByRole('button', { name: 'Novo comentário' });
+  const add = note(page).getByRole('button', { name: 'Novo comentário' });
   await press(page, add);
   await page.keyboard.press('Control+Enter');
   const field = dlg(page).getByRole('textbox', { name: 'Comentário' });
@@ -129,15 +129,14 @@ test('FUN-COM-04 vazio dá erro no campo; Esc com texto pergunta antes de descar
   await expect(sec(page).getByRole('heading', { level: 2 })).toHaveText('Comentários (0)');
 });
 
-test('FUN-COM-05 o que estava sendo digitado na nota não se perde; Mais ações também comenta; campo com a marcação', async ({ page }) => {
+test('FUN-COM-05 o que estava sendo digitado na nota não se perde ao comentar; campo com a marcação', async ({ page }) => {
   await seedN(page);
   await page.goto('/#/nota/n1');
   await note(page).locator('#nota-titulo').waitFor();
   await note(page).getByRole('textbox', { name: 'Conteúdo' }).focus();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' e mais');
-  await press(page, note(page).getByRole('button', { name: 'Mais ações' }));
-  await press(page, page.getByRole('menuitem', { name: 'Novo comentário…' }));
+  await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
   await press(page, dlg(page).getByRole('button', { name: 'Editar marcação' }));
   await dlg(page).getByRole('textbox', { name: 'Comentário' }).focus();
   await page.keyboard.insertText('## Tarefas\n- [ ] não é tarefa\n**forte**');
@@ -224,7 +223,7 @@ test('ACE-COM seção, janela e erro: axe nos dois temas, 320 px e tamanho dos a
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await note(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   for (const b of await sec(page).getByRole('button').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(24);
-  await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+  await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
   await page.keyboard.press('Control+Enter');
   await axe('janela, 320');
   expect(await dlg(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -234,12 +233,48 @@ test('ACE-COM seção, janela e erro: axe nos dois temas, 320 px e tamanho dos a
   expect(await announcements(page)).toContain('Escreva o comentário, ou cancele.');
 });
 
+test('FUN-COM-12 Novo comentário fica entre Nova tarefa e Mais ações, um só, fora do menu; Tab, foco e Ctrl+Z', async ({ page }) => {
+  await seedN(page);
+  await page.goto('/#/nota/n1');
+  const btn = note(page).getByRole('button', { name: 'Novo comentário' });
+  await expect(btn).toHaveCount(1);
+  const row = note(page).locator('.linha-botoes').filter({ has: page.getByRole('button', { name: 'Nova tarefa' }) });
+  await expect(row.getByRole('button')).toHaveText(['Visualizar', 'Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Novo comentário', 'Mais ações']);
+  await press(page, row.getByRole('button', { name: 'Mais ações' }));
+  await expect(page.getByRole('menuitem', { name: 'Anexar arquivo…' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /comentário/i })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Sem comentários: depois de Mais ações vem Fechar, e a volta é pelo mesmo caminho.
+  await btn.focus();
+  await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Mais ações' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(note(page).getByRole('button', { name: 'Fechar' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(btn).toBeFocused();
+  await comment(page, 'um');
+  await expect(sec(page).locator('article')).toBeFocused();
+  await comment(page, 'dois');
+  await row.getByRole('button', { name: 'Mais ações' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(sec(page).getByRole('button', { name: 'Mais recentes primeiro' })).toBeFocused();
+  await btn.focus();
+  await undoKey(page);
+  await expect(bodies(page)).toHaveText(['um']);
+  await expect(btn).toBeFocused();
+  // Nota excluída em outro lugar: o botão fica desabilitado, como os vizinhos.
+  await page.evaluate(() => window.__nww.store.deleteNote('n1'));
+  await expect(btn).toBeDisabled();
+  await expect(row.getByRole('button', { name: 'Linkar nota…' })).toBeDisabled();
+});
+
 test.describe('campo que mostra a formatação (o padrão)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('FUN-COM-09 lista e negrito enquanto se escreve, Ctrl+Enter salva de dentro da lista, e alterar mantém tudo', async ({ page }) => {
     await seedN(page);
     await page.goto('/#/nota/n1');
-    await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+    await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
     await expect(dlg(page).getByRole('textbox', { name: 'Comentário' })).toBeFocused();
     await page.keyboard.type('feito **hoje**');
     await page.keyboard.press('Enter');
@@ -276,7 +311,7 @@ test.describe('campo que mostra a formatação (o padrão)', () => {
     await seedN(page);
     await page.goto('/#/nota/n1');
     for (const mode of ['formatado', 'marcação']) {
-      await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+      await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
       if (mode === 'marcação') await press(page, dlg(page).getByRole('button', { name: 'Editar marcação' }));
       const field = dlg(page).getByRole('textbox', { name: 'Comentário' });
       await field.focus();
@@ -299,7 +334,7 @@ test.describe('campo que mostra a formatação (o padrão)', () => {
   test('FUN-COM-11 texto acima do limite: erro no campo, nada é cortado nem salvo', async ({ page }) => {
     await seedN(page);
     await page.goto('/#/nota/n1');
-    await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+    await press(page, note(page).getByRole('button', { name: 'Novo comentário' }));
     await press(page, dlg(page).getByRole('button', { name: 'Editar marcação' }));
     const field = dlg(page).getByRole('textbox', { name: 'Comentário' });
     await field.evaluate((el) => { el.value = 'a'.repeat(1048577); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); });

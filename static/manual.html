@@ -34,6 +34,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#notas">Notas por status</a></li>
 <li><a href="#nova">Nova nota de qualquer lugar</a></li>
 <li><a href="#modelos">Modelos de nota</a></li>
+<li><a href="#prioridade">Prioridade</a></li>
 <li><a href="#comentarios">Comentários</a></li>
 <li><a href="#anexos">Anexos, links e e-mail</a></li>
 <li><a href="#nota">A janela da nota</a></li>
@@ -174,10 +175,18 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li>Cada modelo é um arquivo <code>.md</code> na pasta <code>modelos</code>, ao lado de <code>notas</code>, e pode ser editado num editor de texto.</li>
 </ul>
 
+<h2 id="prioridade">Prioridade</h2>
+<p>Na nota, o campo <strong>Prioridade</strong> aceita Sem prioridade, Baixa, Média, Alta ou Urgente. Nas tabelas ela aparece por escrito abaixo do título.</p>
+<ul>
+<li>Sem abrir a nota: com o foco no título dela numa lista, <kbd>Alt+Shift+1</kbd> tira a prioridade, <kbd>2</kbd> é Baixa, <kbd>3</kbd> Média, <kbd>4</kbd> Alta e <kbd>5</kbd> Urgente (<kbd>Option+Shift</kbd> no Mac). <kbd>Ctrl+Z</kbd> desfaz. Os atalhos podem ser trocados em Configurações.</li>
+<li>Em <strong>Ordem</strong>, <strong>Prioridade (mais alta primeiro)</strong>. Na mesma prioridade, vale a ordem manual.</li>
+<li>Em <strong>Mostrar…</strong>, na Home, o campo Prioridade filtra junto com a pasta ou o caderno. O filtro vale também na tela Notas, até você escolher outro item na árvore.</li>
+<li>No arquivo da nota: <code>prioridade: Alta</code>.</li>
+</ul>
 <h2 id="comentarios">Comentários</h2>
 <p>O conteúdo diz o que a nota é; os comentários contam o que aconteceu com ela, com data e hora. A seção <strong>Comentários</strong> fica no fim da nota, e cada comentário tem um título de nível 3, como “18/12/2026 às 14:30, Mac”: a tecla de títulos do leitor de tela salta de um para outro.</p>
 <ul>
-<li><strong>Novo comentário</strong> (na seção ou em <strong>Mais ações</strong>) abre a janela, com a mesma marcação das notas. <kbd>Ctrl+Enter</kbd> salva. <kbd>Esc</kbd> cancela e, se há texto, pergunta antes.</li>
+<li><strong>Novo comentário</strong>, entre <strong>Nova tarefa</strong> e <strong>Mais ações</strong>, abre a janela, com a mesma marcação das notas. <kbd>Ctrl+Enter</kbd> salva. <kbd>Esc</kbd> cancela e, se há texto, pergunta antes.</li>
 <li><strong>Alterar</strong> e <strong>Excluir</strong> (<kbd>Delete</kbd>) ficam em cada comentário. <kbd>Ctrl+Z</kbd> desfaz. A data do comentário não muda; “Alterado” aparece embaixo do texto.</li>
 <li><strong>Mais recentes primeiro</strong> inverte a ordem e fica lembrado neste computador.</li>
 <li>A busca acha o texto dos comentários e escreve “Em comentário” abaixo do título. Exportar leva os comentários; Enviar por e-mail, Copiar como texto formatado e Salvar como modelo não levam.</li>
@@ -278,7 +287,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <h3 id="niveis">O que se espera de cada nível</h3>
 <p>Em Cargos, <strong>Expectativas…</strong> abre uma lista por nível do cargo. Na página da pessoa, <strong>Nível e próximo passo</strong> mostra as expectativas do nível atual e do próximo, cada uma com a situação (Ainda não avaliado, Em desenvolvimento ou Atende) e as anotações ligadas como exemplo. A ferramenta não calcula nota e não compara pessoas.</p>
 <h3 id="candidatos">Candidatos</h3>
-<p>O botão <strong>Candidatos</strong>, na tela Pessoas, abre a lista com nome, telefone, e-mail, perfil, nível e etapa. Mover para <strong>Contratado</strong> cria a pessoa no Time, com <strong>Desfazer</strong>. Na página do candidato, as anotações da entrevista salvam sozinhas. Candidatos ficam na pasta <code>candidatos</code>, fora da busca, da Home e da exportação. Antes de guardar dados de candidatos numa pasta do trabalho, confirme com o RH e a área de privacidade.</p>
+<p>O botão <strong>Candidatos</strong>, na tela Pessoas, abre a lista com nome, telefone, e-mail, cargo, nível e etapa. O <strong>Cargo</strong> vem de Pessoas &gt; Cargos: cadastre lá primeiro, ou use <strong>Novo cargo…</strong> na própria janela. O <strong>Nível</strong> mostra só os níveis do cargo escolhido. Mover para <strong>Contratado</strong> cria a pessoa no Time, já com o cargo e o nível, com <strong>Desfazer</strong>. Na página do candidato, as anotações da entrevista salvam sozinhas. Candidatos ficam na pasta <code>candidatos</code>, fora da busca, da Home e da exportação. Antes de guardar dados de candidatos numa pasta do trabalho, confirme com o RH e a área de privacidade.</p>
 <h2 id="projetos">Projetos: ideias, acompanhamento e anotações</h2>
 <p>A tela <strong>Projetos</strong> (<kbd>Alt+Shift+J</kbd>, no Mac <kbd>Option+Shift+J</kbd>) guarda as ideias e os projetos e acompanha cada um com os mesmos status das notas: Backlog, Em andamento, Bloqueado e Concluído. Ideia e projeto são a mesma coisa: a ideia nasce em Backlog e vira projeto quando anda.</p>
 <ul>

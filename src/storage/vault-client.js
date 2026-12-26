@@ -10,7 +10,7 @@ const small = (list) => (list && list.length ? JSON.stringify(list) : '');
 
 /** O que identifica a versão de uma nota: se nada disto mudou, o Worker já tem a nota. */
 export function noteKey(n) {
-  return `${n.updatedAt}|${n.laneId}|${n.notebookId || ''}|${n.folderId || ''}|${n.title}|${(n.content || '').length}|${(n.tags || []).join(',')}|${n.completedAt || ''}|${n.updatedBy || ''}|${small(n.tasks)}|${small(n.attachments)}|${small(n.comments)}|${n.extras ? small([n.extras]) : ''}`;
+  return `${n.updatedAt}|${n.laneId}|${n.notebookId || ''}|${n.folderId || ''}|${n.title}|${(n.content || '').length}|${(n.tags || []).join(',')}|${n.completedAt || ''}|${n.updatedBy || ''}|${small(n.tasks)}|${small(n.attachments)}|${small(n.comments)}|${n.prio || ''}|${n.extras ? small([n.extras]) : ''}`;
 }
 
 /**

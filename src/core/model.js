@@ -5,7 +5,7 @@
 import { cleanUnknown, dataVersions, hoist, keepExtras, splitControl, trashItem, DELETED_KINDS, TRASH_KINDS } from './unknown.js';
 
 export const FORMAT = 'notas-workflow';
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 /** O que um arquivo JSON tem além das listas. */
 const SRC_KEYS = new Set(['app', 'savedAt', 'journal', 'unknown']);
 export const APP_NAME = 'notas-workflow-web';
@@ -40,7 +40,31 @@ export const NOTE_SORTS = [
   { id: 'newest', name: 'Mais novas primeiro' },
   { id: 'oldest', name: 'Mais antigas primeiro' },
   { id: 'due', name: 'Vencimento mais próximo' },
+  { id: 'priority', name: 'Prioridade (mais alta primeiro)' },
 ];
+
+/** Prioridade das notas, da mais baixa à mais alta. Sem prioridade: a nota não tem o campo prio. */
+export const PRIORITIES = [
+  { id: 'low', name: 'Baixa' },
+  { id: 'medium', name: 'Média' },
+  { id: 'high', name: 'Alta' },
+  { id: 'urgent', name: 'Urgente' },
+];
+export const NO_PRIORITY = 'none';
+export const NO_PRIORITY_NAME = 'Sem prioridade';
+const PRIO_RANK = new Map(PRIORITIES.map((p, i) => [p.id, i + 1]));
+export const prioRank = (note) => PRIO_RANK.get(note && note.prio) || 0;
+export const prioName = (id) => (PRIORITIES.find((p) => p.id === id) || { name: NO_PRIORITY_NAME }).name;
+const plainWord = (v) => String(v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** 'high' a partir de 'high', 'Alta' ou 'alta'; null quando não reconhece. */
+export function cleanPrio(v) {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const t = plainWord(v);
+  const p = PRIORITIES.find((x) => x.id === t || plainWord(x.name) === t);
+  return p ? p.id : null;
+}
+/** Valor de "prioridade:" que esta versão entende (inclusive "Sem prioridade", escrito à mão). */
+export const prioKnown = (v) => cleanPrio(v) !== null || plainWord(v || '') === plainWord(NO_PRIORITY_NAME);
 
 export function sortName(sort) {
   return (NOTE_SORTS.find((s) => s.id === sort) || NOTE_SORTS[0]).name;
@@ -374,6 +398,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     completedAt,
     updatedBy: cleanText(raw.updatedBy, MAX_NAME),
     ...(PEOPLE_HOOKS.attachments && Array.isArray(raw.attachments) && PEOPLE_HOOKS.attachments(raw.attachments).length ? { attachments: PEOPLE_HOOKS.attachments(raw.attachments) } : {}),
+    ...(cleanPrio(raw.prio) ? { prio: cleanPrio(raw.prio) } : {}),
     ...(PEOPLE_HOOKS.comments && Array.isArray(raw.comments) && PEOPLE_HOOKS.comments(raw.comments).length ? { comments: PEOPLE_HOOKS.comments(raw.comments) } : {}),
   };
 }
@@ -483,6 +508,11 @@ export function updatedKey(note) {
 /** Notas mostradas por um filtro: {kind: all|loose|recent|pinned|notebook|folder, id} ou
  *  {kind: 'notebooks', ids: [...]} para vários cadernos de uma vez. */
 export function filterNotes(notes, notebooks, filter) {
+  // Prioridade junta com o lugar: "Caderno X, prioridade Alta".
+  if (filter && filter.prio) {
+    const list = filterNotes(notes, notebooks, { ...filter, prio: undefined });
+    return list.filter((n) => (filter.prio === NO_PRIORITY ? !n.prio : n.prio === filter.prio));
+  }
   const kind = filter ? filter.kind : 'all';
   const id = filter ? filter.id : null;
   if (kind === 'loose') return notes.filter((n) => !n.notebookId && !n.folderId);
@@ -510,6 +540,7 @@ export function sortNotes(notes, sort) {
     const k = (n) => (n.dueDate ? n.dueDate : '9999-99-99');
     return notes.map((n, i) => [n, k(n), i]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[2] - b[2])).map(([n]) => n);
   }
+  if (sort === 'priority') return notes.map((n, i) => [n, prioRank(n), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([n]) => n);
   const key = sort === 'updated' ? (n) => parseIso(n.updatedAt) || 0 : (n) => parseIso(n.createdAt) || 0;
   const dir = sort === 'oldest' ? 1 : -1;
   return notes.map((n, i) => [n, key(n), i]).sort((a, b) => (a[1] - b[1]) * dir || a[2] - b[2]).map(([n]) => n);

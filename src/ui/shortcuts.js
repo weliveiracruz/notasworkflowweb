@@ -15,7 +15,14 @@ export const SHORTCUT_ACTIONS = [
   ['newTopic', 'Assunto para uma pessoa'],
   ['summary', 'Anunciar o resumo dos status'],
   ['shortcuts', 'Lista de atalhos'],
+  ['prioNone', 'Prioridade da nota na lista: Sem prioridade'],
+  ['prioLow', 'Prioridade da nota na lista: Baixa'],
+  ['prioMedium', 'Prioridade da nota na lista: Média'],
+  ['prioHigh', 'Prioridade da nota na lista: Alta'],
+  ['prioUrgent', 'Prioridade da nota na lista: Urgente'],
 ];
+/** Atalhos que só valem com o foco no título de uma nota numa lista. */
+export const PRIO_ACTIONS = { prioNone: null, prioLow: 'low', prioMedium: 'medium', prioHigh: 'high', prioUrgent: 'urgent' };
 
 // Combinações do navegador. Ctrl/Cmd(+Shift)+N, T e W nem chegam à página no Chrome e no Firefox;
 // Ctrl+Shift+P é a janela privada do Firefox.

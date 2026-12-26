@@ -2,6 +2,8 @@
 
 Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push, integração contínua) e a versão só é aceita com **zero falhas**. O histórico fica em `reports/execucoes.json` e o resumo em `reports/ULTIMA-EXECUCAO.md`.
 
+As regras para toda alteração estão em [`CLAUDE.md`](../CLAUDE.md). O último passo da bateria, a **Conferência da regressão** (`tests/regressao.mjs`), compara a branch com a `main` e reprova se um teste sumiu ou foi desligado sem motivo escrito, se o código mudou sem teste novo ou se falta o relatório. O relatório de cada alteração fica em `reports/alteracoes/` (`tests/relatorio.mjs`). Para o GitHub bloquear o merge, siga [`PROTECAO-DA-MAIN.md`](PROTECAO-DA-MAIN.md).
+
 ## 1. Suítes
 
 | Suíte | Arquivos | Ferramenta | Critério |
@@ -115,7 +117,7 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 | BAN-01, FUN-BAN-01 | Busca nas anotações: acentos, frase, filtros, foco, 5 mil em até 50 ms, busca do topo sem Pessoas |
 | AGE-01 a 06, FUN-AGE-01, 02, ACE-AGE | Próxima conversa: arquivos, encerrar, cancelar, adiados, mesclagem, privacidade |
 | NIV-01 a 07, FUN-NIV-01, ACE-NIV | Expectativas por cargo e nível, situação, exemplos, mudança de nível, edição por fora |
-| CAN-01 a 08, FUN-CAN-01, 02, ACE-CAN | Candidatos: etapas, contratar e desfazer, repetidos, busca, exclusão de vez, privacidade |
+| CAN-01 a 12, FUN-CAN-01 a 03, ACE-CAN | Candidatos: cargo e nível de Pessoas > Cargos, etapas, contratar e desfazer, repetidos, busca, exclusão de vez, privacidade |
 | EML-01, 02, FUN-EML-01, 02 | E-mail: HTML com estilo na marca, assunto, nota vazia, cópia negada |
 | ANX-01 a 06, FUN-ANX-01, 02, SEG-ANX, ACE-ANX | Anexos: seção no .md, limpeza só com certeza, pasta, servidor e navegador, caminhos e tipos recusados |
 | LNK-01 a 04, FUN-LNK-01, 02 | Links: ida e volta, endereços hostis, citada em com 50 mil notas, Lixeira, voltar para a nota anterior |
@@ -145,6 +147,23 @@ Todas as suítes rodam em toda alteração (`npm test`, ganchos de commit e push
 
 Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
 
+### Prioridade (PRI)
+
+| ID | Caso |
+| --- | --- |
+| PRI-01 a 04 | Valores aceitos, ordem, filtro com o lugar, definir e desfazer |
+| PRI-05 a 07 | `prioridade: Alta` no `.md`, versão anterior, projetos continuam como eram |
+| PRI-08 a 10 | Escrita por fora, valor não reconhecido, versão ainda mais nova, Lixeira e mesclagem |
+| FUN-PRI-01 a 04, ACE-PRI | Campo, atalhos, ordem, filtro, busca; axe e 320 px |
+
+### Conferência da regressão e relatório (REG)
+
+| ID | Caso |
+| --- | --- |
+| REG-01 a 04 | Teste retirado, desligado, retirado com motivo, só renomeado |
+| REG-05 a 07 | Código sem teste novo, código com teste novo, só documentação |
+| REG-08 a 14 | Rodadas, falhas repetidas, instável, interrompida, causa em falta, extração dos testes, formato |
+
 ### Comentários (COM)
 
 | Casos | O que conferem |
@@ -155,7 +174,7 @@ Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é abert
 | COM-11 a 13 | Mesclagem nos três caminhos, o mesmo comentário alterado nos dois, exclusão |
 | COM-14 a 17 | Versão anterior, versão ainda mais nova, Lixeira e JSON, dados inválidos |
 | COM-18 a 21 | Busca, exportação, e-mail e modelo, mil comentários, limite de caracteres |
-| FUN-COM-01 a 11, SEC-COM, ACE-COM | Pela tela, só com o teclado, nos dois jeitos do campo; texto hostil; axe nos dois temas e 320 px |
+| FUN-COM-01 a 12, SEC-COM, ACE-COM | Pela tela, só com o teclado, nos dois jeitos do campo; texto hostil; axe nos dois temas e 320 px |
 
 ### Aniversários (ANI)
 

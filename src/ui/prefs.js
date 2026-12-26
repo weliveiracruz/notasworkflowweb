@@ -18,6 +18,11 @@ export const DEFAULT_SHORTCUTS = {
   newTopic: '', // sem atalho até a pessoa escolher um em Configurações
   summary: 'Alt+Shift+KeyR',
   shortcuts: 'Alt+Shift+KeyK',
+  prioNone: 'Alt+Shift+Digit1',
+  prioLow: 'Alt+Shift+Digit2',
+  prioMedium: 'Alt+Shift+Digit3',
+  prioHigh: 'Alt+Shift+Digit4',
+  prioUrgent: 'Alt+Shift+Digit5',
 };
 
 export const DEFAULTS = {

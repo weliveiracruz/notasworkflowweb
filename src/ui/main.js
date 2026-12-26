@@ -27,7 +27,8 @@ import { h, icon, focusEl, releaseFields, wrapTab } from './dom.js';
 import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
-import { actionFor, SHORTCUT_ACTIONS, displayCombo } from './shortcuts.js';
+import { priorityFlow } from './actions.js';
+import { actionFor, SHORTCUT_ACTIONS, PRIO_ACTIONS, displayCombo } from './shortcuts.js';
 import { SearchClient } from './searchClient.js';
 import { readDocument } from './importer.js';
 import {
@@ -930,7 +931,14 @@ async function quickAnnotation() {
 }
 
 document.addEventListener('keydown', (e) => {
-  const action = actionFor(e, ctx.prefs.shortcuts);
+  let action = actionFor(e, ctx.prefs.shortcuts);
+  if (action && action in PRIO_ACTIONS) {
+    // Só no título de uma nota numa lista; em outro lugar a tecla continua do sistema.
+    const card = e.target.closest && e.target.closest('a.cartao-titulo[data-note-id], a.fixada-link[data-note-id]');
+    const note = ctx.started && card ? ctx.store.getNote(card.dataset.noteId) : null;
+    if (note) { e.preventDefault(); e.stopPropagation(); priorityFlow(ctx, note, PRIO_ACTIONS[action]); return; }
+    action = null;
+  }
   if (action) {
     e.preventDefault();
     e.stopPropagation();

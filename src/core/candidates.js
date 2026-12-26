@@ -1,5 +1,6 @@
 // Notas Workflow Web - Candidatos (sem DOM): contatos e impressões de entrevista, com etapa,
-// perfil e nível. Ficam separados do time (pasta candidatos/) e fora da busca, da Home, das
+// cargo e nível. O cargo é o de Pessoas > Cargos; nos dados e no .md o campo continua com o nome antigo
+// (profile, "perfil:"), para nenhum arquivo mudar e as versões anteriores continuarem lendo. Ficam separados do time (pasta candidatos/) e fora da busca, da Home, das
 // contagens e da exportação. Ao virar Contratado, a pessoa é criada em Pessoas, tipo Time.
 
 import { newId, cleanText, isValidId, isoOr, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
@@ -113,7 +114,26 @@ export function installCandidates(Store, StoreError) {
     emit(this, []);
     return { item, existing: false };
   };
-  /** Perfis cadastrados e os escritos nos candidatos (editados por fora), sem repetir. */
+  // ---- cargo ------------------------------------------------------------------------------
+  /** O cargo do candidato: {name, known}. known: está em Pessoas > Cargos (sem contar acento e maiúscula). */
+  P.candidateCargo = function candidateCargo(value) {
+    const cargo = value ? this.catalogByName('cargos', value) : null;
+    return { name: cargo ? cargo.name : value || '', known: Boolean(cargo) };
+  };
+  /** Para o filtro: os cargos cadastrados e, depois, os escritos nos candidatos que não estão em Cargos. */
+  P.candidateCargoNames = function candidateCargoNames() {
+    const odd = new Map();
+    for (const c of this.candidates) if (c.profile && !this.candidateCargo(c.profile).known) odd.set(fold(c.profile), c.profile);
+    return [...this.cargos.map((c) => c.name).sort(collator.compare), ...[...odd.values()].sort(collator.compare)];
+  };
+  /** Cargo renomeado em Pessoas: os candidatos dele acompanham. */
+  P.renameCargoInCandidates = function renameCargoInCandidates(oldName, newName) {
+    const moved = this.candidates.filter((c) => c.profile && same(c.profile, oldName) && c.profile !== newName);
+    for (const c of moved) put(this, { ...c, profile: newName });
+    return moved.length;
+  };
+
+  /** Lista de perfis de antes de o cargo tomar o lugar deles: só continua guardada em _perfis.md. */
   P.profileNames = function profileNames() {
     const seen = new Map();
     for (const v of [...this.candidateProfiles.map((p) => p.name), ...this.candidates.map((c) => c.profile)]) if (v && !seen.has(fold(v))) seen.set(fold(v), v);
@@ -173,7 +193,7 @@ export function installCandidates(Store, StoreError) {
     if (stage === 'hired') {
       person = (usePersonId && this.getPerson(usePersonId)) || (cur.personId && this.getPerson(cur.personId)) || null;
       if (!person) {
-        person = this.createPerson({ name: cur.name, kind: 'team', nivel: cur.level, papel: cur.profile }).person;
+        person = this.createPerson({ name: cur.name, kind: 'team', nivel: cur.level, cargo: this.candidateCargo(cur.profile).name }).person;
         created = true;
       } else if (person.archivedAt) { reactivated = person; person = this.reactivatePerson(person.id); }
     }

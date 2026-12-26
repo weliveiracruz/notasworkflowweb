@@ -6,7 +6,7 @@
 import { unknownHint } from '../unknown.js';
 import { unknownValue } from '../../core/unknown.js';
 import { h, nextId, icon } from '../dom.js';
-import { LANES, MAX_TITLE, laneName } from '../../core/model.js';
+import { LANES, MAX_TITLE, laneName, PRIORITIES, NO_PRIORITY_NAME, prioName } from '../../core/model.js';
 import { FORMATS, FORMAT_NAMES } from '../../core/markup.js';
 import { contentField } from '../contentField.js';
 import { linksSection, linkedNote } from '../links.js';
@@ -51,6 +51,16 @@ export function renderEditor(ctx, main, params, noteId) {
 
   const laneId = nextId('campo');
   const laneSelect = h('select', { id: laneId }, ...LANES.map((l) => h('option', { value: l.id, selected: l.id === note.laneId }, l.name)));
+
+  const prioId = nextId('campo');
+  const prioSelect = h('select', { id: prioId }, h('option', { value: '' }, NO_PRIORITY_NAME), ...PRIORITIES.map((p) => h('option', { value: p.id }, p.name)));
+  prioSelect.value = note.prio || '';
+  prioSelect.addEventListener('change', () => {
+    commit();
+    store.setPriority(noteId, prioSelect.value || null);
+    paintUpdated();
+    announce(prioSelect.value ? `Prioridade ${prioName(prioSelect.value)}` : NO_PRIORITY_NAME);
+  });
 
   const contentId = nextId('campo');
   const contentLabel = h('label', { for: contentId, id: `${contentId}-r` }, 'Conteúdo');
@@ -153,7 +163,7 @@ export function renderEditor(ctx, main, params, noteId) {
 
   function markDeleted() {
     deleted = true;
-    for (const el of [titleInput, laneSelect, placeBtn, insertBtn, linkBtn, ...fmtButtons]) el.disabled = true;
+    for (const el of [titleInput, laneSelect, prioSelect, placeBtn, insertBtn, linkBtn, ...fmtButtons]) el.disabled = true;
     field.setDisabled(true);
     tasks.setDisabled(true);
     comments.setDisabled(true);
@@ -304,7 +314,6 @@ export function renderEditor(ctx, main, params, noteId) {
     items: () => [
       { label: 'Vence em…', action: () => editDue(() => (dueSection.hidden ? actions.querySelector('button') : dueEdit)) },
       { label: store.getNote(noteId) && store.getNote(noteId).pinned ? 'Desafixar da Home' : 'Fixar na Home', action: () => { commit(); const n = store.getNote(noteId); if (n) pinFlow(ctx, n); paintUpdated(); } },
-      { label: 'Novo comentário…', action: () => comments.create() },
       { label: 'Linkar nota…', action: () => links.pick() },
       { label: 'Anexar arquivo…', action: () => attachments.pick() },
       { label: 'Salvar como modelo…', action: () => { commit(); const n = store.getNote(noteId); if (n) saveTemplateFlow(ctx, n); } },
@@ -319,7 +328,8 @@ export function renderEditor(ctx, main, params, noteId) {
     h('div', { class: 'campo' }, h('label', { for: titleId }, 'Título'), titleInput),
     h('div', { class: 'grade-2' },
       h('div', { class: 'campo' }, h('span', { class: 'rotulo', id: `${placeBtnId}-r` }, 'Local'), h('div', { class: 'linha' }, placeValue, placeBtn)),
-      h('div', { class: 'campo' }, h('label', { for: laneId }, 'Status'), laneSelect, unknownHint(note, 'laneId', laneSelect))),
+      h('div', { class: 'campo' }, h('label', { for: laneId }, 'Status'), laneSelect, unknownHint(note, 'laneId', laneSelect)),
+      h('div', { class: 'campo' }, h('label', { for: prioId }, 'Prioridade'), prioSelect, unknownHint(note, 'prio', prioSelect))),
     unknownValue(note, 'dueDate') ? h('p', { class: 'dica valor-desconhecido' }, `Vencimento desta pasta não reconhecido: ${unknownValue(note, 'dueDate')}`) : null,
     toolbar,
     h('div', { class: 'campo' },
@@ -332,7 +342,7 @@ export function renderEditor(ctx, main, params, noteId) {
     attachments.section,
     attachments.input,
     dueSection,
-    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, linkBtn, insertInput, tasks.newBtn, actions),
+    h('div', { class: 'linha-botoes' }, previewBtn, insertBtn, linkBtn, insertInput, tasks.newBtn, comments.newBtn, actions),
     preview,
     comments.section,
     status,
@@ -370,6 +380,7 @@ export function renderEditor(ctx, main, params, noteId) {
       // Tarefas mudadas por fora, por Desfazer ou pelo status: redesenha sem perder o foco.
       if (change.type === 'external' || change.type === 'loaded' || change.type === 'undo' || (change.ids && change.ids.includes(noteId))) {
         if (laneSelect.value !== cur.laneId && document.activeElement !== laneSelect) laneSelect.value = cur.laneId;
+        if (prioSelect.value !== (cur.prio || '')) prioSelect.value = cur.prio || '';
         tasks.refresh();
         attachments.refresh();
         comments.refresh();
