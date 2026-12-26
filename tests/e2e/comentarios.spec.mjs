@@ -271,4 +271,44 @@ test.describe('campo que mostra a formatação (o padrão)', () => {
     expect(readNoteFile('Contrato')).toBe(saved);
     expect(before).toBeTruthy();
   });
+
+  test('FUN-COM-10 o Tab dá a volta na janela e sempre passa pelo campo, nos dois sentidos e nos dois jeitos', async ({ page }) => {
+    await seedN(page);
+    await page.goto('/#/nota/n1');
+    for (const mode of ['formatado', 'marcação']) {
+      await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+      if (mode === 'marcação') await press(page, dlg(page).getByRole('button', { name: 'Editar marcação' }));
+      const field = dlg(page).getByRole('textbox', { name: 'Comentário' });
+      await field.focus();
+      const stops = mode === 'formatado' ? ['Tabela', 'Editar marcação', 'Cancelar', 'Salvar'] : ['Editar marcação', 'Cancelar', 'Salvar'];
+      for (const b of stops) { await page.keyboard.press('Tab'); await expect(dlg(page).getByRole('button', { name: b }), mode).toBeFocused(); }
+      await page.keyboard.press('Tab');
+      await expect(field, `${mode}: Tab depois de Salvar`).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(dlg(page).getByRole('button', { name: 'Salvar' })).toBeFocused();
+      for (const b of stops.slice(0, -1).reverse()) { await page.keyboard.press('Shift+Tab'); await expect(dlg(page).getByRole('button', { name: b }), mode).toBeFocused(); }
+      await page.keyboard.press('Shift+Tab');
+      await expect(field, `${mode}: Shift+Tab a partir do primeiro botão`).toBeFocused();
+      await page.keyboard.type('voltei');
+      await page.keyboard.press('Control+Enter');
+      await expect(dlg(page)).toHaveCount(0);
+    }
+    await expect(bodies(page)).toHaveText(['voltei', 'voltei']);
+  });
+
+  test('FUN-COM-11 texto acima do limite: erro no campo, nada é cortado nem salvo', async ({ page }) => {
+    await seedN(page);
+    await page.goto('/#/nota/n1');
+    await press(page, sec(page).getByRole('button', { name: 'Novo comentário' }));
+    await press(page, dlg(page).getByRole('button', { name: 'Editar marcação' }));
+    const field = dlg(page).getByRole('textbox', { name: 'Comentário' });
+    await field.evaluate((el) => { el.value = 'a'.repeat(1048577); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); });
+    await page.keyboard.press('Control+Enter');
+    await expect(field).toHaveAccessibleDescription(/O comentário tem 1\.048\.577 caracteres, e o máximo é 1\.048\.576\. Nada foi salvo\./);
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((el) => el.value.length)).toBe(1048577);
+    await field.evaluate((el) => { el.value = 'cabe'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.keyboard.press('Control+Enter');
+    await expect(bodies(page)).toHaveText(['cabe']);
+  });
 });

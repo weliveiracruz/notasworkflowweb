@@ -73,6 +73,18 @@ export function focusEl(el, { preventScroll = false } = {}) {
   el.focus({ preventScroll });
 }
 
+const STOPS = 'button, [href], input:not([type="hidden"]), select, textarea, [contenteditable="true"], [tabindex="0"]';
+/** Mantém o Tab dentro da janela (sem fugir para a barra do navegador): do último volta ao primeiro. */
+export function wrapTab(e, dlg) {
+  if (e.key !== 'Tab') return;
+  const items = [...dlg.querySelectorAll(STOPS)].filter((el) => !el.disabled && el.getAttribute('tabindex') !== '-1' && !el.closest('[role="menu"]') && !el.closest('[hidden]') && el.getClientRects().length);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
 /** Ícones de contorno, 24 × 24, traço de 2 px, uma cor (docs/LAYOUT-ITAU.md, seção 6).
  *  Desenhos próprios no estilo dos ícones do Itaú; o nome do ícone oficial está ao lado. */
 const ICONS = {

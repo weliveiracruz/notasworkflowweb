@@ -154,8 +154,8 @@ Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é abert
 | COM-09, 10 | Comentar, alterar, excluir, desfazer; erros; só leitura |
 | COM-11 a 13 | Mesclagem nos três caminhos, o mesmo comentário alterado nos dois, exclusão |
 | COM-14 a 17 | Versão anterior, versão ainda mais nova, Lixeira e JSON, dados inválidos |
-| COM-18 a 20 | Busca, exportação, e-mail e modelo, mil comentários |
-| FUN-COM-01 a 09, SEC-COM, ACE-COM | Pela tela, só com o teclado, nos dois jeitos do campo; texto hostil; axe nos dois temas e 320 px |
+| COM-18 a 21 | Busca, exportação, e-mail e modelo, mil comentários, limite de caracteres |
+| FUN-COM-01 a 11, SEC-COM, ACE-COM | Pela tela, só com o teclado, nos dois jeitos do campo; texto hostil; axe nos dois temas e 320 px |
 
 ### Aniversários (ANI)
 

@@ -1,7 +1,7 @@
 // Notas Workflow Web - janelas modais (elemento <dialog> nativo) e menus de ações.
 // Toda janela devolve o foco ao elemento que a abriu, na mesma posição do cursor.
 
-import { h, nextId, icon, releaseFields } from './dom.js';
+import { h, nextId, icon, releaseFields, wrapTab } from './dom.js';
 import { Tree } from './tree.js';
 import { LANES, MAX_TITLE, MAX_NAME, cleanDue } from '../core/model.js';
 import { sortTemplates } from '../core/templates.js';
@@ -51,17 +51,7 @@ export function modal({ title, build, className = '', isConfirm = false, onCance
     };
     // onCancel (Esc) pode fazer outra coisa que fechar sem valor; a anotação salva e fecha.
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (onCancel) onCancel(); else close(undefined); });
-    // Mantém o Tab dentro da janela (sem fugir para a barra do navegador).
-    dlg.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab') return;
-      const items = [...dlg.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex="0"]')]
-        .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    });
+    dlg.addEventListener('keydown', (e) => wrapTab(e, dlg));
     const { body, initialFocus } = build(close);
     dlg.append(h('h2', { id: titleId, class: 'janela-titulo' }, title), body);
     document.body.append(dlg);
