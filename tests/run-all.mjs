@@ -95,7 +95,7 @@ finishRound(roundOf(all));
 if (!quick) {
   const said = [];
   const ok = run('Conferência da regressão (REG)', process.execPath, ['tests/regressao.mjs'], (out) => { said.push(...out.split('\n').filter((l) => /^(AVISO|FALHA|Comparado)/.test(l))); return {}; });
-  process.stdout.write(`${said.join('\n')}\n`);
+  if (ok) process.stdout.write(`${said.join('\n')}\n`); // com falha, run() já mostrou
   if (!ok && all) finishRound(roundOf(false, said.filter((l) => l.startsWith('FALHA')).map((l) => ({ teste: 'Conferência da regressão', erro: l }))));
   all = ok && all;
 }
