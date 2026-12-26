@@ -111,15 +111,17 @@ test('ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado 
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
     expect(r.violations.map((v) => `${t}: ${v.id} ${v.nodes[0].target}`)).toEqual([]);
   }
-  for (const width of [1366, 1024, 768, 320]) {
+  // Com a fonte da ferramenta e com a DejaVu, bem mais larga (a que sobra em alguns Linux).
+  for (const [width, font] of [[1366], [1024], [768], [320], [1366, 'DejaVu Sans'], [1024, 'DejaVu Sans'], [768, 'DejaVu Sans'], [320, 'DejaVu Sans']]) {
+    if (font) await page.evaluate((f) => { for (const v of ['--fonte', '--fonte-titulo']) document.documentElement.style.setProperty(v, `'${f}'`); }, font);
     await page.setViewportSize({ width, height: 800 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}: a página não alarga`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}${font || ''}: a página não alarga`).toBeLessThanOrEqual(0);
     const bad = await page.locator('main table.tabela-notas').evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => `${c.className}: ${c.textContent}`)));
-    expect(bad, `${width}: texto saindo da célula`).toEqual([]);
+    expect(bad, `${width}${font || ''}: texto saindo da célula`).toEqual([]);
     const w = (await row(page, 'l').locator('th').boundingBox()).width;
-    expect(w, `${width}: largura do título`).toBeGreaterThanOrEqual(180);
+    expect(w, `${width}${font || ''}: largura do título`).toBeGreaterThanOrEqual(180);
     const local = (await row(page, 'a').locator('td.col-local').boundingBox()).width;
-    expect(local, `${width}: largura do local`).toBeGreaterThanOrEqual(100);
-    if (width >= 1024) expect(await page.locator('.tabela-rolagem').first().evaluate((el) => el.scrollWidth - el.clientWidth), `${width}: sem rolagem`).toBeLessThanOrEqual(0);
+    expect(local, `${width}${font || ''}: largura do local`).toBeGreaterThanOrEqual(100);
+    if (width >= 1024) expect(await page.locator('.tabela-rolagem').first().evaluate((el) => el.scrollWidth - el.clientWidth), `${width}${font || ''}: sem rolagem`).toBeLessThanOrEqual(0);
   }
 });

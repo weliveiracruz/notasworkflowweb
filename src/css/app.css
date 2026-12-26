@@ -577,6 +577,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
   .tabela-rolagem > .tabela { min-width: 40rem; }
   .tabela-rolagem > .tabela-notas { min-width: 50rem; }
   .tabela-notas .col-titulo { min-width: 12rem; }
+  .tabela-notas .col-local { min-width: 8rem; }
   .tabela-pessoas tbody th { min-width: 9rem; }
 }
 /* A6: os 10 botões de formatação cabem numa linha no computador (com a janela da nota de 68 rem, cabem

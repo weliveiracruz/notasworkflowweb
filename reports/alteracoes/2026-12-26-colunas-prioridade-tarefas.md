@@ -2,9 +2,9 @@
 
 ## Resultado final
 
-- **Passou:** 517 testes, nenhuma falha.
-- Rodada 1, em 26/12/2026, 02:07, 15 minutos, computador de desenvolvimento.
-- Versão do código: 13c8aa0.
+- **Não passou:** 1 teste falhou, 516 passaram.
+- Rodada 2, em 26/12/2026, 02:27, 13 minutos, GitHub.
+- Versão do código: b1593d6.
 
 ## Testes novos (6)
 
@@ -18,10 +18,15 @@
 ## Rodadas
 
 1. 26/12/2026, 02:07: 517 passaram (computador de desenvolvimento).
+2. 26/12/2026, 02:27: 516 passaram, 1 falhou (GitHub).
 
-## Falhas e correções (0)
+## Falhas e correções (1)
 
-Nenhuma falha.
+- **ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px**
+  - Falhou na rodada 2.
+  - Causa: erro do programa. No celular (320 px), com a fonte mais larga do GitHub, a coluna Local ficava com 88 px, menos do que os 100 do teste.
+  - Correção: A coluna Local ganhou uma largura mínima no celular. O teste passou a medir também com a fonte larga, para pegar isso sem depender do GitHub.
+  - Ainda não passou.
 
 ## Testes alterados ou retirados
 

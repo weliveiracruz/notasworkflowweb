@@ -14,9 +14,33 @@
       "duracaoS": 887,
       "falhas": [],
       "instaveis": []
+    },
+    {
+      "inicio": "2026-12-26T05:27:22.383Z",
+      "versao": "b1593d6",
+      "onde": "GitHub",
+      "completa": true,
+      "ok": false,
+      "fim": "2026-12-26T05:40:05.126Z",
+      "passaram": 516,
+      "falharam": 1,
+      "duracaoS": 763,
+      "falhas": [
+        {
+          "teste": "ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px",
+          "erro": "Error: 320: largura do local expect(received).toBeGreaterThanOrEqual(expected)"
+        }
+      ],
+      "instaveis": []
     }
   ],
-  "causas": {},
+  "causas": {
+    "ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px": {
+      "causa": "No celular (320 px), com a fonte mais larga do GitHub, a coluna Local ficava com 88 px, menos do que os 100 do teste.",
+      "de": "programa",
+      "correcao": "A coluna Local ganhou uma largura mínima no celular. O teste passou a medir também com a fonte larga, para pegar isso sem depender do GitHub."
+    }
+  },
   "retirados": {},
   "alterados": {
     "FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para baixo e Esc": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
