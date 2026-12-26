@@ -18,7 +18,7 @@
 import { hash } from './hash.js';
 
 /** Formato dos dados que esta versão entende (o "versao" do _controle.json). */
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 /**
  * Campos criados depois que a fórmula de "verificacao" foi congelada (25/12/2026): conhecidos aqui,
@@ -355,8 +355,10 @@ export function cleanUnknown(raw) {
   return Object.keys(out).length ? out : null;
 }
 
-/** O formato que estes dados pedem: 2 com algum aniversário; senão 1, e os arquivos não mudam. */
-export const versionOf = (data) => ((data.people || []).some((p) => p.birthday) ? 2 : 1);
+const commented = (n) => Boolean(n && n.comments && n.comments.length);
+/** O formato que estes dados pedem: 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
+export const versionOf = (data) => ((data.notes || []).some(commented) || (data.trash || []).some((e) => e && (commented(e.item) || (e.children || []).some(commented))) ? 3
+  : (data.people || []).some((p) => p.birthday) ? 2 : 1);
 
 /** O maior formato e o mínimo exigido que as pastas dizem ter. */
 export function dataVersions(data) {
@@ -370,7 +372,7 @@ const BASE_KEYS = ['id', 'createdAt', 'updatedAt', 'extras'];
 const ITEM_KEYS = {
   folders: ['name', 'color'],
   notebooks: ['name', 'color', 'folderId'],
-  notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments'],
+  notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments', 'comments'],
   people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth', 'birthday'],
   annotations: ['personId', 'date', 'type', 'content', 'updatedBy'],
   projects: ['title', 'description', 'laneId', 'priority', 'effort', 'impact', 'release', 'sprint', 'squads', 'notebookIds', 'archivedAt', 'doneAt'],

@@ -405,6 +405,8 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .cadastro dd { margin: 0; overflow-wrap: anywhere; }
 .anotacao { border-top: 1px solid var(--cor-borda); padding-top: var(--esp-3); margin-top: var(--esp-3); }
 .anotacao h3 { margin-bottom: var(--esp-2); }
+.comentario h3, .comentario .anotacao-texto { overflow-wrap: anywhere; }
+.comentario .anotacao-texto { overflow-x: auto; }
 .grupo-cadernos { border: 1px solid var(--cor-borda); border-radius: var(--raio); margin: 0 0 var(--esp-3); padding: var(--esp-2) var(--esp-3); }
 .grupo-cadernos legend { font-weight: 700; padding: 0 var(--esp-1); }
 .caixa { display: flex; gap: var(--esp-2); align-items: center; min-height: 24px; margin: var(--esp-1) 0; }

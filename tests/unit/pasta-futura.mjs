@@ -134,7 +134,7 @@ export async function futureDisk() {
   for (const a of ['notas', 'pessoas', 'projetos', 'modelos', 'candidatos']) {
     disk.edit(`${a}/_controle.json`, (t) => {
       const c = JSON.parse(t);
-      return JSON.stringify({ regras: [{ se: 'x' }], ...c, versao: 3, excluidas: [{ id: 'z1', kind: 'coisaNova', deletedAt: '2026-12-20T10:00:00.000Z' }, ...c.excluidas], ...(a === 'modelos' ? {} : { lixeira: [{ kind: 'coisaNova', item: { id: 'z2', x: 1 }, deletedAt: '2026-12-20T10:00:00.000Z' }, ...c.lixeira] }), ...(c.ordem ? { ordem: { ...c.ordem, quadros: ['q1'] } } : {}) });
+      return JSON.stringify({ regras: [{ se: 'x' }], ...c, versao: 9, excluidas: [{ id: 'z1', kind: 'coisaNova', deletedAt: '2026-12-20T10:00:00.000Z' }, ...c.excluidas], ...(a === 'modelos' ? {} : { lixeira: [{ kind: 'coisaNova', item: { id: 'z2', x: 1 }, deletedAt: '2026-12-20T10:00:00.000Z' }, ...c.lixeira] }), ...(c.ordem ? { ordem: { ...c.ordem, quadros: ['q1'] } } : {}) });
     });
     disk.put(`${a}/_novidade.md`, '# Lista nova\n\n- x\n');
   }

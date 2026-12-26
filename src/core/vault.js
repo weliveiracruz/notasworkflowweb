@@ -21,7 +21,8 @@
 import { hash } from './hash.js';
 import { attachmentsText, splitAttachments, withAttachments } from './attachments.js';
 import { textToHtml, htmlToText } from './markup.js';
-import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown } from './unknown.js';
+import { headExtras, attachExtras, withExtras, bodyExtras, splitControl, joinControl, areaUnknown, versionOf } from './unknown.js';
+import { splitComments, withComments, mayHaveComments } from './comments.js';
 import { fold } from './search.js';
 import {
   LANES, LANE_IDS, DEFAULT_LANE, isValidId, parseIso, cleanText, cleanTags, MAX_TITLE, MAX_NAME,
@@ -156,7 +157,7 @@ const bodyCache = new WeakMap();
 export function noteBody(note) {
   let b = bodyCache.get(note);
   if (b === undefined) {
-    b = withTasks(withAttachments(htmlToText(note.content || '').replace(/\r\n?/g, '\n'), note.attachments), note.tasks);
+    b = withTasks(withAttachments(withComments(htmlToText(note.content || '').replace(/\r\n?/g, '\n'), note.comments), note.attachments), note.tasks);
     bodyCache.set(note, b);
   }
   return b;
@@ -244,7 +245,7 @@ export function placeFile(kind, item) {
  * Devolve {data (formato do .json), pathById, vanished}.
  */
 /** Versão do que parseNoteText entende (muda quando a marcação ganha algo novo). */
-const PARSED = 3;
+const PARSED = 4;
 
 /** O que só depende do texto do arquivo: guardado no cache (f.parsed) para não refazer. */
 function parseNoteText(f) {
@@ -253,18 +254,19 @@ function parseNoteText(f) {
   if (old && old.v === PARSED) return old;
   const { meta, body, hasMeta } = parseFrontMatter(f.text);
   const extras = headExtras(f.text, NOTE_KEYS, NOTE_ENUMS);
-  // O texto já convertido por uma versão anterior serve, se ela já conhecia links e anexos ou não há nenhum.
-  if (old && (old.v === 2 || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) {
+  // O texto já convertido por uma versão anterior serve, se ela já conhecia links, anexos e comentários ou não há nenhum.
+  if (old && !mayHaveComments(body) && (old.v >= 2 || !/\]\((?:nota:|(?:\.\.\/)*anexos\/)/.test(f.text))) {
     f.parsed = { v: PARSED, meta, body, hasMeta, content: old.content, tasks: old.tasks, ...(old.attachments ? { attachments: old.attachments } : {}), written: old.written, ...(extras ? { extras } : {}) };
     return f.parsed;
   }
   // A seção final "## Tarefas" vira a lista de tarefas; o resto é o conteúdo.
   const split = splitTasks(body);
   const files = splitAttachments(split.text);
-  const content = files.text ? textToHtml(files.text).slice(0, MAX_CONTENT) : '';
-  const written = withTasks(withAttachments(htmlToText(content), files.attachments), split.tasks);
+  const notes = splitComments(files.text);
+  const content = notes.text ? textToHtml(notes.text).slice(0, MAX_CONTENT) : '';
+  const written = withTasks(withAttachments(withComments(htmlToText(content), notes.comments), files.attachments), split.tasks);
   // Na maioria dos arquivos gravados pela ferramenta o texto volta igual: não guarda de novo.
-  f.parsed = { v: PARSED, meta, body, hasMeta, content, tasks: split.tasks, ...(files.attachments.length ? { attachments: files.attachments } : {}), written: written === body ? null : written, ...(extras ? { extras } : {}) };
+  f.parsed = { v: PARSED, meta, body, hasMeta, content, tasks: split.tasks, ...(files.attachments.length ? { attachments: files.attachments } : {}), ...(notes.comments.length ? { comments: notes.comments } : {}), written: written === body ? null : written, ...(extras ? { extras } : {}) };
   return f.parsed;
 }
 
@@ -391,6 +393,7 @@ export function readVault({ files, dirs = [], control = null, prev = null, now =
       notebookId, folderId, createdAt: created, updatedAt: updated, completedAt,
       updatedBy: cleanText(typeof meta.alterada_por === 'string' ? meta.alterada_por : '', MAX_NAME),
       ...(parsed.attachments ? { attachments: parsed.attachments } : {}),
+      ...(parsed.comments ? { comments: parsed.comments } : {}),
       ...(item.extras ? { extras: item.extras } : {}),
     });
     pathById.set(id, p);
@@ -537,7 +540,7 @@ export function buildLayout(snap, prevPathById = new Map()) {
 
   const control = {
     formato: 'notas-workflow-md',
-    versao: 1,
+    versao: versionOf({ notes: snap.notes, trash: snap.trash }),
     app: snap.app || {},
     ordenadaEm: snap.orderedAt || {},
     ordem: { pastas: snap.folders.map((x) => x.id), cadernos: snap.notebooks.map((x) => x.id), notas: snap.notes.map((x) => x.id) },

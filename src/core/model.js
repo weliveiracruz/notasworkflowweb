@@ -5,7 +5,7 @@
 import { cleanUnknown, dataVersions, hoist, keepExtras, splitControl, trashItem, DELETED_KINDS, TRASH_KINDS } from './unknown.js';
 
 export const FORMAT = 'notas-workflow';
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 /** O que um arquivo JSON tem além das listas. */
 const SRC_KEYS = new Set(['app', 'savedAt', 'journal', 'unknown']);
 export const APP_NAME = 'notas-workflow-web';
@@ -374,6 +374,7 @@ export function sanitizeNote(raw, now, notebookIds, folderIds) {
     completedAt,
     updatedBy: cleanText(raw.updatedBy, MAX_NAME),
     ...(PEOPLE_HOOKS.attachments && Array.isArray(raw.attachments) && PEOPLE_HOOKS.attachments(raw.attachments).length ? { attachments: PEOPLE_HOOKS.attachments(raw.attachments) } : {}),
+    ...(PEOPLE_HOOKS.comments && Array.isArray(raw.comments) && PEOPLE_HOOKS.comments(raw.comments).length ? { comments: PEOPLE_HOOKS.comments(raw.comments) } : {}),
   };
 }
 

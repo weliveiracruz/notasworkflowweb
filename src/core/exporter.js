@@ -3,7 +3,8 @@
 // nada vindo da internet. Nomes de arquivo limpos e sem repetição (RS-08).
 
 import { tokenize, escapeHtml, escapeAttr, tableLines } from './markup.js';
-import { laneName, LANE_IDS, contentWithTasks } from './model.js';
+import { laneName, LANE_IDS } from './model.js';
+import { contentWithComments } from './comments.js';
 import { formatDate, formatDateTime } from './dates.js';
 import { makeZip } from './zip.js';
 
@@ -152,7 +153,7 @@ function mdRuns(runs) {
 
 function noteMd(store, n, level, withPlace) {
   const out = [`${'#'.repeat(level)} ${n.title || 'Sem título'}`, '', ...metaLines(store, n, withPlace).map((l) => `*${l}*  `), ''];
-  for (const b of blocksOf(contentWithTasks(n))) {
+  for (const b of blocksOf(contentWithComments(n))) {
     if (b.type === 'h') out.push(`${'#'.repeat(Math.min(6, level + b.level))} ${mdRuns(b.runs)}`, '');
     else if (b.type === 'li') out.push(`${'  '.repeat(b.depth)}${b.ordered ? `${b.number}.` : '-'} ${mdRuns(b.runs)}`);
     else if (b.type === 'quote') out.push(`> ${mdRuns(b.runs)}`, '');
@@ -192,7 +193,7 @@ function noteHtml(store, n, level, withPlace) {
   const out = [`<h${level}>${escapeHtml(n.title || 'Sem título')}</h${level}>`, `<p class="meta">${metaLines(store, n, withPlace).map(escapeHtml).join('<br>')}</p>`];
   let list = null;
   const closeList = () => { if (list) { out.push(list.ordered ? '</ol>' : '</ul>'); list = null; } };
-  for (const b of blocksOf(contentWithTasks(n))) {
+  for (const b of blocksOf(contentWithComments(n))) {
     if (b.type === 'li') {
       if (!list || list.ordered !== b.ordered) { closeList(); list = { ordered: b.ordered }; out.push(b.ordered ? `<ol${b.number !== 1 ? ` start="${b.number}"` : ''}>` : '<ul>'); }
       out.push(`<li>${htmlRuns(b.runs)}</li>`);
@@ -274,7 +275,7 @@ function wTable(rows) {
 function noteDocx(store, n, level, withPlace) {
   const out = [wPara(`Heading${level}`, wRuns([{ text: n.title || 'Sem título' }]))];
   for (const l of metaLines(store, n, withPlace)) out.push(wPara('Meta', wRuns([{ text: l }])));
-  for (const b of blocksOf(contentWithTasks(n))) {
+  for (const b of blocksOf(contentWithComments(n))) {
     if (b.type === 'h') out.push(wPara(`Heading${Math.min(6, level + b.level)}`, wRuns(b.runs)));
     else if (b.type === 'li') out.push(wPara(b.ordered ? 'ListNumber' : 'ListBullet', wRuns(b.runs), `<w:numPr><w:ilvl w:val="${Math.min(8, b.depth)}"/><w:numId w:val="${b.ordered ? 2 : 1}"/></w:numPr>`));
     else if (b.type === 'quote') out.push(wPara('Quote', wRuns(b.runs)));

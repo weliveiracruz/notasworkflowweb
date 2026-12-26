@@ -4,6 +4,7 @@
 // mudou nos dois lados desde a última sincronização, a versão que perde vira uma cópia.
 
 import { mergeAttachments } from './attachments.js';
+import { mergeComments } from './comments.js';
 import { mergeExtras } from './unknown.js';
 import { mergeGrowth } from './expectations.js';
 import { mergeAgenda } from './agenda.js';
@@ -34,8 +35,8 @@ function withMergedTasks(winner, loser) {
   return tasks === (winner.tasks || []) ? winner : { ...winner, tasks };
 }
 
-/** A mesma nota mudada nos dois lados: tarefas, anexos e campos desconhecidos dos dois. */
-const joinNote = (winner, loser) => mergeExtras(mergeAttachments(withMergedTasks(winner, loser), loser), loser);
+/** A mesma nota mudada nos dois lados: tarefas, anexos, comentários e campos desconhecidos dos dois. */
+const joinNote = (winner, loser) => mergeExtras(mergeComments(mergeAttachments(withMergedTasks(winner, loser), loser), loser), loser);
 
 function mergeTombstones(a, b, now) {
   const map = new Map();

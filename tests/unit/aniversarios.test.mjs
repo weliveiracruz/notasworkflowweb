@@ -140,7 +140,7 @@ test('ANI-11 junto com campos de uma versão ainda mais nova, nada se perde', as
   s = await open(disk);
   assert.equal(s.store.getPerson(ids.person).birthday, '01/05');
   assert.equal((await s.save()).written, 0);
-  assert.equal(JSON.parse(disk.text('pessoas/_controle.json')).versao, 3, 'o formato não diminui');
+  assert.equal(JSON.parse(disk.text('pessoas/_controle.json')).versao, 9, 'o formato não diminui');
 });
 
 test('ANI-12 escrita por fora: válida entra; inválida fica no arquivo e aparece como não reconhecida', async () => {

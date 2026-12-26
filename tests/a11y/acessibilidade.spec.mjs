@@ -264,14 +264,14 @@ test('ACE-10 ordem de tabulação da nota (2.4.3) e foco visível (2.4.7)', asyn
   await createNote(page, 'Ordem');
   await page.locator('input.campo-titulo').focus();
   const order = [];
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 13; i += 1) {
     const info = await activeInfo(page);
     order.push(info.tag === 'TEXTAREA' ? 'Conteúdo' : info.className.includes('campo-titulo') ? 'Título' : info.tag === 'SELECT' ? 'Status' : info.text || info.tag);
     const ring = await page.evaluate(() => { const st = getComputedStyle(document.activeElement); return parseFloat(st.outlineWidth) >= 2 || st.boxShadow !== 'none'; });
     expect(ring, `foco visível em ${order[order.length - 1]}`).toBe(true);
     await page.keyboard.press('Tab');
   }
-  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Editar marcação', 'Visualizar', 'Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações', 'Fechar']);
+  expect(order).toEqual(['Título', 'Local…', 'Status', 'Negrito', 'Conteúdo', 'Editar marcação', 'Visualizar', 'Inserir documento…', 'Linkar nota…', 'Nova tarefa', 'Mais ações', 'Novo comentário', 'Fechar']);
 });
 
 test('ACE-11 foco não encoberto (2.4.11) ao navegar por uma lista longa', async ({ page }) => {
