@@ -2,7 +2,7 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgress, dueText, dueState, dueLabel, MAX_PINNED, prioName } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgress, dueText, dueStatus, dueLevel, dueLabel, MAX_PINNED, prioName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { attachmentCount } from './attachments.js';
@@ -183,7 +183,7 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
   });
 }
 
-/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Prioridade, Tarefas, Status, Local, Alterada em, Ações. */
+/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Prioridade, Tarefas, Vencimento, Status, Local, Alterada em, Ações. */
 export function noteRow(ctx, note, opts = {}) {
   const place = ctx.store.placeOf(note);
   const { done, total } = taskProgress(note);
@@ -192,12 +192,11 @@ export function noteRow(ctx, note, opts = {}) {
       attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
       // Na busca: a palavra está nos comentários, não no texto da nota.
       opts.inComment ? h('span', { class: 'cartao-tarefas' }, ' Em comentário') : null,
-      // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
-      note.dueDate ? dueLine(note) : null,
       note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),
-    // Sem prioridade ou sem tarefas: um traço.
+    // Sem prioridade, sem tarefas ou sem data: um traço.
     h('td', { class: 'col-prioridade' }, note.prio ? prioLine(note) : '—'),
     h('td', { class: 'col-tarefas' }, total ? `${done} de ${total}` : '—'),
+    h('td', { class: 'col-vencimento' }, note.dueDate ? dueLine(note) : '—'),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
     h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),
@@ -212,6 +211,7 @@ export function noteTable({ labelledBy, label, rows, className = '' }) {
       h('th', { scope: 'col', class: 'col-titulo' }, 'Título'),
       h('th', { scope: 'col', class: 'col-prioridade' }, 'Prioridade'),
       h('th', { scope: 'col', class: 'col-tarefas' }, 'Tarefas'),
+      h('th', { scope: 'col', class: 'col-vencimento' }, 'Vencimento'),
       h('th', { scope: 'col', class: 'col-status' }, 'Status'),
       h('th', { scope: 'col', class: 'col-local' }, 'Local'),
       h('th', { scope: 'col', class: 'col-data' }, 'Alterada em'),
@@ -254,11 +254,22 @@ export function fixedOrderMessage(ctx) {
   return s && s !== 'manual' ? `As notas estão em ${sortName(s)}. Para mudar a posição, escolha Ordem manual` : false;
 }
 
-/** Linha do vencimento nas tabelas e na nota. O texto diz tudo; a cor e o ícone só reforçam. */
+const DUE_ICON = { ok: 'done', soon: 'inprogress', late: 'warn' };
+/** Vencimento nas tabelas e na nota: a situação numa etiqueta (verde, amarela ou vermelha) e a data embaixo.
+ *  O texto diz tudo; a cor e o ícone só reforçam. Concluída: só a data. */
 export function dueLine(note) {
-  const st = dueState(note);
-  const kind = st ? st.kind : 'done';
-  return h('span', { class: `cartao-vencimento vencimento-${kind}` }, ' ', icon('calendar'), ` ${dueText(note)}`);
+  const level = dueLevel(note);
+  return h('span', { class: 'cartao-vencimento', dataset: { vencimentoDe: note.id } },
+    level ? h('span', { class: `etiqueta prazo-${level}` }, icon(DUE_ICON[level]), dueStatus(note)) : null,
+    level ? h('span', { class: 'virgula-oculta' }, ', ') : null,
+    h('span', { class: 'prazo-data' }, dueLabel(note.dueDate)));
+}
+/** Virada do dia: refaz os vencimentos que estão na tela, cada um no seu lugar, sem mexer no foco. */
+export function repaintDues(store) {
+  for (const el of document.querySelectorAll('[data-vencimento-de]')) {
+    const note = store.getNote(el.dataset.vencimentoDe);
+    if (note && note.dueDate) el.replaceWith(dueLine(note));
+  }
 }
 
 /** Mais ações > Vence em…: define, muda ou remove a data, com anúncio e Desfazer. */

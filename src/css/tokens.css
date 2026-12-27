@@ -50,6 +50,14 @@
   --status-done: #0B5B38;
   --status-done-fundo: #E7EFEB;
 
+  /* Vencimento: verde (6 dias ou mais), amarelo (de hoje a 5 dias) e vermelho (atrasada). */
+  --prazo-ok: #0B5B38;
+  --prazo-ok-fundo: #CDEBD9;
+  --prazo-soon: #3D2F00;
+  --prazo-soon-fundo: #FFE07A;
+  --prazo-late: #9C0000;
+  --prazo-late-fundo: #FAD1D1;
+
   --fonte: "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --fonte-titulo: "Itau Display", "Itau Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fonte-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -131,6 +139,12 @@
     --status-blocked-fundo: #2A2A2A;
     --status-done: #5FD39A;
     --status-done-fundo: #2A2A2A;
+    --prazo-ok: #9BE8C0;
+    --prazo-ok-fundo: #12402A;
+    --prazo-soon: #FFE07A;
+    --prazo-soon-fundo: #574500;
+    --prazo-late: #FFC9C9;
+    --prazo-late-fundo: #611919;
     --cor-aviso-fundo: #2A2A2A;
     --cor-aviso-texto: #FFFFFF;
     --cor-icone: #F2F2F2;
@@ -180,6 +194,12 @@
   --status-blocked-fundo: #2A2A2A;
   --status-done: #5FD39A;
   --status-done-fundo: #2A2A2A;
+  --prazo-ok: #9BE8C0;
+  --prazo-ok-fundo: #12402A;
+  --prazo-soon: #FFE07A;
+  --prazo-soon-fundo: #574500;
+  --prazo-late: #FFC9C9;
+  --prazo-late-fundo: #611919;
   --cor-aviso-fundo: #2A2A2A;
   --cor-aviso-texto: #FFFFFF;
   --cor-icone: #F2F2F2;

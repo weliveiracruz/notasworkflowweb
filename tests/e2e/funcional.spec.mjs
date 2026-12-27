@@ -424,8 +424,8 @@ test('FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para bai
   await expect(page.locator('#campo-busca')).toBeFocused();
   await expect(page.locator('.resultado a.cartao-titulo').first()).toHaveText('Reunião');
   const tabela = page.getByRole('table', { name: 'Resultados: 2 notas' });
-  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Status', 'Local', 'Alterada em', 'Ações']);
-  await expect(tabela.locator('tbody tr').first().getByRole('cell').nth(2)).toHaveText('Concluído');
+  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Vencimento', 'Status', 'Local', 'Alterada em', 'Ações']);
+  await expect(tabela.locator('tbody tr').first().getByRole('cell').nth(3)).toHaveText('Concluído');
   await waitAnnouncement(page, '2 notas encontradas');
   const n = (await announcements(page)).filter((t) => /encontrad/.test(t)).length;
   expect(n).toBe(1);
@@ -712,10 +712,10 @@ test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota,
   ] });
   await openApp(page);
   const backlog = page.getByRole('table', { name: /Backlog, 2 notas/ });
-  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Status', 'Local', 'Alterada em', 'Ações']);
+  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Vencimento', 'Status', 'Local', 'Alterada em', 'Ações']);
   await expect(backlog.getByRole('rowheader')).toHaveText(['Um', 'Dois']);
   const dois = backlog.getByRole('row', { name: /Dois/ });
-  await expect(dois.getByRole('cell')).toHaveText(['—', '—', 'Backlog', 'Caderno Site (pasta Projetos)', /^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/, '']);
+  await expect(dois.getByRole('cell')).toHaveText(['—', '—', '—', 'Backlog', 'Caderno Site (pasta Projetos)', /^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/, '']);
   await expect(dois.getByRole('button', { name: 'Ações da nota Dois' })).toBeVisible();
   await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
   await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
@@ -1496,13 +1496,13 @@ test('FUN-VC-01 Mais ações > Vence em… define a data; seção Vencimento dep
   // Seção Vencimento logo depois das Tarefas.
   const order = await dlg.locator('section.tarefas, section.vencimento').evaluateAll((els) => els.map((e) => e.className));
   expect(order).toEqual(['tarefas', 'vencimento']);
-  await expect(dlg.locator('section.vencimento')).toContainText(`Vence amanhã (${br(dayFromToday(1))})`);
+  await expect(dlg.locator('section.vencimento')).toContainText(`Vence amanhã, ${br(dayFromToday(1))}`);
   await expect(dlg.getByRole('button', { name: 'Alterar data…' })).toBeFocused();
   // Alterar pela seção.
   await dlg.getByRole('button', { name: 'Alterar data…' }).click();
   await ask.getByLabel('Data de vencimento da nota Relatório').fill(dayFromToday(-2));
   await ask.getByRole('button', { name: 'Salvar' }).click();
-  await expect(dlg.locator('section.vencimento')).toContainText(`Atrasada há 2 dias (venceu em ${br(dayFromToday(-2))})`);
+  await expect(dlg.locator('section.vencimento')).toContainText(`Atrasada há 2 dias, ${br(dayFromToday(-2))}`);
   await flushSave(page);
   expect(readNoteFile('Relatório')).toContain(`vence_em: ${dayFromToday(-2)}`);
   // Remover pela seção: ela some, o foco vai para Mais ações e o arquivo perde a linha vence_em.
@@ -1527,17 +1527,18 @@ test('FUN-VC-02 vencimento escrito nas tabelas da Home, de Notas e da Busca', as
   ] });
   await openApp(page);
   const line = (title) => page.locator('.board section.coluna').getByRole('row', { name: new RegExp(`^${title}`) }).locator('.cartao-vencimento');
-  await expect(line('Atrasada')).toHaveText(`Atrasada há 3 dias (venceu em ${br(dayFromToday(-3))})`);
-  await expect(line('Hoje')).toHaveText(`Vence hoje (${br(dayFromToday(0))})`);
-  await expect(line('Daqui a 5')).toHaveText(`Vence em 5 dias (${br(dayFromToday(5))})`);
-  await expect(line('Longe')).toHaveText(`Vence em ${br(dayFromToday(30))}`);
-  await expect(line('Feita')).toHaveText(`Vencimento: ${br(dayFromToday(-10))}`);
+  await expect(line('Atrasada')).toHaveText(`Atrasada há 3 dias, ${br(dayFromToday(-3))}`);
+  await expect(line('Hoje')).toHaveText(`Vence hoje, ${br(dayFromToday(0))}`);
+  await expect(line('Daqui a 5')).toHaveText(`Vence em 5 dias, ${br(dayFromToday(5))}`);
+  await expect(line('Longe')).toHaveText(`Vence em 30 dias, ${br(dayFromToday(30))}`);
+  await expect(line('Feita')).toHaveText(br(dayFromToday(-10)));
   await expect(page.getByRole('row', { name: /^Sem data/ }).locator('.cartao-vencimento')).toHaveCount(0);
-  // O leitor de tela lê o vencimento junto do título.
-  await expect(page.locator('section.coluna-todo').getByRole('rowheader', { name: /Atrasada.*Atrasada há 3 dias/ })).toHaveCount(1);
+  // O vencimento está na coluna dele, e não junto do título.
+  await expect(page.locator('section.coluna-todo').getByRole('rowheader', { name: 'Atrasada', exact: true })).toHaveCount(1);
+  await expect(page.locator('section.coluna-todo').getByRole('cell', { name: /^Atrasada há 3 dias/ })).toHaveCount(1);
   for (const r of ['#/notas', '#/busca?q=atrasada']) {
     await page.goto(`/${r}`);
-    await expect(page.getByRole('row', { name: /^Atrasada/ }).locator('.cartao-vencimento').first()).toHaveText(`Atrasada há 3 dias (venceu em ${br(dayFromToday(-3))})`);
+    await expect(page.getByRole('row', { name: /^Atrasada/ }).locator('.cartao-vencimento').first()).toHaveText(`Atrasada há 3 dias, ${br(dayFromToday(-3))}`);
   }
 });
 

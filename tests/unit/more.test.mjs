@@ -577,3 +577,20 @@ test('UNI-AR atalho Nova anotação: Ctrl+Shift+O por padrão, aceito, sem repet
   assert.equal(m.newAnnotation, '');
   assert.equal(migrateShortcuts({}).newAnnotation, 'Ctrl+Shift+KeyO');
 });
+
+test('UNI-VEN cor e texto do vencimento: limites da regra, virada de mês, de ano e 29 de fevereiro', () => {
+  const at = (due, today, laneId = 'todo') => { const n = { dueDate: due, laneId }; return [M.dueLevel(n, today), M.dueStatus(n, today)]; };
+  const T = '2026-12-27';
+  assert.deepEqual(at('2026-11-27', T), ['late', 'Atrasada há 30 dias']);
+  assert.deepEqual(at('2026-12-26', T), ['late', 'Atrasada há 1 dia']);
+  assert.deepEqual(at(T, T), ['soon', 'Vence hoje']);
+  assert.deepEqual(at('2026-12-28', T), ['soon', 'Vence amanhã']);
+  assert.deepEqual(at('2027-01-01', T), ['soon', 'Vence em 5 dias'], 'vira o ano');
+  assert.deepEqual(at('2027-01-02', T), ['ok', 'Vence em 6 dias']);
+  assert.deepEqual(at('2027-01-03', T), ['ok', 'Vence em 7 dias']);
+  assert.deepEqual(at('2028-02-29', '2028-02-28'), ['soon', 'Vence amanhã']);
+  assert.deepEqual(at('2028-03-01', '2028-02-24'), ['ok', 'Vence em 6 dias'], 'fevereiro com 29 dias');
+  assert.deepEqual(at('2027-03-01', '2027-02-24'), ['soon', 'Vence em 5 dias']);
+  assert.deepEqual(at('2026-12-01', T, 'done'), [null, '']);
+  assert.deepEqual(at(null, T), [null, '']);
+});

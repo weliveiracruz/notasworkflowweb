@@ -85,6 +85,8 @@ A folga do branco sobre `#FF6200` é mínima: qualquer laranja mais claro reprov
 | Bloqueado | `#CC0000` | `#CC0000` | `#FAE6E6` |
 | Concluído | `#0B5B38` | `#0B5B38` | `#E7EFEB` |
 
+**Vencimento** (fora do Itaú, a pedido): etiqueta como a de status, sempre com ícone e texto. Verde `#0B5B38` em `#CDEBD9`, amarelo `#3D2F00` em `#FFE07A`, vermelho `#9C0000` em `#FAD1D1`. No tema escuro: `#9BE8C0` em `#12402A`, `#FFE07A` em `#574500`, `#FFC9C9` em `#611919`. Tokens `--prazo-*`.
+
 Os fundos são as cores do site a 10% sobre branco. O status continua sempre escrito, nunca só por cor.
 
 ### 3.4 Novo `tokens.css`

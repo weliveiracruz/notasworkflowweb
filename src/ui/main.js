@@ -27,7 +27,8 @@ import { h, icon, focusEl, releaseFields, wrapTab } from './dom.js';
 import { showNotice } from './notices.js';
 import { initAnnouncer, announce, announceError } from './announce.js';
 import { loadPrefs, savePrefs } from './prefs.js';
-import { priorityFlow } from './actions.js';
+import { priorityFlow, repaintDues } from './actions.js';
+import { todayKey } from '../core/model.js';
 import { actionFor, SHORTCUT_ACTIONS, PRIO_ACTIONS, displayCombo } from './shortcuts.js';
 import { SearchClient } from './searchClient.js';
 import { readDocument } from './importer.js';
@@ -1058,6 +1059,20 @@ function boot() {
     if (ctx.view && ctx.view.flush) ctx.view.flush();
     if (ctx.persistence.dirty) { ctx.persistence.emergencyCache(); ctx.persistence.save(); }
   };
+  // Virada do dia com a ferramenta aberta (ou o computador acordou): "Vence amanhã" vira "Vence hoje".
+  let today = todayKey();
+  const checkDay = () => {
+    if (!ctx.started || todayKey() === today) return;
+    today = todayKey();
+    const a = document.activeElement;
+    const row = a && a.closest('tr[data-note-id]');
+    const id = row ? row.dataset.noteId : null;
+    for (const v of new Set([ctx.view, ctx.baseView])) if (v && v.dayChanged) v.dayChanged();
+    repaintDues(ctx.store);
+    if (id && !a.isConnected && ctx.view.focusNote) ctx.view.focusNote(id);
+  };
+  setInterval(checkDay, 30000);
+  document.addEventListener('visibilitychange', checkDay);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushAll();
     else if (ctx.started) ctx.persistence.checkExternal();

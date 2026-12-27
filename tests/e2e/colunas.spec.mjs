@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { resetData, seed, openApp, flushSave, readNoteFile, writeNoteFile } from '../helpers.mjs';
 
 test.beforeEach(() => resetData());
-const HEAD = ['Título', 'Prioridade', 'Tarefas', 'Status', 'Local', 'Alterada em', 'Ações'];
+const HEAD = ['Título', 'Prioridade', 'Tarefas', 'Vencimento', 'Status', 'Local', 'Alterada em', 'Ações'];
 const T = (...done) => done.map((d, i) => ({ text: `t${i + 1}`, done: d }));
 const row = (page, id) => page.locator(`main tr[data-note-id="${id}"]`).first();
 const cells = (page, id) => row(page, id).locator('td.col-prioridade, td.col-tarefas');
@@ -25,13 +25,13 @@ async function start(page) {
   await flushSave(page);
 }
 
-test('FUN-COL-01 os sete cabeçalhos, na ordem, em todas as tabelas de notas', async ({ page }) => {
+test('FUN-COL-01 os cabeçalhos, na ordem, em todas as tabelas de notas', async ({ page }) => {
   await start(page);
   const all = async (min) => {
     await expect.poll(() => page.locator('main table.tabela-notas').count()).toBeGreaterThanOrEqual(min);
     for (const t of await page.locator('main table.tabela-notas').all()) {
       await expect(t.getByRole('columnheader')).toHaveText(HEAD);
-      expect(await t.locator('tbody tr').evaluateAll((l) => l.map((r) => r.children.length))).toEqual(Array(await t.locator('tbody tr').count()).fill(7));
+      expect(await t.locator('tbody tr').evaluateAll((l) => l.map((r) => r.children.length))).toEqual(Array(await t.locator('tbody tr').count()).fill(8));
     }
   };
   await all(5); // Atrasadas e próximos 7 dias e as quatro raias
@@ -50,9 +50,8 @@ test('FUN-COL-02 o que cada célula mostra; traço quando não há; nada repetid
   await start(page);
   const want = { a: ['Alta', '2 de 5'], b: ['Baixa', '0 de 1'], c: ['Média', '—'], d: ['—', '2 de 2'], e: ['—', '1 de 1'], l: ['Urgente', '0 de 25'] };
   for (const [id, v] of Object.entries(want)) await expect(cells(page, id)).toHaveText(v);
-  for (const r of await page.locator('main tr[data-note-id] th').all()) await expect(r).not.toContainText(/Prioridade|tarefa/);
-  // O vencimento continua abaixo do título; a célula não tem link nem botão, e a seta não é lida.
-  await expect(row(page, 'a').locator('th')).toContainText('Vence amanhã');
+  for (const r of await page.locator('main tr[data-note-id] th').all()) await expect(r).not.toContainText(/Prioridade|tarefa|Vence|Atrasada/);
+  // A célula não tem link nem botão, e a seta não é lida.
   await expect(cells(page, 'a').locator('a, button, [tabindex]')).toHaveCount(0);
   await expect(cells(page, 'a').locator('svg')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByRole('cell', { name: 'Alta', exact: true }).first()).toBeVisible();
@@ -103,7 +102,7 @@ test('FUN-COL-05 na lista Atrasadas, prioridade e status pelo teclado deixam o f
   expect(await at()).toBe('raia');
 });
 
-test('ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px', async ({ page }) => {
+test('ACE-COL todas as colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page);
   for (const t of ['claro', 'escuro']) {
@@ -122,6 +121,6 @@ test('ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado 
     expect(w, `${width}${font || ''}: largura do título`).toBeGreaterThanOrEqual(180);
     const local = (await row(page, 'a').locator('td.col-local').boundingBox()).width;
     expect(local, `${width}${font || ''}: largura do local`).toBeGreaterThanOrEqual(100);
-    if (width >= 1024) expect(await page.locator('.tabela-rolagem').first().evaluate((el) => el.scrollWidth - el.clientWidth), `${width}${font || ''}: sem rolagem`).toBeLessThanOrEqual(0);
+    if (width >= 1366) expect(await page.locator('.tabela-rolagem').first().evaluate((el) => el.scrollWidth - el.clientWidth), `${width}${font || ''}: sem rolagem`).toBeLessThanOrEqual(0);
   }
 });

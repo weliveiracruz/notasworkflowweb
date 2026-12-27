@@ -134,6 +134,7 @@ test('ACE-04 contraste de todos os pares de tokens (claro e escuro), 1.4.3 e 1.4
     // LAY-03: etiquetas de status, desativado, aviso Desfazer, botão secundário, ícones e rodapé
     ['status-todo', 'status-todo-fundo', 4.5], ['status-inprogress', 'status-inprogress-fundo', 4.5],
     ['status-blocked', 'status-blocked-fundo', 4.5], ['status-done', 'status-done-fundo', 4.5],
+    ['prazo-ok', 'prazo-ok-fundo', 4.5], ['prazo-soon', 'prazo-soon-fundo', 4.5], ['prazo-late', 'prazo-late-fundo', 4.5],
     ['status-inprogress-icone', 'cor-superficie', 3], ['cor-erro', 'status-blocked-fundo', 4.5],
     ['cor-desativado-texto', 'cor-desativado', 4.5], ['cor-aviso-texto', 'cor-aviso-fundo', 4.5],
     ['cor-secundario', 'cor-superficie', 4.5], ['cor-secundario', 'cor-secundario-hover', 4.5], ['cor-secundario', 'cor-fundo-alt', 4.5],
