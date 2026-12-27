@@ -143,6 +143,7 @@ test('FUN-HIS-05 pela lista: Nova anotação no menu, a contagem embaixo do nome
   await expect(row).toContainText('1 anotação no histórico');
   await expect(row).not.toContainText('Ligou hoje');
   await menu(page, 'Ana Souza', 'Nova anotação…');
+  await expect(box(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Ações de Ana Souza' })).toBeFocused();
   await expect(row).toContainText('1 anotação no histórico');
