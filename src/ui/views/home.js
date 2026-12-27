@@ -162,7 +162,7 @@ export function renderHome(ctx, main) {
     for (const r of fresh_) ctx.saidBirthdays.add(`${bdayDay}|${reminderKey(r)}`);
     if (fresh_.length) announce(fresh_.map((r) => `${reminderLead(r)}${r.person.name}.`).join(' '));
   }
-  // Home aberta na virada do dia (ou o computador acordou): confere a data de novo.
+  // Home aberta na virada do dia (ou o computador acordou): confere a data de novo. Os vencimentos: main.js.
   const dayTimer = setInterval(() => {
     if (!bdayTop.isConnected) { clearInterval(dayTimer); return; }
     if (todayKey() !== bdayDay) paintBirthdays();
@@ -367,6 +367,13 @@ export function renderHome(ctx, main) {
       paintSummary();
       if (change.type === 'note-updated') lanes.add('done');
       for (const l of lanes) renderColumn(l);
+    },
+    /** Outro dia: a lista Atrasadas e próximos 7 dias e as contagens mudam sozinhas. */
+    dayChanged() { 
+      fromDue = dueArea.contains(document.activeElement);
+      for (const [k, c] of cards) if (!c.tr.isConnected) cards.delete(k); // linhas guardadas com o texto de ontem
+      fresh();
+      paintSummary();
     },
     // A mesma nota pode estar em Atrasadas e na raia: mudada pela lista de cima, o foco fica nela.
     focusNote(id) { return (fromDue && focusNoteCard(dueArea, id)) || focusNoteCard(board, id); },

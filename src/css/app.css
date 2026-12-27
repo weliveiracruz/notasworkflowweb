@@ -237,21 +237,19 @@ input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; acc
 .tabela-notas .col-acoes { width: 5rem; text-align: center; }
 @media (min-width: 720px) {
   .tabela-notas { table-layout: fixed; }
-  /* Sete colunas: a data em duas linhas deixa espaço para o título e o local. */
-  .tabela-notas { min-width: 53rem; }
-  .tabela-notas .col-titulo { width: 23%; }
-  .tabela-notas .col-prioridade { width: 7.25rem; }
-  .tabela-notas .col-tarefas { width: 5.5rem; }
-  .tabela-notas .col-status { width: 10.5rem; white-space: nowrap; }
-  .tabela-notas .col-data { width: 7.25rem; }
-  .tabela-notas td.col-data { white-space: normal; }
-  .tabela-notas .col-acoes { width: 4.5rem; }
-}
-@media (min-width: 720px) and (max-width: 1199px) {
+  /* Oito colunas: a data em duas linhas e menos respiro deixam espaço para o título e o local. */
+  .tabela-notas { min-width: 64rem; }
   .tabela-notas th, .tabela-notas td { padding-inline: var(--esp-2); }
+  .tabela-notas .col-titulo { width: 19%; }
+  .tabela-notas .col-prioridade { width: 6.5rem; }
+  .tabela-notas .col-tarefas { width: 4.75rem; }
+  .tabela-notas .col-vencimento { width: 12.25rem; }
+  .tabela-notas .col-status { width: 10rem; }
+  .tabela-notas .col-data { width: 6.75rem; }
+  .tabela-notas td.col-data { white-space: normal; }
+  .tabela-notas .col-acoes { width: 4rem; }
 }
-@media (min-width: 720px) and (max-width: 960px) { .tabela-notas { min-width: 56rem; } }
-@media (min-width: 1200px) { .tabela-notas .col-titulo { width: 32%; } }
+@media (min-width: 1200px) { .tabela-notas .col-titulo { width: 23%; } }
 @media (max-width: 719px) {
   .tabela-notas th, .tabela-notas td { padding: var(--esp-2) var(--esp-1); }
   .tabela-notas .col-titulo { min-width: 7rem; }
@@ -480,11 +478,15 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .tabela-notas td.col-prioridade, .tabela-notas td.col-tarefas { color: var(--cor-texto-suave); white-space: nowrap; }
 .cartao-prioridade { font-weight: 400; }
 .cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
-.cartao-prioridade .icone, .cartao-vencimento .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
+.cartao-prioridade .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
 .prioridade-urgent { color: var(--cor-erro); font-weight: 700; }
 .prioridade-high { color: var(--cor-texto); font-weight: 700; }
-.vencimento-overdue { color: var(--cor-erro); font-weight: 700; }
-.vencimento-today, .vencimento-tomorrow { color: var(--cor-texto); font-weight: 700; }
+.prazo-ok { color: var(--prazo-ok); background: var(--prazo-ok-fundo); }
+.prazo-soon { color: var(--prazo-soon); background: var(--prazo-soon-fundo); }
+.prazo-late { color: var(--prazo-late); background: var(--prazo-late-fundo); }
+.prazo-data { display: block; white-space: nowrap; }
+.etiqueta + .virgula-oculta + .prazo-data { padding-top: 0.125rem; }
+.tabela-notas td.col-vencimento { color: var(--cor-texto-suave); }
 .vencimento { margin: 0 0 var(--esp-4); padding: var(--esp-4) var(--esp-6); border: 1px solid var(--cor-borda); border-radius: var(--raio-cartao); background: var(--cor-superficie); }
 .vencimento h3 { font-size: var(--texto-lg); line-height: 1.4; margin-bottom: var(--esp-2); }
 .vencimento-texto { margin: 0; font-size: var(--texto-base); }
@@ -575,7 +577,7 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 /* A5: no celular a tabela rola de lado dentro do cartão, sem espremer o título. */
 @media (max-width: 47.99rem) {
   .tabela-rolagem > .tabela { min-width: 40rem; }
-  .tabela-rolagem > .tabela-notas { min-width: 50rem; }
+  .tabela-rolagem > .tabela-notas { min-width: 60rem; }
   .tabela-notas .col-titulo { min-width: 12rem; }
   .tabela-notas .col-local { min-width: 8rem; }
   .tabela-pessoas tbody th { min-width: 9rem; }

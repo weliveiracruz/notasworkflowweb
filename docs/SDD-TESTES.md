@@ -147,11 +147,20 @@ As regras para toda alteração estão em [`CLAUDE.md`](../CLAUDE.md). O último
 
 Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
 
+### Vencimento com cores (VEN)
+
+| ID | Caso |
+| --- | --- |
+| UNI-VEN | Limites da regra, virada de mês e de ano, 29 de fevereiro, concluída e sem data |
+| FUN-VEN-01, 02 | Texto, cor, ícone e data de cada situação; definir, mudar, remover, desfazer, concluir |
+| FUN-VEN-03, 04 | Virada do dia com a ferramenta aberta, com o foco no lugar; mudança de outro computador; Notas e Busca |
+| ACE-VEN, ACE-04 | axe nos dois temas, contraste das três cores, alto contraste, 320 px |
+
 ### Colunas das tabelas de notas (COL)
 
 | ID | Caso |
 | --- | --- |
-| FUN-COL-01, 02 | Os sete cabeçalhos em todas as tabelas; o que cada célula mostra; traço; nada repetido |
+| FUN-COL-01, 02 | Os cabeçalhos em todas as tabelas; o que cada célula mostra; traço; nada repetido |
 | FUN-COL-03, 04 | Tarefas acompanham a nota e o Desfazer; mudança de outro computador; valor não reconhecido |
 | FUN-COL-05, ACE-COL | Foco na lista Atrasadas; axe e larguras em 1366, 1024, 768 e 320 px |
 

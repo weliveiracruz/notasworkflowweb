@@ -209,6 +209,24 @@ export function isDueSoon(note, today = todayKey()) {
   return Boolean(s && s.kind !== 'later');
 }
 
+/** A partir de quantos dias o vencimento fica verde; de hoje até a véspera disso, amarelo. */
+export const DUE_OK_DAYS = 6;
+/** Cor do vencimento: 'late' (vermelho), 'soon' (amarelo) ou 'ok' (verde); null sem data ou concluída. */
+export function dueLevel(note, today = todayKey()) {
+  const s = dueState(note, today);
+  if (!s) return null;
+  if (s.kind === 'overdue') return 'late';
+  return s.days >= DUE_OK_DAYS ? 'ok' : 'soon';
+}
+/** Situação do vencimento sem a data: "Vence em 10 dias"; "" sem data ou concluída. */
+export function dueStatus(note, today = todayKey()) {
+  const s = dueState(note, today);
+  if (!s) return '';
+  if (s.kind === 'overdue') return `Atrasada há ${s.days} ${s.days === 1 ? 'dia' : 'dias'}`;
+  if (s.kind === 'today') return 'Vence hoje';
+  return s.kind === 'tomorrow' ? 'Vence amanhã' : `Vence em ${s.days} dias`;
+}
+
 /** Texto do vencimento, sempre escrito (nunca só cor). "" sem data. */
 export function dueText(note, today = todayKey()) {
   if (!note || !note.dueDate) return '';
