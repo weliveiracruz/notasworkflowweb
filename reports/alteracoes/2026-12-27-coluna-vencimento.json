@@ -1,8 +1,46 @@
 {
   "titulo": "Coluna Vencimento com verde, amarelo e vermelho",
   "branch": "coluna-vencimento",
-  "rodadas": [],
-  "causas": {},
+  "rodadas": [
+    {
+      "inicio": "2026-12-27T15:50:23.323Z",
+      "versao": "ddd8af3",
+      "onde": "computador de desenvolvimento",
+      "completa": true,
+      "ok": false,
+      "fim": "2026-12-27T16:03:02.008Z",
+      "passaram": 522,
+      "falharam": 1,
+      "duracaoS": 762,
+      "falhas": [
+        {
+          "teste": "PERF 10000 notas: abrir, busca, índice, digitação durante o salvamento, status, abrir nota, gravar, mesclar, memória (mediana de 3 execuções)",
+          "erro": "Error: abrir nota expect(received).toBeLessThanOrEqual(expected)"
+        }
+      ],
+      "instaveis": []
+    },
+    {
+      "inicio": "2026-12-27T16:11:04.967Z",
+      "versao": "ddd8af3",
+      "onde": "GitHub",
+      "completa": true,
+      "ok": true,
+      "fim": "2026-12-27T16:20:16.202Z",
+      "passaram": 523,
+      "falharam": 0,
+      "duracaoS": 551,
+      "falhas": [],
+      "instaveis": []
+    }
+  ],
+  "causas": {
+    "PERF 10000 notas: abrir, busca, índice, digitação durante o salvamento, status, abrir nota, gravar, mesclar, memória (mediana de 3 execuções)": {
+      "causa": "Abrir uma nota levou 50,4 ms e o limite é 50. Medida à parte, 80 aberturas por vez e três vezes em cada versão, a oficial deu de 29 a 30 ms no pior caso e a nova, de 29 a 32.",
+      "de": "máquina",
+      "correcao": "Nenhuma no código. No GitHub, os 6 testes de desempenho passaram."
+    }
+  },
   "retirados": {
     "FUN-COL-01 os sete cabeçalhos, na ordem, em todas as tabelas de notas": "São oito colunas agora, a pedido. O teste continua, com o nome novo",
     "ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px": "São oito colunas agora, a pedido. O teste continua, com o nome novo"
