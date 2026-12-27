@@ -1,5 +1,5 @@
 // Notas Workflow Web - tela Candidatos (#/pessoas/candidatos) e a página de cada um
-// (#/pessoas/candidatos?id=…), com as anotações da entrevista já no campo de texto. Candidatos
+// (#/pessoas/candidatos?id=…), com as anotações da entrevista já no campo de texto e o histórico. Candidatos
 // não se misturam ao time: ao virar Contratado, a pessoa é criada em Pessoas.
 
 import { unknownHint, withUnknown } from '../unknown.js';
@@ -8,11 +8,12 @@ import { announce, announceError } from '../announce.js';
 import { modal, confirmDialog, menuButton } from '../dialogs.js';
 import { showUndo } from '../actions.js';
 import { copyRich } from '../clipboard.js';
+import { historySection, historyCount, quickHistory } from '../history.js';
 import { contentField, labelledField } from '../contentField.js';
 import { escapeHtml, escapeAttr } from '../../core/markup.js';
 import { MAX_NAME, MAX_CONTENT } from '../../core/model.js';
 import { dayLong, todayLocal } from '../../core/people.js';
-import { STAGES, NO_VALUE, stageName, listCandidates, isEmail, digits } from '../../core/candidates.js';
+import { STAGES, NO_VALUE, stageName, listCandidates, isEmail, digits, historyOf } from '../../core/candidates.js';
 import { catalogDialog } from './catalogs.js';
 import { focusAfterDialog, focusKey, refocus, personDialog } from './people.js';
 
@@ -24,7 +25,9 @@ const personHref = (id) => `#/pessoas/${encodeURIComponent(id)}`;
 const PRIVACY = 'Escreva só o que tem relação com a vaga. Nada de idade, saúde ou vida pessoal.';
 const day = (iso) => dayLong(todayLocal(Date.parse(iso)));
 const phoneLink = (c) => (digits(c.phone) ? h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}` }, c.phone) : c.phone || '—');
-const mailLink = (c) => (isEmail(c.email) ? h('a', { href: `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}` }, c.email) : c.email || '—');
+/** Só o endereço, codificado: nada nele vira cópia, assunto ou texto da mensagem. */
+export const mailHref = (email) => `mailto:${encodeURIComponent(email.trim()).replace(/%40/g, '@')}`;
+const mailLink = (c) => (isEmail(c.email) ? h('a', { href: mailHref(c.email) }, c.email) : c.email || '—');
 
 /** O cargo por escrito: "QA (não está em Cargos)" quando não há um cargo com esse nome. */
 const cargoText = (store, value) => { const c = store.candidateCargo(value); return !c.name ? '—' : c.known ? c.name : `${c.name} (não está em Cargos)`; };
@@ -82,6 +85,21 @@ export async function moveCandidate(ctx, id, stage) {
   return true;
 }
 
+/** Abre uma mensagem para o candidato no programa de e-mail do computador. Nada é enviado. Resolve com true se mudou o cadastro. */
+async function mailCandidate(ctx, c) {
+  if (isEmail(c.email)) {
+    announce(`Abrindo o e-mail para ${c.name}`);
+    const a = document.createElement('a');
+    a.href = mailHref(c.email);
+    a.click();
+    return false;
+  }
+  const ok = await confirmDialog(c.email
+    ? { title: 'E-mail incompleto', message: `O e-mail de ${c.name} não está completo: ${c.email}. Corrija para enviar.`, confirmLabel: 'Corrigir e-mail', cancelLabel: 'Cancelar' }
+    : { title: 'Sem e-mail', message: `${c.name} não tem e-mail cadastrado.`, confirmLabel: 'Cadastrar e-mail', cancelLabel: 'Cancelar' });
+  return Boolean(ok && await candidateDialog(ctx, ctx.store.getCandidate(c.id), { focus: 'email' }));
+}
+
 async function copyContact(c) {
   const lines = [c.name, c.phone, c.email].filter(Boolean);
   const mail = isEmail(c.email) ? `<a href="mailto:${escapeAttr(c.email)}">${escapeHtml(c.email)}</a>` : escapeHtml(c.email);
@@ -117,7 +135,7 @@ async function removeCandidate(ctx, c) {
 // ---- janela Novo candidato / Alterar -----------------------------------------------------------
 
 /** Resolve com o candidato salvo, ou undefined. */
-export function candidateDialog(ctx, candidate = null) {
+export function candidateDialog(ctx, candidate = null, { focus = 'name' } = {}) {
   const { store } = ctx;
   let cancel = null;
   return modal({
@@ -228,7 +246,7 @@ export function candidateDialog(ctx, candidate = null) {
         close(undefined);
         return true;
       };
-      return { body: form, initialFocus: name };
+      return { body: form, initialFocus: focus === 'email' ? email : name };
     },
     onCancel: () => cancel && cancel(),
   }).then(async (r) => {
@@ -258,6 +276,7 @@ export function renderCandidates(ctx, main, params) {
   const summary = h('p', { class: 'resumo-squad' });
   const area = h('div', { class: 'area-pessoas' });
   const linkOf = (id) => area.querySelector(`a[data-candidate-id="${CSS.escape(id)}"]`);
+  const actionsOf = (id) => area.querySelector(`tr[data-candidate-id="${CSS.escape(id)}"] [aria-haspopup="menu"]`);
   const filters = () => ({ q: q.value, stage: stage.value, profile: profile.value, level: level.value });
   const visible = () => listCandidates(store.candidates, filters());
 
@@ -287,12 +306,14 @@ export function renderCandidates(ctx, main, params) {
       h('thead', {}, h('tr', {}, ...['Nome', 'Etapa', 'Cargo', 'Nível', 'Telefone', 'E-mail', 'Ações'].map((t) => h('th', { scope: 'col', class: t === 'Ações' ? 'col-acoes' : null }, t)))),
       h('tbody', {}, ...list.map((c) => {
         const tr = h('tr', { dataset: { candidateId: c.id } },
-          h('th', { scope: 'row' }, h('a', { class: 'pessoa-nome', href: candidateHref(c.id), dataset: { candidateId: c.id } }, c.name), c.notes ? h('span', { class: 'cartao-tarefas' }, 'com anotações da entrevista') : null),
+          h('th', { scope: 'row' }, h('a', { class: 'pessoa-nome', href: candidateHref(c.id), dataset: { candidateId: c.id } }, c.name), c.notes ? h('span', { class: 'cartao-tarefas' }, 'com anotações da entrevista') : null, historyOf(c).length ? h('span', { class: 'cartao-tarefas' }, historyCount(historyOf(c).length)) : null),
           h('td', {}, h('span', { class: `etapa etapa-${c.stage}` }, stageName(c.stage))), h('td', {}, cargoText(store, c.profile)), h('td', {}, c.level || '—'), h('td', { class: 'contato' }, phoneLink(c)), h('td', { class: 'contato' }, mailLink(c)),
           h('td', { class: 'col-acoes' }, menuButton({
             label: '', iconName: 'more', ariaLabel: `Ações de ${c.name}`, className: 'botao icone-so pequeno',
             items: () => [
               { label: 'Alterar…', action: () => edit(c) },
+              { label: 'Nova anotação…', action: () => annotate(c) },
+              { label: 'Enviar e-mail', action: () => mail(c) },
               ...STAGES.filter(([id]) => id !== c.stage).map(([id, n]) => ({ label: `Mover para ${n}`, action: () => move(c, id) })),
               { label: 'Copiar contato', action: () => copyContact(c) },
               { label: 'Excluir…', action: () => remove(c) },
@@ -319,6 +340,15 @@ export function renderCandidates(ctx, main, params) {
     if (!saved) return;
     paint();
     focusAfterDialog(() => near(c.id, before));
+  }
+  async function annotate(c) {
+    const said = await quickHistory(ctx, store.getCandidate(c.id));
+    if (said) { paint(); announce(said); }
+    focusAfterDialog(() => actionsOf(c.id) || newBtn);
+  }
+  async function mail(c) {
+    if (await mailCandidate(ctx, store.getCandidate(c.id))) paint();
+    focusAfterDialog(() => actionsOf(c.id) || newBtn);
   }
   async function move(c, to) {
     const before = order();
@@ -385,6 +415,7 @@ function renderCandidate(ctx, main, id) {
     store.updateCandidate(id, { notes: written });
     status.replaceChildren(icon('check'), ' Salva automaticamente');
   }
+  const history = historySection(ctx, id, { beforeChange: flush, onOpen: (nid) => { flush(); if (store.getNote(nid)) ctx.openNote(nid); } });
   text.el.addEventListener('focusout', flush);
   text.el.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -415,24 +446,34 @@ function renderCandidate(ctx, main, id) {
         } }, 'Alterar'),
         menuButton({ label: 'Mover para…', items: () => STAGES.filter(([s]) => s !== get().stage).map(([s, n]) => ({ label: n, action: async () => { await moveCandidate(ctx, id, s); paint(); focusAfterDialog(() => info.querySelector('[aria-haspopup="menu"]')); } })) }),
         h('button', { type: 'button', class: 'botao secundario', onclick: () => copyContact(get()) }, 'Copiar contato'),
+        h('button', { type: 'button', class: 'botao secundario', id: 'email-candidato', onclick: async () => {
+          flush();
+          if (!await mailCandidate(ctx, get())) return;
+          written = get().notes || '';
+          text.set(written);
+          paint();
+          focusAfterDialog(() => info.querySelector('#email-candidato'));
+        } }, 'Enviar e-mail'),
         h('button', { type: 'button', class: 'botao texto perigo', onclick: async () => { flush(); if (await removeCandidate(ctx, get())) ctx.navigate(LIST); } }, 'Excluir…')));
   }
   main.replaceChildren(back, h1, info,
     h('section', { class: 'cartao-secao', 'aria-labelledby': 'candidato-entrevista' },
-      h('h2', { id: 'candidato-entrevista' }, 'Anotações da entrevista'), text.hint, text.el, text.tools, status));
+      h('h2', { id: 'candidato-entrevista' }, 'Anotações da entrevista'), text.hint, text.el, text.tools, status),
+    history.section);
   paint();
   return {
     title: get().name,
     flush,
     update() {
       const c = get();
-      if (!c) { h1.textContent = 'Candidato não encontrado'; info.replaceChildren(); return; }
+      if (!c) { h1.textContent = 'Candidato não encontrado'; info.replaceChildren(); history.refresh(); return; }
       // Mudado em outro computador (ou desfeito): o texto acompanha, se não há nada pendente aqui.
       const now = c.notes || '';
       if (text.html === written && now !== written && !text.el.contains(document.activeElement)) { written = now; text.set(now); }
       const key = focusKey(main);
       paint();
       refocus(main, key);
+      history.refresh();
     },
   };
 }

@@ -80,6 +80,8 @@ A prioridade das notas (`note.prio`, `prioridade: Alta` no `.md`, formato 4) é 
 
 Nos candidatos, o cargo fica no campo que já existia (`profile`, `perfil:` no `.md`): só o nome na tela mudou, e nenhum arquivo muda. `_perfis.md` continua guardado, sem uso.
 
+O histórico dos candidatos (`candidate.history`, formato 5) é a mesma seção com data dos comentários, com o parâmetro `HISTORY` de `src/core/candidates.js`: `## Histórico`, depois das anotações da entrevista, com `### AAAA-MM-DD HH:MM — Computador <!-- id: …; etapa: …; alterado: … -->`. Uma etapa não reconhecida fica em `meta` e volta ao arquivo. `stageAtTime` dá a etapa da anotação: a atual ou, com uma data anterior a ela, a do último registro antes dessa data (nenhuma, se não há registro). `mergeHistory` junta por id, também em `applyRefresh`. Na tela, `datedSection` (`src/ui/comments.js`) serve aos dois.
+
 Abrir não regrava: `VaultStorage.untouched` compara o que seria escrito com o que a leitura daria. Se o item não mudou, o arquivo fica como está. A exceção é o arquivo editado fora da ferramenta, que ganha data e verificação novas, como antes.
 
 ### 2.5 Pessoas

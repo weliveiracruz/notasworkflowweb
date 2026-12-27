@@ -4,7 +4,8 @@
 //   candidatos/
 //     _controle.json     exclusões e Lixeira
 //     _perfis.md         a lista de perfis ("- Nome", um por linha)
-//     Ana Souza.md       um candidato: os campos no cabeçalho, as anotações da entrevista no texto
+//     Ana Souza.md       um candidato: os campos no cabeçalho, as anotações da entrevista no texto e,
+//                        depois delas, a seção "## Histórico" (só quando há alguma anotação nele)
 //
 // Mesmas regras das notas: o arquivo pode ser editado, renomeado, criado ou apagado por fora.
 
@@ -12,8 +13,9 @@ import { textToHtml, htmlToText } from './markup.js';
 import { hash, nfc, nameKey, safeName, parseFrontMatter } from './vault.js';
 import { isValidId, isoOr, cleanText, MAX_NAME } from './model.js';
 import { fold } from './search.js';
-import { headExtras, attachExtras, withExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign, lineTail, attachLine } from './unknown.js';
-import { sanitizeCandidate, stageToFile, stageKnown } from './candidates.js';
+import { headExtras, attachExtras, withExtras, splitControl, joinControl, areaUnknown, foreignLines, withForeign, lineTail, attachLine, versionOf } from './unknown.js';
+import { splitComments, withComments } from './comments.js';
+import { sanitizeCandidate, stageToFile, stageKnown, HISTORY } from './candidates.js';
 
 export const CANDIDATES_DIR = 'candidatos';
 export const CANDIDATES_CONTROL = '_controle.json';
@@ -23,7 +25,7 @@ export const PROFILES_FILE = '_perfis.md';
 const q = (s) => JSON.stringify(String(s || ''));
 const iso = (v, fallback) => isoOr(typeof v === 'string' ? v.trim() : v, fallback);
 const later = (stored, mtime) => new Date(Math.max((Date.parse(stored) || 0) + 1, Number(mtime) || 0)).toISOString();
-const bodyOf = (c) => htmlToText(c.notes || '').replace(/\r\n?/g, '\n');
+const bodyOf = (c) => withComments(htmlToText(c.notes || '').replace(/\r\n?/g, '\n'), c.history, HISTORY);
 const check = (c, body) => hash(['candidato', c.name, c.phone, c.email, c.profile, c.level, c.stage, c.personId || '', body].join('\u0001'));
 const fits = (base, name) => { const want = safeName(name, 'Sem nome'); const m = /^(.*) \(\d+\)$/.exec(base); return base === want || Boolean(m && m[1] === want); };
 
@@ -92,7 +94,7 @@ export function buildCandidatesLayout(snap, prev = new Map()) {
   for (const c of snap.candidates || []) add(pathById.get(c.id), candidateFile(c));
   const unknown = (snap.unknown || {})[CANDIDATES_DIR] || {};
   add(PROFILES_FILE, withForeign(profilesFile(snap.candidateProfiles || []), (unknown.lines || {})[PROFILES_FILE]));
-  add(CANDIDATES_CONTROL, `${JSON.stringify(joinControl({ formato: 'notas-workflow-candidatos', versao: 1, excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown), null, 1)}\n`);
+  add(CANDIDATES_CONTROL, `${JSON.stringify(joinControl({ formato: 'notas-workflow-candidatos', versao: versionOf({ candidates: snap.candidates, trash: snap.trash }), excluidas: snap.deleted || [], lixeira: snap.trash || [] }, unknown), null, 1)}\n`);
   return { files, hashes, dirs: new Set(), pathById };
 }
 
@@ -117,9 +119,10 @@ export function readCandidates({ files, control = null, prev = null, now = Date.
     const str = (v) => (typeof v === 'string' ? v : '');
     const stored = str(meta.nome);
     const createdAt = iso(meta.criado, mtimeIso);
+    const parts = splitComments(body, HISTORY);
     const c = sanitizeCandidate({
       id, name: stored && fits(base, stored) ? stored : base, phone: str(meta.telefone), email: str(meta.email), profile: str(meta.perfil), level: str(meta.nivel),
-      stage: meta.etapa, stageAt: iso(meta.etapa_desde, createdAt), personId: meta.pessoa, notes: body ? textToHtml(body) : '', createdAt,
+      stage: meta.etapa, stageAt: iso(meta.etapa_desde, createdAt), personId: meta.pessoa, notes: parts.text ? textToHtml(parts.text) : '', history: parts.comments, createdAt,
       updatedAt: iso(meta.atualizado, hasMeta ? createdAt : mtimeIso), updatedBy: str(meta.alterado_por),
     }, nowIso);
     if (!c) continue;

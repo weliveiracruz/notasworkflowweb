@@ -5,7 +5,9 @@
 
 import { newId, cleanText, isValidId, isoOr, MAX_NAME, MAX_CONTENT, PEOPLE_HOOKS } from './model.js';
 import { fold } from './search.js';
-import { settleExtras } from './unknown.js';
+import { escapeHtml } from './markup.js';
+import { settleExtras, unknownValue } from './unknown.js';
+import { cleanComments, checkedContent, mergeComments, stampOf, stampText, okStamp } from './comments.js';
 
 /** Etapas: [id, nome na tela, palavra no .md]. */
 export const STAGES = [
@@ -33,11 +35,38 @@ export const digits = (v) => String(v || '').replace(/\D/g, '');
 export const isEmail = (v) => /^[^\s@<>()",;:]+@[^\s@<>()",;:.]+(\.[^\s@<>()",;:.]+)+$/.test(String(v || '').trim());
 export const byCandidate = (a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : 1);
 
+/**
+ * O histórico: anotações com data e a etapa daquele momento, numa seção do .md do candidato, com as mesmas
+ * regras dos comentários das notas. A etapa vai no comentário do subtítulo; uma não reconhecida fica em meta.
+ */
+const stageIn = (more) => { const m = /(?:^|;)\s*etapa:\s*([^;]+)/.exec(more); return m && stageKnown(m[1]) ? { stage: cleanStage(m[1]) } : {}; };
+export const HISTORY = {
+  key: 'history', title: '## Histórico', re: /^##\s+Hist[óo]rico\s*$/m, other: '(outra versão desta anotação)',
+  own: (part) => Boolean(stageIn(part).stage), read: stageIn,
+  write: (c) => (c.stage ? [`etapa: ${stageToFile(c.stage)}`] : []),
+  clean: (c) => (stageKnown(c.stage) ? { stage: cleanStage(c.stage) } : {}),
+};
+export const historyOf = (c) => (c && c.history) || [];
+/** "27/12/2026 às 14:30, Aguardando entrevista" */
+export const historyTitle = (e) => (e.stage ? `${stampText(e.at)}, ${stageName(e.stage)}` : stampText(e.at));
+export const mergeHistory = (winner, loser) => mergeComments(winner, loser, HISTORY);
+function withHistory(c, list) {
+  const { history, ...rest } = c;
+  const clean = cleanComments(list, HISTORY);
+  return clean.length ? { ...rest, history: clean } : rest;
+}
+/** A etapa em que o candidato estava nessa hora, ou '' se não dá para saber. */
+export function stageAtTime(c, at) {
+  if (stampOf(Date.parse(c.stageAt)) <= at) return unknownValue(c, 'stage') ? '' : c.stage;
+  return (historyOf(c).filter((e) => e.at <= at && e.stage).pop() || { stage: '' }).stage;
+}
+
 export function sanitizeCandidate(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id)) return null;
   const name = field(raw.name);
   if (!name) return null;
   const createdAt = isoOr(raw.createdAt, now);
+  const history = cleanComments(raw.history, HISTORY);
   return {
     id: raw.id,
     name,
@@ -52,6 +81,7 @@ export function sanitizeCandidate(raw, now) {
     createdAt,
     updatedAt: isoOr(raw.updatedAt, createdAt),
     updatedBy: cleanText(raw.updatedBy, MAX_NAME),
+    ...(history.length ? { history } : {}),
   };
 }
 export function sanitizeProfile(raw, now) {
@@ -197,10 +227,13 @@ export function installCandidates(Store, StoreError) {
         created = true;
       } else if (person.archivedAt) { reactivated = person; person = this.reactivatePerson(person.id); }
     }
-    const candidate = put(this, settleExtras(cur, { ...cur, stage, stageAt: this.now(), personId: person ? person.id : cur.personId }));
+    // O histórico registra a mudança; Desfazer a tira.
+    const from = unknownValue(cur, 'stage') || stageName(cur.stage);
+    const entry = { id: newId(), at: stampOf(this.clock()), device: this.device, stage, content: `<p>${escapeHtml(`Mudou de ${from} para ${stageName(stage)}.`)}</p>` };
+    const candidate = put(this, withHistory(settleExtras(cur, { ...cur, stage, stageAt: this.now(), personId: person ? person.id : cur.personId }), [...historyOf(cur), entry]));
     this.pushUndo(`${cur.name}: ${stageName(cur.stage)}`, () => {
       const now = this.getCandidate(id);
-      if (now) put(this, { ...now, stage: cur.stage, stageAt: cur.stageAt, personId: cur.personId, ...(cur.extras ? { extras: cur.extras } : {}) });
+      if (now) put(this, withHistory({ ...now, stage: cur.stage, stageAt: cur.stageAt, personId: cur.personId, ...(cur.extras ? { extras: cur.extras } : {}) }, historyOf(now).filter((e) => e.id !== entry.id)));
       if (reactivated && this.getPerson(reactivated.id)) this.archivePersonQuiet(reactivated);
       // A pessoa criada agora sai do Time; se já ganhou anotações ou assuntos, fica, para nada se perder.
       const p = created ? this.getPerson(person.id) : null;
@@ -216,6 +249,53 @@ export function installCandidates(Store, StoreError) {
   P.archivePersonQuiet = function archivePersonQuiet(before) {
     const p = this.getPerson(before.id);
     return this.replacePerson({ ...p, archivedAt: before.archivedAt, updatedAt: this.now() });
+  };
+
+  // ---- histórico ---------------------------------------------------------------------------
+  const must = (store, id) => { const c = store.getCandidate(id); if (!c) throw new StoreError('Este candidato foi excluído.'); return c; };
+  const textOf = (html) => checkedContent(html, StoreError, { empty: 'Escreva a anotação.', name: 'A anotação' });
+  const timeOf = (store, at) => {
+    const bad = (msg) => { const e = new StoreError(msg); e.field = 'at'; throw e; };
+    if (!okStamp(at)) bad('Digite a data e a hora. Exemplo: 27/12/2026 e 14:30.');
+    if (at > stampOf(store.clock())) bad('A data e a hora não podem ser depois de agora.');
+    return at;
+  };
+  /** Nova anotação no histórico. at: "2026-12-27 14:30"; sem ele, agora. */
+  P.addHistory = function addHistory(id, html, { at = null } = {}) {
+    const cur = must(this, id);
+    const content = textOf(html);
+    const when = at === null ? stampOf(this.clock()) : timeOf(this, at);
+    const e = { id: newId(), at: when, device: this.device, stage: stageAtTime(cur, when), content };
+    const next = put(this, withHistory(cur, [...historyOf(cur), e]));
+    this.pushUndo('Anotação removida do histórico', () => { const c = this.getCandidate(id); if (c) put(this, withHistory(c, historyOf(c).filter((x) => x.id !== e.id))); });
+    return next.history.find((x) => x.id === e.id);
+  };
+  /** Muda o texto e, se vier at, a data. A etapa continua a do momento em que foi escrita. */
+  P.updateHistory = function updateHistory(id, entryId, html, { at = null } = {}) {
+    const cur = historyOf(must(this, id)).find((e) => e.id === entryId);
+    if (!cur) throw new StoreError('Esta anotação foi excluída.');
+    const content = textOf(html);
+    const when = at === null || at === cur.at ? cur.at : timeOf(this, at);
+    if (content === cur.content && when === cur.at) return cur;
+    const set = (patch) => { const c = this.getCandidate(id); return c ? put(this, withHistory(c, historyOf(c).map((e) => (e.id === entryId ? { ...e, ...patch, updatedAt: this.now() } : e)))) : null; };
+    const next = set({ content, at: when });
+    this.pushUndo('Anotação voltou ao que era antes', () => set({ content: cur.content, at: cur.at }));
+    return next.history.find((e) => e.id === entryId);
+  };
+  P.removeHistory = function removeHistory(id, entryId) {
+    const c = must(this, id);
+    const list = historyOf(c);
+    const i = list.findIndex((e) => e.id === entryId);
+    if (i === -1) return null;
+    put(this, withHistory(c, list.filter((e) => e.id !== entryId)));
+    this.pushUndo(`Anotação de ${stampText(list[i].at)} de volta`, () => {
+      const now = this.getCandidate(id);
+      if (!now) return;
+      const l = historyOf(now).filter((e) => e.id !== entryId);
+      l.splice(Math.min(i, l.length), 0, list[i]);
+      put(this, withHistory(now, l));
+    });
+    return list[i];
   };
 
   /** Exclui para a Lixeira (30 dias) ou de vez (forever: sem Lixeira e sem Desfazer). */

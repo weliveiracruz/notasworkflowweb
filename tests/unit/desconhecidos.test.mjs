@@ -284,9 +284,9 @@ test('DES-12 texto hostil ou quebrado não estraga o arquivo', () => {
 
 test('DES-13 só leitura: as ações param e a nota aberta não se perde', async () => {
   const { disk, ids } = await base();
-  disk.edit('notas/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 5, versao_minima: 5 }));
+  disk.edit('notas/_controle.json', (t) => JSON.stringify({ ...JSON.parse(t), versao: 9, versao_minima: 9 }));
   const s = await open(disk);
-  assert.equal(dataVersions(s.store.data).minimum, 5);
+  assert.equal(dataVersions(s.store.data).minimum, 9);
   const said = [];
   s.store.lock('só leitura', (m) => said.push(m));
   s.store.lock('de novo');

@@ -1,5 +1,5 @@
-// Notas Workflow Web - seção Comentários da nota: um título por comentário (data, hora e computador),
-// Novo comentário, Alterar e Excluir com Desfazer, e a ordem escolhida, tudo pelo teclado.
+// Notas Workflow Web - lista com data: a seção Comentários da nota e a seção Histórico do candidato
+// (history.js). Um título por item, Novo, Alterar e Excluir com Desfazer, e a ordem escolhida, tudo pelo teclado.
 
 import { h, icon, focusEl, nextId } from './dom.js';
 import { announce, announceError } from './announce.js';
@@ -13,8 +13,11 @@ import { commentTitle, stampText } from '../core/comments.js';
 
 const plural = (n) => `${n} ${n === 1 ? 'comentário' : 'comentários'}`;
 
-/** Janela do comentário. save(html) devolve o que foi salvo ou lança um erro. Resolve com ele, ou undefined. */
-function commentDialog(ctx, { title, html = '', save }) {
+/**
+ * Janela do texto. extra: outros campos depois dele, {els, changed(), fail(erro) -> mostrou o erro?}.
+ * save(html) devolve o que foi salvo ou lança um erro. Resolve com ele, ou undefined.
+ */
+function entryDialog(ctx, { title, html = '', words, hint = '', extra = null, save }) {
   let cancel = null;
   return modal({
     title,
@@ -22,8 +25,8 @@ function commentDialog(ctx, { title, html = '', save }) {
     build(close) {
       const errId = nextId('erro');
       const err = h('p', { id: errId, class: 'erro-campo', hidden: true });
-      const { field, el } = labelledField(ctx, 'Comentário', {
-        html, rows: 8, describedBy: errId, more: 'Ctrl+Enter salva; Esc cancela.',
+      const { field, el } = labelledField(ctx, words.field, {
+        html, rows: 8, describedBy: errId, more: `${hint}Ctrl+Enter salva; Esc cancela.`,
         onInput: () => { err.hidden = true; field.control.removeAttribute('aria-invalid'); },
       });
       const fail = (msg) => {
@@ -34,16 +37,17 @@ function commentDialog(ctx, { title, html = '', save }) {
         announceError(msg);
       };
       const done = () => {
-        if (field.empty) { fail('Escreva o comentário, ou cancele.'); return; }
+        if (field.empty) { fail(words.empty); return; }
         let saved;
-        try { saved = save(field.html); } catch (e) { fail(e.message); return; }
+        try { saved = save(field.html); } catch (e) { if (!extra || !extra.fail(e)) fail(e.message); return; }
         close(saved);
       };
       cancel = async () => {
-        if (field.html !== html && !(field.empty && !html) && !await confirmDialog({ title: 'Descartar o comentário?', message: 'O que você escreveu aqui não foi salvo.', confirmLabel: 'Descartar', cancelLabel: 'Continuar escrevendo', danger: true })) return;
+        const typed = field.html !== html && !(field.empty && !html);
+        if ((typed || (html && extra && extra.changed())) && !await confirmDialog({ title: words.discard, message: 'O que você escreveu aqui não foi salvo.', confirmLabel: 'Descartar', cancelLabel: 'Continuar escrevendo', danger: true })) return;
         close(undefined);
       };
-      const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } }, el, err,
+      const form = h('form', { onsubmit: (e) => { e.preventDefault(); done(); } }, el, err, ...(extra ? extra.els : []),
         h('div', { class: 'janela-botoes' },
           h('button', { type: 'button', class: 'botao secundario', onclick: () => cancel() }, 'Cancelar'),
           h('button', { type: 'submit', class: 'botao primario' }, 'Salvar')));
@@ -60,33 +64,56 @@ function commentDialog(ctx, { title, html = '', save }) {
   });
 }
 
+/** Abre a janela de um item novo. Resolve com ele, ou undefined. */
+export const newEntry = (ctx, cfg) => entryDialog(ctx, { title: cfg.words.create, words: cfg.words, hint: cfg.hint, extra: cfg.extra && cfg.extra(null), save: (html) => cfg.add(html) });
+
 /** beforeChange: grava antes o que está sendo digitado na nota. onOpen(id): abre a nota de um link. */
-export function commentsSection(ctx, noteId, { beforeChange, afterChange = () => {}, onOpen }) {
+export function commentsSection(ctx, noteId, { beforeChange, afterChange, onOpen }) {
   const { store } = ctx;
-  let newestFirst = Boolean(ctx.prefs.commentsNewestFirst);
+  return datedSection(ctx, {
+    pref: 'commentsNewestFirst', headingId: 'nota-comentarios', newId: 'novo-comentario', className: 'secao-nota comentarios', inDialog: true,
+    words: {
+      heading: 'Comentários', none: 'Nenhum comentário.', field: 'Comentário', create: 'Novo comentário', empty: 'Escreva o comentário, ou cancele.', discard: 'Descartar o comentário?',
+      saved: (n) => `Comentário salvo. ${plural(n)} na nota. Ctrl+Z desfaz`, changed: 'Comentário alterado. Ctrl+Z desfaz', reborn: 'O comentário tinha sido excluído. O texto foi salvo num comentário novo',
+      one: 'comentário', the: 'o comentário', It: 'Ele', of: 'Comentário', excluded: 'excluído',
+    },
+    items: () => (store.getNote(noteId) || {}).comments,
+    titleOf: commentTitle,
+    add: (html) => store.addComment(noteId, html),
+    update: (id, html) => store.updateComment(noteId, id, html),
+    remove: (id) => store.removeComment(noteId, id),
+    beforeChange, afterChange, onOpen,
+  });
+}
+
+/** cfg: ver commentsSection. inDialog: fica numa janela, onde o Ctrl+Z da ferramenta não chega; Novo fica fora da seção. */
+export function datedSection(ctx, cfg) {
+  const { store } = ctx;
+  const { words, beforeChange, afterChange = () => {}, onOpen } = cfg;
+  let newestFirst = Boolean(ctx.prefs[cfg.pref]);
   let disabled = false;
   let painted = null;
-  const heading = h('h2', { id: 'nota-comentarios', class: 'comentarios-titulo' });
-  const newBtn = h('button', { type: 'button', class: 'botao secundario', id: 'novo-comentario', onclick: () => create() }, 'Novo comentário');
+  const heading = h('h2', { id: cfg.headingId, class: 'comentarios-titulo' });
+  const newBtn = h('button', { type: 'button', class: 'botao secundario', id: cfg.newId, onclick: () => create() }, words.create);
   const orderBtn = h('button', { type: 'button', class: 'botao secundario', 'aria-pressed': String(newestFirst) }, 'Mais recentes primeiro');
-  const orderRow = h('div', { class: 'linha-botoes' }, orderBtn);
+  const orderRow = h('div', { class: 'linha-botoes' }, cfg.inDialog ? null : newBtn, orderBtn);
   const list = h('div', {});
   // Novo comentário fica na linha de botões da nota, ao lado de Nova tarefa (newBtn, para editor.js).
-  const section = h('section', { class: 'secao-nota comentarios', 'aria-labelledby': 'nota-comentarios' }, heading, orderRow, list);
-  const items = () => (store.getNote(noteId) || {}).comments || [];
+  const section = h('section', { class: cfg.className, 'aria-labelledby': cfg.headingId }, heading, orderRow, list);
+  const items = () => cfg.items() || [];
   const shown = () => (newestFirst ? [...items()].reverse() : items());
   const card = (id) => (id ? list.querySelector(`article[data-comentario="${CSS.escape(id)}"]`) : null);
 
   function article(c) {
     const hid = `comentario-${c.id}`;
-    const name = commentTitle(c);
+    const name = cfg.titleOf(c);
     const art = h('article', { class: 'anotacao comentario', 'aria-labelledby': hid, tabindex: '-1', dataset: { comentario: c.id } },
       h('h3', { id: hid }, name),
       h('div', { class: 'anotacao-texto' }, safeFragment(c.content)),
       c.updatedAt ? h('p', { class: 'cartao-data' }, `Alterado ${formatDateTime(c.updatedAt).replace(/^(\d)/, 'em $1')}`) : null,
       h('div', { class: 'linha-botoes' },
-        h('button', { type: 'button', class: 'botao texto', disabled, 'aria-label': `Alterar comentário de ${name}`, dataset: { acao: 'alterar' }, onclick: () => edit(c.id) }, 'Alterar'),
-        h('button', { type: 'button', class: 'botao texto perigo', disabled, 'aria-label': `Excluir comentário de ${name}`, dataset: { acao: 'excluir' }, onclick: () => remove(c.id) }, 'Excluir')));
+        h('button', { type: 'button', class: 'botao texto', disabled, 'aria-label': `Alterar ${words.one} de ${name}`, dataset: { acao: 'alterar' }, onclick: () => edit(c.id) }, 'Alterar'),
+        h('button', { type: 'button', class: 'botao texto perigo', disabled, 'aria-label': `Excluir ${words.one} de ${name}`, dataset: { acao: 'excluir' }, onclick: () => remove(c.id) }, 'Excluir')));
     for (const a of art.querySelectorAll('a[data-link-nota]')) {
       const l = linkedNote(store, a.dataset.linkNota);
       if (!l.note) a.replaceWith(...a.childNodes, ` ${l.gone}`);
@@ -98,35 +125,35 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
     return art;
   }
   function paint() {
-    painted = (store.getNote(noteId) || {}).comments;
+    painted = cfg.items();
     const all = shown();
-    heading.textContent = `Comentários (${all.length})`;
-    orderRow.hidden = all.length < 2;
+    heading.textContent = `${words.heading} (${all.length})`;
+    (cfg.inDialog ? orderRow : orderBtn).hidden = all.length < 2;
     newBtn.disabled = disabled;
-    list.replaceChildren(...(all.length ? all.map(article) : [h('p', { class: 'vazio' }, 'Nenhum comentário.')]));
+    list.replaceChildren(...(all.length ? all.map(article) : [h('p', { class: 'vazio' }, words.none)]));
   }
 
   async function create() {
     if (disabled) return;
     beforeChange();
-    const c = await commentDialog(ctx, { title: 'Novo comentário', save: (html) => store.addComment(noteId, html) });
+    const c = await newEntry(ctx, cfg);
     if (!c) { focusEl(newBtn); return; }
     paint();
     afterChange();
     focusEl(card(c.id) || newBtn);
-    announce(`Comentário salvo. ${plural(items().length)} na nota. Ctrl+Z desfaz`);
+    announce(words.saved(items().length));
   }
   async function edit(id) {
     beforeChange();
     const cur = items().find((c) => c.id === id);
     if (!cur) { paint(); return; }
-    const c = await commentDialog(ctx, { title: `Comentário de ${commentTitle(cur)}`, html: cur.content, save: (html) => (
-      // Excluído em outro computador enquanto era alterado aqui: o texto entra como comentário novo.
-      items().some((x) => x.id === id) ? store.updateComment(noteId, id, html) : store.addComment(noteId, html)) });
+    const c = await entryDialog(ctx, { title: `${words.of} de ${cfg.titleOf(cur)}`, html: cur.content, words, hint: cfg.hint, extra: cfg.extra && cfg.extra(cur), save: (html) => (
+      // Excluído em outro computador enquanto era alterado aqui: o texto entra como item novo.
+      items().some((x) => x.id === id) ? cfg.update(id, html) : cfg.add(html)) });
     if (c && c !== cur) {
       paint();
       afterChange();
-      announce(c.id === id ? 'Comentário alterado. Ctrl+Z desfaz' : 'O comentário tinha sido excluído. O texto foi salvo num comentário novo');
+      announce(c.id === id ? words.changed : words.reborn);
     }
     const art = card(c ? c.id : id);
     focusEl(art ? art.querySelector('[data-acao="alterar"]') : newBtn);
@@ -135,21 +162,21 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
     const before = shown().map((c) => c.id);
     const cur = items().find((c) => c.id === id);
     if (!cur) { paint(); return; }
-    const ok = await confirmDialog({ title: 'Excluir comentário', danger: true, confirmLabel: 'Excluir', message: `Excluir o comentário de ${commentTitle(cur)}? Ele não vai para a Lixeira; Ctrl+Z desfaz enquanto a ferramenta estiver aberta.` });
+    const ok = await confirmDialog({ title: `Excluir ${words.one}`, danger: true, confirmLabel: 'Excluir', message: `Excluir ${words.the} de ${cfg.titleOf(cur)}? ${words.It} não vai para a Lixeira; Ctrl+Z desfaz enquanto a ferramenta estiver aberta.` });
     if (!ok) { const art = card(id); focusEl(art ? art.querySelector('[data-acao="excluir"]') : newBtn); return; }
     beforeChange();
-    store.removeComment(noteId, id);
+    cfg.remove(id);
     paint();
     afterChange();
-    announce(`Comentário de ${stampText(cur.at)} excluído. Ctrl+Z desfaz`);
-    showUndo(ctx, 'Comentário excluído.');
+    announce(`${words.of} de ${stampText(cur.at)} ${words.excluded}. Ctrl+Z desfaz`);
+    showUndo(ctx, `${words.of} ${words.excluded}.`);
     const now = shown();
     focusEl(now.length ? card(now[Math.min(before.indexOf(id), now.length - 1)].id) : newBtn);
   }
   orderBtn.addEventListener('click', () => {
     newestFirst = !newestFirst;
     orderBtn.setAttribute('aria-pressed', String(newestFirst));
-    ctx.savePrefs({ commentsNewestFirst: newestFirst });
+    ctx.savePrefs({ [cfg.pref]: newestFirst });
     paint();
     announce(newestFirst ? 'Mais recentes primeiro' : 'Mais antigos primeiro');
   });
@@ -163,8 +190,7 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
       if (!section.contains(document.activeElement)) focusEl(newBtn);
     }
   };
-  section.addEventListener('keydown', undoKey);
-  newBtn.addEventListener('keydown', undoKey);
+  if (cfg.inDialog) { section.addEventListener('keydown', undoKey); newBtn.addEventListener('keydown', undoKey); }
   paint();
   return {
     section,
@@ -172,7 +198,7 @@ export function commentsSection(ctx, noteId, { beforeChange, afterChange = () =>
     setDisabled(off) { disabled = off; paint(); },
     /** Mudou por fora ou por Desfazer: redesenha, com o foco no mesmo lugar. */
     refresh() {
-      if ((store.getNote(noteId) || {}).comments === painted) return;
+      if (cfg.items() === painted) return;
       const a = document.activeElement;
       const art = a && list.contains(a) ? a.closest('article') : null;
       const at = art ? [art.dataset.comentario, a.dataset.acao] : null;

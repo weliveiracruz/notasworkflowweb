@@ -5,19 +5,27 @@
 //
 // O texto usa a marcação das notas. Títulos escritos dentro de um comentário começam no nível 4,
 // para nunca se confundirem com o começo de outro comentário nem com outra seção da nota.
+//
+// O histórico dos candidatos (candidates.js) usa as mesmas funções, com outro título: é o parâmetro kind.
 
 import { newId, isValidId, parseIso, cleanText, contentWithTasks, MAX_CONTENT, MAX_NAME, PEOPLE_HOOKS } from './model.js';
 import { textToHtml, htmlToText, escapeHtml } from './markup.js';
 import { hash } from './hash.js';
 import { cleanMeta, metaParts } from './unknown.js';
 
-export const COMMENTS_TITLE = '## Comentários';
-const SECTION_RE = /^##\s+Coment[áa]rios\s*$/;
+/**
+ * Tipo de lista com data dentro de um .md. key: propriedade do item; title, re: a seção; other: aviso da
+ * outra versão, na mesclagem; own: dados do comentário do subtítulo; read, write, clean: os que só este tipo tem.
+ */
+export const COMMENTS = {
+  key: 'comments', title: '## Comentários', re: /^##\s+Coment[áa]rios\s*$/m, other: '(outra versão deste comentário)',
+  own: () => false, read: () => ({}), write: () => [], clean: () => ({}),
+};
 const HEAD_RE = /^###\s+(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?:\s+[—–-]\s+(.*?))?\s*(?:<!--((?:(?!-->).)*)-->)?\s*$/;
 const META_KEYS = new Set(['id', 'alterado']);
 const FENCE_RE = /^\s*```\s*$/;
 /** Há uma seção de comentários neste texto? (teste rápido, antes de separar de verdade) */
-export const mayHaveComments = (text) => text.includes('Coment') && /^##\s+Coment[áa]rios\s*$/m.test(text);
+export const mayHaveComments = (text, kind = COMMENTS) => text.includes('\n###') && kind.re.test(text);
 
 const pad = (n) => String(n).padStart(2, '0');
 /** "2026-12-18 14:30", na hora deste computador. */
@@ -25,7 +33,7 @@ export function stampOf(ms) {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function okStamp(v) {
+export function okStamp(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(typeof v === 'string' ? v : '');
   if (!m) return false;
   const [y, mo, d, h, mi] = m.slice(1).map(Number);
@@ -58,7 +66,7 @@ export const cleanContent = (html) => textToHtml(bodyText(html));
 const orderOf = (list) => list.map((c, i) => [c, i]).sort((a, b) => (a[0].at < b[0].at ? -1 : a[0].at > b[0].at ? 1 : a[1] - b[1])).map(([c]) => c);
 
 /** [{id, at, device, content, updatedAt?, meta?}] válidos, do mais antigo ao mais recente, sem id repetido. */
-export function cleanComments(raw) {
+export function cleanComments(raw, kind = COMMENTS) {
   const out = [];
   const seen = new Set();
   for (const c of Array.isArray(raw) ? raw : []) {
@@ -70,24 +78,24 @@ export function cleanComments(raw) {
     seen.add(id);
     const t = parseIso(c.updatedAt);
     const meta = cleanMeta(c.meta);
-    out.push({ id, at: c.at, device, content: c.content, ...(t === null ? {} : { updatedAt: new Date(t).toISOString() }), ...(meta.length ? { meta } : {}) });
+    out.push({ id, at: c.at, device, content: c.content, ...kind.clean(c), ...(t === null ? {} : { updatedAt: new Date(t).toISOString() }), ...(meta.length ? { meta } : {}) });
   }
   return orderOf(out);
 }
 
 /** A seção no .md. */
-export function commentsText(list) {
+export function commentsText(list, kind = COMMENTS) {
   if (!list || !list.length) return '';
-  return [COMMENTS_TITLE, ...list.map((c) => {
-    const more = [`id: ${c.id}`, ...(c.updatedAt ? [`alterado: ${c.updatedAt}`] : []), ...(c.meta || [])].join('; ');
+  return [kind.title, ...list.map((c) => {
+    const more = [`id: ${c.id}`, ...kind.write(c), ...(c.updatedAt ? [`alterado: ${c.updatedAt}`] : []), ...(c.meta || [])].join('; ');
     const body = bodyText(c.content);
     return `### ${c.at}${c.device ? ` — ${c.device}` : ''} <!-- ${more} -->${body ? `\n\n${body}` : ''}`;
   })].join('\n\n');
 }
 
 /** Texto da nota com a seção Comentários depois do conteúdo (antes dos Anexos e das Tarefas). */
-export function withComments(text, list) {
-  const t = commentsText(list);
+export function withComments(text, list, kind = COMMENTS) {
+  const t = commentsText(list, kind);
   if (!t) return text;
   const base = text.replace(/\n+$/, '');
   return base ? `${base}\n\n${t}` : t;
@@ -98,9 +106,9 @@ export function withComments(text, list) {
  * é um subtítulo com data e hora: um título com esse nome escrito no texto continua sendo texto.
  * A seção vai até o primeiro título de nível 1 ou 2 depois do último comentário; o que vier depois volta para o conteúdo.
  */
-export function splitComments(text) {
+export function splitComments(text, kind = COMMENTS) {
   const none = { text, comments: [] };
-  if (!text || !mayHaveComments(text)) return none;
+  if (!text || !mayHaveComments(text, kind)) return none;
   const lines = text.split('\n');
   const code = [];
   let inside = false;
@@ -110,7 +118,7 @@ export function splitComments(text) {
     return m && okStamp(`${m[1]} ${m[2]}`) ? m : null;
   };
   for (let at = lines.length - 1; at >= 0; at -= 1) {
-    if (code[at] || !SECTION_RE.test(lines[at])) continue;
+    if (code[at] || !kind.re.test(lines[at])) continue;
     let i = at + 1;
     while (i < lines.length && !lines[i].trim()) i += 1;
     if (i >= lines.length || !headAt(i)) continue;
@@ -127,14 +135,14 @@ export function splitComments(text) {
         const more = m[4] || '';
         const id = /(?:^|;)\s*id:\s*([\w-]+)/.exec(more);
         const edited = /(?:^|;)\s*alterado:\s*([^\s;]+)/.exec(more);
-        items.push({ id: id ? id[1] : '', at: `${m[1]} ${m[2]}`, device: m[3] || '', updatedAt: edited ? edited[1] : '', meta: metaParts(more, META_KEYS) });
+        items.push({ id: id ? id[1] : '', at: `${m[1]} ${m[2]}`, device: m[3] || '', updatedAt: edited ? edited[1] : '', ...kind.read(more), meta: metaParts(more, META_KEYS).filter((p) => !kind.own(p)) });
       } else if (i > last && !code[i] && /^#{1,2}\s/.test(lines[i])) break;
       else body.push(lines[i]);
     }
     close();
     const before = lines.slice(0, at).join('\n').replace(/\n+$/, '');
     const after = lines.slice(i).join('\n');
-    return { text: [before, after].filter(Boolean).join('\n\n'), comments: cleanComments(items) };
+    return { text: [before, after].filter(Boolean).join('\n\n'), comments: cleanComments(items, kind) };
   }
   return none;
 }
@@ -153,9 +161,9 @@ export const commentsHtml = (note) => (!note || !note.comments ? '' : note.comme
  * A mesma nota mudada nos dois computadores: ficam os comentários dos dois, um a um. O mesmo comentário
  * alterado: vale a última alteração, e, se os dois lados o alteraram, a outra versão fica junto.
  */
-export function mergeComments(winner, loser) {
-  const a = winner.comments || [];
-  const b = loser.comments || [];
+export function mergeComments(winner, loser, kind = COMMENTS) {
+  const a = winner[kind.key] || [];
+  const b = loser[kind.key] || [];
   if (!b.length) return winner;
   const mine = new Map(a.map((c) => [c.id, c]));
   const swap = new Map();
@@ -171,23 +179,25 @@ export function mergeComments(winner, loser) {
     // Só um lado alterou: a outra é a versão de antes. Os dois (ou nenhum diz quando): guarda as duas.
     if (time(newer) && !time(older)) continue;
     const id = `m-${hash([older.id, older.updatedAt || '', older.content].join('\u0001'))}`;
-    if (!mine.has(id) && !b.some((x) => x.id === id)) extra.push({ ...older, id, content: `${older.content}<p><em>(outra versão deste comentário)</em></p>` });
+    if (!mine.has(id) && !b.some((x) => x.id === id)) extra.push({ ...older, id, content: `${older.content}<p><em>${kind.other}</em></p>` });
   }
   if (!extra.length && !swap.size) return winner;
-  return { ...winner, comments: cleanComments([...a.map((c) => swap.get(c.id) || c), ...extra]) };
+  return { ...winner, [kind.key]: cleanComments([...a.map((c) => swap.get(c.id) || c), ...extra], kind) };
+}
+
+/** O texto a guardar, ou um erro: vazio ou acima do limite. Nunca corta: quem escreveu decide o que tirar. */
+export function checkedContent(html, StoreError, { empty, name }) {
+  const text = bodyText(html);
+  if (!text.trim()) throw new StoreError(empty);
+  const n = (v) => v.toLocaleString('pt-BR');
+  if (text.length > MAX_CONTENT) throw new StoreError(`${name} tem ${n(text.length)} caracteres, e o máximo é ${n(MAX_CONTENT)}. Nada foi salvo.`);
+  return cleanContent(html);
 }
 
 export function installComments(Store, StoreError) {
   const P = Store.prototype;
   const listOf = (store, id) => { const n = store.getNote(id); if (!n) throw new StoreError('Esta nota foi excluída.'); return n.comments || []; };
-  const textOf = (html) => {
-    const text = bodyText(html);
-    if (!text.trim()) throw new StoreError('Escreva o comentário.');
-    const n = (v) => v.toLocaleString('pt-BR');
-    // Nunca corta: quem escreveu decide o que tirar.
-    if (text.length > MAX_CONTENT) throw new StoreError(`O comentário tem ${n(text.length)} caracteres, e o máximo é ${n(MAX_CONTENT)}. Nada foi salvo.`);
-    return cleanContent(html);
-  };
+  const textOf = (html) => checkedContent(html, StoreError, { empty: 'Escreva o comentário.', name: 'O comentário' });
   P.addComment = function addComment(noteId, html) {
     const list = listOf(this, noteId);
     const c = { id: newId(), at: stampOf(this.clock()), device: this.device, content: textOf(html) };
