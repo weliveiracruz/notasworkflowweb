@@ -2,6 +2,8 @@
 
 ## Próxima versão
 
+- **Colunas Prioridade e Tarefas** em todas as tabelas de notas (Home, Atrasadas e próximos 7 dias, Notas, Busca e página do projeto), depois do Título. Tarefas mostra concluídas e total (“2 de 5”). Sem prioridade ou sem tarefas, um traço. As duas informações saem de baixo do título. A coluna Alterada em passa a ter a data em cima e a hora embaixo.
+- **Correção**: na lista Atrasadas e próximos 7 dias, mudar a prioridade ou o status pelo teclado levava o foco para a raia. Agora ele fica na lista.
 - **Prioridade das notas**: campo **Prioridade** na nota (Sem prioridade, Baixa, Média, Alta, Urgente), escrita abaixo do título nas tabelas, com uma seta. Ordem **Prioridade (mais alta primeiro)**, filtro na janela Mostrar… (junto com o caderno ou a pasta) e `Alt+Shift+1` a `Alt+Shift+5` no título da nota na lista, que podem ser trocados em Configurações. No `.md`, `prioridade: Alta`; nota sem prioridade continua com o arquivo igual. O formato da pasta `notas` passa a 4 quando há alguma prioridade; a versão anterior avisa e guarda o campo.
 - **Cargo no lugar de Perfil em Candidatos**: o campo lista os cargos de Pessoas > Cargos, com **Novo cargo…** e o link **Abrir Cargos**; o Nível mostra só os níveis do cargo. Contratado leva o cargo para o campo Cargo da pessoa. Renomear um cargo renomeia também nos candidatos. Um perfil antigo sem cargo com o mesmo nome aparece como “QA (não está em Cargos)” até ser trocado. Nenhum arquivo muda.
 - **Novo comentário** fica na linha de botões da nota, entre Nova tarefa e Mais ações, e sai do menu Mais ações.

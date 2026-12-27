@@ -424,8 +424,8 @@ test('FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para bai
   await expect(page.locator('#campo-busca')).toBeFocused();
   await expect(page.locator('.resultado a.cartao-titulo').first()).toHaveText('Reunião');
   const tabela = page.getByRole('table', { name: 'Resultados: 2 notas' });
-  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Alterada em', 'Ações']);
-  await expect(tabela.locator('tbody tr').first().getByRole('cell').first()).toHaveText('Concluído');
+  await expect(tabela.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Status', 'Local', 'Alterada em', 'Ações']);
+  await expect(tabela.locator('tbody tr').first().getByRole('cell').nth(2)).toHaveText('Concluído');
   await waitAnnouncement(page, '2 notas encontradas');
   const n = (await announcements(page)).filter((t) => /encontrad/.test(t)).length;
   expect(n).toBe(1);
@@ -712,10 +712,10 @@ test('FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota,
   ] });
   await openApp(page);
   const backlog = page.getByRole('table', { name: /Backlog, 2 notas/ });
-  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Status', 'Local', 'Alterada em', 'Ações']);
+  await expect(backlog.getByRole('columnheader')).toHaveText(['Título', 'Prioridade', 'Tarefas', 'Status', 'Local', 'Alterada em', 'Ações']);
   await expect(backlog.getByRole('rowheader')).toHaveText(['Um', 'Dois']);
   const dois = backlog.getByRole('row', { name: /Dois/ });
-  await expect(dois.getByRole('cell')).toHaveText(['Backlog', 'Caderno Site (pasta Projetos)', /^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/, '']);
+  await expect(dois.getByRole('cell')).toHaveText(['—', '—', 'Backlog', 'Caderno Site (pasta Projetos)', /^\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/, '']);
   await expect(dois.getByRole('button', { name: 'Ações da nota Dois' })).toBeVisible();
   await expect(page.getByRole('table', { name: /Bloqueado, 1 nota/ }).getByRole('rowheader')).toHaveText(['Três']);
   await expect(page.getByRole('table', { name: /Em andamento/ })).toHaveCount(0);
@@ -1370,7 +1370,7 @@ test('FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marc
   expect(md).toMatch(/## Tarefas\n- \[x\] Levantar números\n- \[x\] Enviar ao diretor\n- \[x\] Revisar com a squad CX\n$/);
   // Na tabela, o progresso abaixo do título.
   await dlg.getByRole('button', { name: 'Fechar' }).click();
-  await expect(page.getByRole('row', { name: /Relatório mensal/ }).locator('.cartao-tarefas')).toHaveText('3 de 3 tarefas');
+  await expect(page.getByRole('row', { name: /Relatório mensal/ }).locator('td.col-tarefas')).toHaveText('3 de 3');
 });
 
 test('FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro caminhos; Cancelar não muda nada; Ctrl+Z volta tudo', async ({ page }) => {
@@ -1378,7 +1378,7 @@ test('FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro
   seed({ notes: [{ title: 'Com tarefas', laneId: 'blocked', tasks }, { title: 'Sem tarefas', laneId: 'blocked' }] });
   await openApp(page);
   const row = () => page.getByRole('row', { name: /Com tarefas/ });
-  await expect(row().locator('.cartao-tarefas')).toHaveText('1 de 3 tarefas');
+  await expect(row().locator('td.col-tarefas')).toHaveText('1 de 3');
   const ask = page.locator('dialog[open]', { has: page.getByRole('heading', { name: 'Concluir a nota com tarefas abertas?' }) });
   // 1) Menu Ações > Mover para Concluído > Cancelar.
   await page.getByRole('button', { name: 'Ações da nota Com tarefas' }).click();
@@ -1401,12 +1401,12 @@ test('FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro
   await ask.getByRole('button', { name: 'Concluir as tarefas e mover' }).click();
   await waitAnnouncement(page, 'Tarefas concluídas e status atualizado para Concluído');
   await expect(page.locator('section.coluna-done a.cartao-titulo')).toHaveText(['Com tarefas']);
-  await expect(page.getByRole('row', { name: /Com tarefas/ }).locator('.cartao-tarefas')).toHaveText('3 de 3 tarefas');
+  await expect(page.getByRole('row', { name: /Com tarefas/ }).locator('td.col-tarefas')).toHaveText('3 de 3');
   // Ctrl+Z volta status e tarefas juntos.
   await page.locator('main h1').focus();
   await page.keyboard.press('Control+KeyZ');
   await waitAnnouncement(page, 'Status voltou para Bloqueado e as tarefas foram reabertas');
-  await expect(row().locator('.cartao-tarefas')).toHaveText('1 de 3 tarefas');
+  await expect(row().locator('td.col-tarefas')).toHaveText('1 de 3');
   // Nota sem tarefas: move direto, sem perguntar.
   await page.getByRole('button', { name: 'Ações da nota Sem tarefas' }).click();
   await page.getByRole('menuitem', { name: 'Mover para Concluído', exact: true }).click();
@@ -1462,7 +1462,7 @@ test('FUN-TF-04 tarefa marcada por fora no .md aparece na ferramenta; a busca ac
   expect(md).toContain('- [ ] Ligar para o fornecedor');
   writeNoteFile('Externa', md.replace('- [ ] Ligar', '- [x] Ligar'));
   await page.evaluate(() => window.__nww.persistence.checkExternal());
-  await expect(page.getByRole('row', { name: /Externa/ }).locator('.cartao-tarefas')).toHaveText('1 de 1 tarefa');
+  await expect(page.getByRole('row', { name: /Externa/ }).locator('td.col-tarefas')).toHaveText('1 de 1');
   await page.getByRole('searchbox', { name: 'Buscar notas' }).fill('fornecedor');
   await page.keyboard.press('Enter');
   await expect(page.locator('a.cartao-titulo', { hasText: 'Externa' })).toBeVisible();

@@ -1,0 +1,71 @@
+{
+  "titulo": "Colunas Prioridade e Tarefas nas tabelas de notas",
+  "branch": "colunas-prioridade-tarefas",
+  "rodadas": [
+    {
+      "inicio": "2026-12-26T05:07:20.925Z",
+      "versao": "13c8aa0",
+      "onde": "computador de desenvolvimento",
+      "completa": true,
+      "ok": true,
+      "fim": "2026-12-26T05:22:04.454Z",
+      "passaram": 517,
+      "falharam": 0,
+      "duracaoS": 887,
+      "falhas": [],
+      "instaveis": []
+    },
+    {
+      "inicio": "2026-12-26T05:27:22.383Z",
+      "versao": "b1593d6",
+      "onde": "GitHub",
+      "completa": true,
+      "ok": false,
+      "fim": "2026-12-26T05:40:05.126Z",
+      "passaram": 516,
+      "falharam": 1,
+      "duracaoS": 763,
+      "falhas": [
+        {
+          "teste": "ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px",
+          "erro": "Error: 320: largura do local expect(received).toBeGreaterThanOrEqual(expected)"
+        }
+      ],
+      "instaveis": []
+    },
+    {
+      "inicio": "2026-12-26T05:42:32.274Z",
+      "versao": "d83a597",
+      "onde": "GitHub",
+      "completa": true,
+      "ok": true,
+      "fim": "2026-12-26T05:55:00.401Z",
+      "passaram": 517,
+      "falharam": 0,
+      "duracaoS": 748,
+      "falhas": [],
+      "instaveis": []
+    }
+  ],
+  "causas": {
+    "ACE-COL sete colunas: axe nos dois temas; título legível e nada cortado em 1366, 1024, 768 e 320 px": {
+      "causa": "No celular (320 px), com a fonte mais larga do GitHub, a coluna Local ficava com 88 px, menos do que os 100 do teste.",
+      "de": "programa",
+      "correcao": "A coluna Local ganhou uma largura mínima no celular. O teste passou a medir também com a fonte larga, para pegar isso sem depender do GitHub."
+    }
+  },
+  "retirados": {},
+  "alterados": {
+    "FUN-15 busca enquanto digita, sem tirar o foco do campo, com seta para baixo e Esc": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-TAB-01 Home e Notas mostram cada raia numa tabela, uma linha por nota, com Título, Status, Local, Alterada em e Ações": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-TF-01 tarefas na nota: Nova tarefa pelo botão, várias seguidas, marcar, F2, Delete com Desfazer e ordem": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-TF-02 mover para Concluído com tarefas abertas pergunta, pelos quatro caminhos; Cancelar não muda nada; Ctrl+Z volta tudo": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-TF-04 tarefa marcada por fora no .md aparece na ferramenta; a busca acha a nota pela tarefa": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-PRI-01 pelo campo da nota: escrita no arquivo e na lista; Sem prioridade tira": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-PRI-02 Alt+Shift+1 a 5 no cartão, sem abrir a nota: anúncio, foco no lugar e Desfazer; em campo de texto não age": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título",
+    "FUN-PRI-04 aparece na busca; valor não reconhecido é mostrado na nota; atalho pode ser trocado": "Prioridade e Tarefas viraram colunas, a pedido; o teste procura nelas, e não mais abaixo do título"
+  },
+  "naoTestado": [
+    "Leitor de tela de verdade descendo pelas colunas (NVDA no Edge e VoiceOver no Mac): é o teste do Wellington."
+  ]
+}

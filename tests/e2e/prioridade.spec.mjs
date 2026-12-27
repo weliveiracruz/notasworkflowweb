@@ -20,7 +20,7 @@ test('FUN-PRI-01 pelo campo da nota: escrita no arquivo e na lista; Sem priorida
   await sel.selectOption({ label: 'Alta' });
   await waitAnnouncement(page, 'Prioridade Alta');
   await closeNote(page);
-  await expect(page.locator('tr[data-note-id="a"] th').first()).toContainText('Prioridade Alta');
+  await expect(page.locator('tr[data-note-id="a"] td.col-prioridade').first()).toHaveText('Alta');
   await flushSave(page);
   expect(readNoteFile('Ata')).toMatch(/^prioridade: Alta$/m);
   expect(readNoteFile('Bolo')).toBe(other);
@@ -41,7 +41,7 @@ test('FUN-PRI-02 Alt+Shift+1 a 5 no cartão, sem abrir a nota: anúncio, foco no
     await page.keyboard.press(`Alt+Shift+Digit${k}`);
     await waitAnnouncement(page, name);
     await expect(card(page, 'b')).toBeFocused();
-    await expect(page.locator('tr[data-note-id="b"] th').first()).toContainText(name);
+    await expect(page.locator('tr[data-note-id="b"] td.col-prioridade').first()).toHaveText(name.replace('Prioridade ', ''));
   }
   await page.keyboard.press('Alt+Shift+Digit2');
   await waitAnnouncement(page, 'Já está em prioridade Baixa');
@@ -49,7 +49,7 @@ test('FUN-PRI-02 Alt+Shift+1 a 5 no cartão, sem abrir a nota: anúncio, foco no
   await waitAnnouncement(page, 'Sem prioridade');
   await page.keyboard.press('Control+z');
   await waitAnnouncement(page, 'Prioridade: Baixa');
-  await expect(page.locator('tr[data-note-id="b"] th').first()).toContainText('Prioridade Baixa');
+  await expect(page.locator('tr[data-note-id="b"] td.col-prioridade').first()).toHaveText('Baixa');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   // Fora de um cartão a tecla não faz nada na ferramenta.
   await page.locator('#campo-busca').focus();
@@ -90,7 +90,7 @@ test('FUN-PRI-04 aparece na busca; valor não reconhecido é mostrado na nota; a
   writeNoteFile('Ata', readNoteFile('Ata').replace(/^verificacao:/m, 'prioridade: crítica\nverificacao:'));
   await page.reload();
   await page.goto('/#/busca?q=carta');
-  await expect(page.locator('tr.resultado th')).toContainText('Prioridade Média');
+  await expect(page.locator('tr.resultado td.col-prioridade')).toHaveText('Média');
   await page.goto('/#/nota/a');
   await expect(note(page).getByLabel('Prioridade')).toHaveValue('');
   await expect(note(page).getByLabel('Prioridade')).toHaveAccessibleDescription(/crítica/);

@@ -237,10 +237,21 @@ input[type="checkbox"], input[type="radio"] { width: 1.5rem; height: 1.5rem; acc
 .tabela-notas .col-acoes { width: 5rem; text-align: center; }
 @media (min-width: 720px) {
   .tabela-notas { table-layout: fixed; }
-  .tabela-notas .col-titulo { width: 38%; }
-  .tabela-notas .col-status { width: 12rem; white-space: nowrap; }
-  .tabela-notas .col-data { width: 11.5rem; }
+  /* Sete colunas: a data em duas linhas deixa espaço para o título e o local. */
+  .tabela-notas { min-width: 53rem; }
+  .tabela-notas .col-titulo { width: 23%; }
+  .tabela-notas .col-prioridade { width: 7.25rem; }
+  .tabela-notas .col-tarefas { width: 5.5rem; }
+  .tabela-notas .col-status { width: 10.5rem; white-space: nowrap; }
+  .tabela-notas .col-data { width: 7.25rem; }
+  .tabela-notas td.col-data { white-space: normal; }
+  .tabela-notas .col-acoes { width: 4.5rem; }
 }
+@media (min-width: 720px) and (max-width: 1199px) {
+  .tabela-notas th, .tabela-notas td { padding-inline: var(--esp-2); }
+}
+@media (min-width: 720px) and (max-width: 960px) { .tabela-notas { min-width: 56rem; } }
+@media (min-width: 1200px) { .tabela-notas .col-titulo { width: 32%; } }
 @media (max-width: 719px) {
   .tabela-notas th, .tabela-notas td { padding: var(--esp-2) var(--esp-1); }
   .tabela-notas .col-titulo { min-width: 7rem; }
@@ -466,7 +477,9 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 .cartao-resumo-vencimento .icone { color: var(--cor-erro); }
 .coluna-vencimentos { margin-bottom: var(--esp-6); }
 .coluna-vencimentos .coluna-titulo .icone { color: var(--cor-erro); }
-.cartao-prioridade, .cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
+.tabela-notas td.col-prioridade, .tabela-notas td.col-tarefas { color: var(--cor-texto-suave); white-space: nowrap; }
+.cartao-prioridade { font-weight: 400; }
+.cartao-vencimento { display: block; font-size: var(--texto-xs); line-height: 1.43; color: var(--cor-texto-suave); font-weight: 400; }
 .cartao-prioridade .icone, .cartao-vencimento .icone { width: 1rem; height: 1rem; vertical-align: -0.125rem; margin-inline-end: var(--esp-1); }
 .prioridade-urgent { color: var(--cor-erro); font-weight: 700; }
 .prioridade-high { color: var(--cor-texto); font-weight: 700; }
@@ -561,8 +574,10 @@ dialog.janela-nota .nota { border: 0; max-width: none; margin: 0; }
 @media (max-width: 21.99rem) { .cartoes-resumo { grid-template-columns: minmax(0, 1fr); } }
 /* A5: no celular a tabela rola de lado dentro do cartão, sem espremer o título. */
 @media (max-width: 47.99rem) {
-  .tabela-rolagem > .tabela-notas, .tabela-rolagem > .tabela { min-width: 40rem; }
+  .tabela-rolagem > .tabela { min-width: 40rem; }
+  .tabela-rolagem > .tabela-notas { min-width: 50rem; }
   .tabela-notas .col-titulo { min-width: 12rem; }
+  .tabela-notas .col-local { min-width: 8rem; }
   .tabela-pessoas tbody th { min-width: 9rem; }
 }
 /* A6: os 10 botões de formatação cabem numa linha no computador (com a janela da nota de 68 rem, cabem

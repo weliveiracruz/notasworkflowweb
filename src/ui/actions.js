@@ -2,7 +2,7 @@
 // com os mesmos anúncios do NotasWorkflowNVDA e o foco sempre num lugar certo (RA-06).
 
 import { h, icon, nextId } from './dom.js';
-import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgressText, dueText, dueState, dueLabel, MAX_PINNED, prioName } from '../core/model.js';
+import { laneName, LANE_IDS, NOTE_SORTS, sortName, neighbourLane, MAX_TITLE, openTasks, taskProgress, dueText, dueState, dueLabel, MAX_PINNED, prioName } from '../core/model.js';
 import { announce, announceError } from './announce.js';
 import { confirmDialog, promptDialog, placeDialog, menuButton, openTasksDialog, dueDialog } from './dialogs.js';
 import { attachmentCount } from './attachments.js';
@@ -183,20 +183,21 @@ export function noteMenu(ctx, note, { visibleIds, recent = false, neighbours, fr
   });
 }
 
-/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Status, Local, Alterada em, Ações. */
+/** Linha de uma nota numa tabela: Título (cabeçalho da linha), Prioridade, Tarefas, Status, Local, Alterada em, Ações. */
 export function noteRow(ctx, note, opts = {}) {
   const place = ctx.store.placeOf(note);
+  const { done, total } = taskProgress(note);
   return h('tr', { class: `linha-nota linha-${note.laneId}`, dataset: { noteId: note.id } },
     h('th', { scope: 'row', class: 'col-titulo' }, noteLink(ctx, note, opts),
-      note.prio ? prioLine(note) : null,
-      // "2 de 5 tarefas" abaixo do título, quando a nota tem tarefas.
-      note.tasks && note.tasks.length ? h('span', { class: 'cartao-tarefas' }, ` ${taskProgressText(note)}`) : null,
       attachmentCount(note) ? h('span', { class: 'cartao-tarefas' }, ` ${attachmentCount(note)}`) : null,
       // Na busca: a palavra está nos comentários, não no texto da nota.
       opts.inComment ? h('span', { class: 'cartao-tarefas' }, ' Em comentário') : null,
       // Vencimento escrito abaixo do título ("Vence amanhã (20/12/2026)"), com ícone decorativo.
       note.dueDate ? dueLine(note) : null,
       note.pinned ? h('span', { class: 'cartao-fixada' }, ' ', icon('pin'), ' Fixada na Home') : null),
+    // Sem prioridade ou sem tarefas: um traço.
+    h('td', { class: 'col-prioridade' }, note.prio ? prioLine(note) : '—'),
+    h('td', { class: 'col-tarefas' }, total ? `${done} de ${total}` : '—'),
     h('td', { class: 'col-status' }, laneBadge(note.laneId)),
     h('td', { class: 'col-local' }, h('span', { class: 'cartao-local' }, place ? place.charAt(0).toUpperCase() + place.slice(1) : 'Nota solta')),
     h('td', { class: 'col-data' }, note.updatedAt ? h('time', { datetime: note.updatedAt }, formatFullDateTime(note.updatedAt)) : ''),
@@ -209,6 +210,8 @@ export function noteTable({ labelledBy, label, rows, className = '' }) {
   const table = h('table', { class: `tabela-notas ${className}`, 'aria-labelledby': labelledBy, 'aria-label': labelledBy ? undefined : label },
     h('thead', {}, h('tr', {},
       h('th', { scope: 'col', class: 'col-titulo' }, 'Título'),
+      h('th', { scope: 'col', class: 'col-prioridade' }, 'Prioridade'),
+      h('th', { scope: 'col', class: 'col-tarefas' }, 'Tarefas'),
       h('th', { scope: 'col', class: 'col-status' }, 'Status'),
       h('th', { scope: 'col', class: 'col-local' }, 'Local'),
       h('th', { scope: 'col', class: 'col-data' }, 'Alterada em'),
@@ -281,8 +284,8 @@ export function priorityFlow(ctx, note, prio) {
 }
 
 const PRIO_ICON = { urgent: 'prioUrgent', high: 'prioHigh', medium: 'prioMedium', low: 'prioLow' };
-/** "Prioridade Alta", por escrito, com a seta só de reforço. */
-export const prioLine = (note) => h('span', { class: `cartao-prioridade prioridade-${note.prio}` }, ' ', icon(PRIO_ICON[note.prio]), ` Prioridade ${prioName(note.prio)}`);
+/** "Alta", por escrito, com a seta só de reforço (o cabeçalho da coluna já diz Prioridade). */
+export const prioLine = (note) => h('span', { class: `cartao-prioridade prioridade-${note.prio}` }, icon(PRIO_ICON[note.prio]), prioName(note.prio));
 
 /** Fixar na Home ou desafixar, com anúncio e Desfazer. */
 export function pinFlow(ctx, note) {

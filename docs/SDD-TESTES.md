@@ -147,6 +147,14 @@ As regras para toda alteração estão em [`CLAUDE.md`](../CLAUDE.md). O último
 
 Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
 
+### Colunas das tabelas de notas (COL)
+
+| ID | Caso |
+| --- | --- |
+| FUN-COL-01, 02 | Os sete cabeçalhos em todas as tabelas; o que cada célula mostra; traço; nada repetido |
+| FUN-COL-03, 04 | Tarefas acompanham a nota e o Desfazer; mudança de outro computador; valor não reconhecido |
+| FUN-COL-05, ACE-COL | Foco na lista Atrasadas; axe e larguras em 1366, 1024, 768 e 320 px |
+
 ### Prioridade (PRI)
 
 | ID | Caso |
