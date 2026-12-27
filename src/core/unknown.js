@@ -18,7 +18,7 @@
 import { hash } from './hash.js';
 
 /** Formato dos dados que esta versão entende (o "versao" do _controle.json). */
-export const DATA_VERSION = 4;
+export const DATA_VERSION = 5;
 
 /**
  * Campos criados depois que a fórmula de "verificacao" foi congelada (25/12/2026): conhecidos aqui,
@@ -365,8 +365,10 @@ export function cleanUnknown(raw) {
 const commented = (n) => Boolean(n && n.comments && n.comments.length);
 const ranked = (n) => Boolean(n && n.prio);
 const anyNote = (data, test) => (data.notes || []).some(test) || (data.trash || []).some((e) => e && (test(e.item) || (e.children || []).some(test)));
-/** O formato que estes dados pedem: 4 com alguma prioridade em nota, 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
-export const versionOf = (data) => (anyNote(data, ranked) ? 4 : anyNote(data, commented) ? 3
+const told = (c) => Boolean(c && c.history && c.history.length);
+const anyCandidate = (data) => (data.candidates || []).some(told) || (data.trash || []).some((e) => e && e.kind === 'candidate' && told(e.item));
+/** O formato que estes dados pedem: 5 com algum histórico de candidato, 4 com alguma prioridade em nota, 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
+export const versionOf = (data) => (anyCandidate(data) ? 5 : anyNote(data, ranked) ? 4 : anyNote(data, commented) ? 3
   : (data.people || []).some((p) => p.birthday) ? 2 : 1);
 
 /** O maior formato e o mínimo exigido que as pastas dizem ter. */
@@ -387,7 +389,7 @@ const ITEM_KEYS = {
   projects: ['title', 'description', 'laneId', 'priority', 'effort', 'impact', 'release', 'sprint', 'squads', 'notebookIds', 'archivedAt', 'doneAt'],
   projectNotes: ['projectId', 'date', 'type', 'content', 'updatedBy'],
   templates: ['title', 'content', 'tasks'],
-  candidates: ['name', 'phone', 'email', 'profile', 'level', 'stage', 'stageAt', 'notes', 'personId', 'updatedBy'],
+  candidates: ['name', 'phone', 'email', 'profile', 'level', 'stage', 'stageAt', 'notes', 'personId', 'updatedBy', 'history'],
   expectations: ['cargoId', 'levelId', 'text', 'order'],
   squads: ['name', 'roleIds'], cargos: ['name', 'levelIds'], roles: ['name'], levels: ['name'], companies: ['name'],
   releases: ['name'], sprints: ['name'], candidateProfiles: ['name'], annotationTypes: ['name', 'hidden'], projectNoteTypes: ['name', 'hidden'],

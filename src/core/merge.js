@@ -5,6 +5,7 @@
 
 import { mergeAttachments } from './attachments.js';
 import { mergeComments } from './comments.js';
+import { mergeHistory } from './candidates.js';
 import { mergeExtras } from './unknown.js';
 import { mergeGrowth } from './expectations.js';
 import { mergeAgenda } from './agenda.js';
@@ -91,6 +92,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
           const bs = b ? parseIso(b) || 0 : 0;
           const bothChanged = bs && ls !== bs && rs !== bs;
           if (bothChanged) chosen = key === 'notes' ? joinNote(chosen, other) : mergeExtras(chosen, other);
+          if (key === 'candidates' && bothChanged) chosen = mergeHistory(chosen, other);
           // Pessoa mudada nos dois: os assuntos e as situações dos dois ficam.
           if (key === 'people' && bothChanged) { chosen = mergeGrowth(mergeAgenda(chosen, other), other); }
           const differs = key === 'people' ? false : key === 'candidates' ? l.notes !== r.notes : key === 'notes' || key === 'templates' ? l.title !== r.title || l.content !== r.content
@@ -101,6 +103,7 @@ export function merge(local, remote, { base = null, device = '', remoteDevice = 
             const who = localWon ? (remoteDevice || r.updatedBy || 'outro computador') : (device || 'este computador');
             const copy = key === 'candidates' ? {
               ...loser, id: newId(), personId: null, stage: loser.stage === 'hired' ? 'approved' : loser.stage, name: cleanText(`${loser.name} (versão de ${who})`, MAX_TITLE), updatedAt: nowIso(now),
+              history: undefined, // o dos dois já está no candidato que ficou
             } : key === 'notes' || key === 'projects' || key === 'templates' ? {
               ...loser,
               id: newId(),
@@ -320,6 +323,12 @@ export function applyRefresh(local, res, { edited = new Set(), device = '', now 
   let changed = false;
   // Pastas, cadernos, pessoas, anotações, Lixeira e marcas: listas pequenas, pela mesclagem completa.
   const places = merge({ ...local, notes: [] }, { ...res.rest, notes: [] }, { now }).data;
+  // Candidato mudado aqui desde a abertura e também na pasta: fica o histórico dos dois.
+  const mine = new Map((local.candidates || []).filter((c) => edited.has(c.id)).map((c) => [c.id, c]));
+  if (mine.size) {
+    const theirs = new Map((res.rest.candidates || []).map((c) => [c.id, c]));
+    places.candidates = places.candidates.map((c) => { const l = mine.get(c.id); const r = theirs.get(c.id); return l && r ? mergeHistory(c, c === l ? r : l) : c; });
+  }
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   for (const k of ['folders', 'notebooks', 'people', 'annotations', 'squads', 'roles', 'cargos', 'levels', 'companies', 'projects', 'projectNotes', 'releases', 'sprints', 'templates', 'annotationTypes', 'projectNoteTypes', 'expectations', 'candidates', 'candidateProfiles']) {
     if (!same(places[k] || [], local[k] || [])) changed = true;

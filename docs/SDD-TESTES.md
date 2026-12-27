@@ -147,6 +147,18 @@ As regras para toda alteração estão em [`CLAUDE.md`](../CLAUDE.md). O último
 
 Todo campo novo entra com um caso aqui: a pasta usada pela versão nova é aberta e mudada pela anterior, e nada se perde.
 
+### Histórico do candidato e Enviar e-mail (HIS, EMC)
+
+| ID | Caso |
+| --- | --- |
+| HIS-01 a 04 | Etapa do momento, alterar, excluir, desfazer, data mudada, mudança de etapa registrada sozinha |
+| HIS-05 a 07 | Seção no `.md`, ida e volta sem mudar byte, candidato sem histórico igual, `## Histórico` do texto e escrito à mão |
+| HIS-08 | Mesclagem entre computadores e na abertura pelo cache; cópia da entrevista sem repetir o histórico |
+| HIS-09 a 11 | Versão anterior, versão mais nova, Lixeira, JSON, excluir de vez |
+| HIS-12, 13 | Fora da busca, erros, só leitura, dados inválidos |
+| FUN-HIS-01 a 07, SEC-HIS, ACE-HIS | Pela tela, só com o teclado: foco, avisos, erros, ordem, lista, outro computador, privacidade; texto hostil; axe nos dois temas e 320 px |
+| EMC-01, FUN-EMC-01, 02 | Endereço codificado, sem cópia escondida; página e menu; sem e-mail e incompleto; nenhum arquivo muda |
+
 ### Vencimento com cores (VEN)
 
 | ID | Caso |
