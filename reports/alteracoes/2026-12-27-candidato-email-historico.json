@@ -1,0 +1,28 @@
+{
+  "titulo": "Candidatos: histórico com data e etapa, e Enviar e-mail",
+  "branch": "candidato-email-historico",
+  "rodadas": [
+    {
+      "inicio": "2026-12-27T17:46:07.488Z",
+      "versao": "2ebd1a2",
+      "onde": "computador de desenvolvimento",
+      "completa": true,
+      "ok": true,
+      "fim": "2026-12-27T17:58:02.395Z",
+      "passaram": 548,
+      "falharam": 0,
+      "duracaoS": 717,
+      "falhas": [],
+      "instaveis": []
+    }
+  ],
+  "causas": {},
+  "retirados": {},
+  "alterados": {
+    "DES-13 só leitura: as ações param e a nota aberta não se perde": "O teste usava o formato 5 como o de uma versão do futuro, e ele agora existe. Passou a usar o 9."
+  },
+  "naoTestado": [
+    "Abrir o Outlook de verdade: depende do programa de e-mail padrão de cada computador. É o teste do Wellington.",
+    "Leitor de tela de verdade no Histórico (NVDA no Edge e VoiceOver no Mac): é o teste do Wellington."
+  ]
+}
