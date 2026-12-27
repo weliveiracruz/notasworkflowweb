@@ -3,8 +3,8 @@
 ## Resultado final
 
 - **Passou:** 548 testes, nenhuma falha.
-- Rodada 1, em 27/12/2026, 14:46, 12 minutos, computador de desenvolvimento.
-- Versão do código: 2ebd1a2.
+- Rodada 2, em 27/12/2026, 14:59, 13 minutos, GitHub.
+- Versão do código: 0722029.
 
 ## Testes novos (25)
 
@@ -37,6 +37,7 @@
 ## Rodadas
 
 1. 27/12/2026, 14:46: 548 passaram (computador de desenvolvimento).
+2. 27/12/2026, 14:59: 548 passaram (GitHub).
 
 ## Falhas e correções (0)
 
