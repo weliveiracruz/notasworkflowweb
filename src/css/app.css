@@ -626,6 +626,8 @@ main p, .janela p, .dica { max-width: 38em; }
 .expectativa-exemplos { grid-column: 1 / -1; }
 .expectativa-exemplos p, .expectativa-exemplos ul { margin: 0; padding: 0; list-style: none; }
 .expectativa > .botao { justify-self: start; margin-inline-start: calc(-1 * var(--recuo)); }
+#proximo-nivel { max-width: 24rem; }
+#proximo-nivel ~ .dica { margin-top: var(--esp-2); }
 .niveis-anteriores > summary { min-height: 24px; font-weight: 700; cursor: pointer; }
 @media (max-width: 47.99rem) { .expectativa { grid-template-columns: minmax(0, 1fr); } }
 
