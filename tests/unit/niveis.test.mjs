@@ -36,7 +36,7 @@ test('NIV-02 o mesmo nível em dois cargos; nível atual e próximo pela ordem d
   assert.deepEqual(texts(g.current), ['Pesquisa']);
   s.updatePerson(id, { nivel: 'Sênior' });
   assert.equal(s.growthOf(id).next, null);
-  assert.equal(s.growthOf(id).last, true);
+  assert.deepEqual([s.growthOf(id).last, s.growthOf(id).choosing], [false, true], 'em Sênior o próximo é escolhido (PNI)');
   s.updatePerson(id, { nivel: '' });
   assert.equal(s.growthOf(id).current, null);
 });

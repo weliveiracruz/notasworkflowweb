@@ -117,6 +117,7 @@ As regras para toda alteração estão em [`CLAUDE.md`](../CLAUDE.md). O último
 | BAN-01, FUN-BAN-01 | Busca nas anotações: acentos, frase, filtros, foco, 5 mil em até 50 ms, busca do topo sem Pessoas |
 | AGE-01 a 06, FUN-AGE-01, 02, ACE-AGE | Próxima conversa: arquivos, encerrar, cancelar, adiados, mesclagem, privacidade |
 | NIV-01 a 07, FUN-NIV-01, ACE-NIV | Expectativas por cargo e nível, situação, exemplos, mudança de nível, edição por fora |
+| PNI-01 a 10, FUN-PNI-01 a 03, ACE-PNI | Próximo nível depois de SR: nomes aceitos, de onde vêm as expectativas, trocar, limpar e desfazer, sair de SR, `.md`, versão anterior, dois computadores, valor não reconhecido, cópia, só leitura, privacidade |
 | CAN-01 a 12, FUN-CAN-01 a 03, ACE-CAN | Candidatos: cargo e nível de Pessoas > Cargos, etapas, contratar e desfazer, repetidos, busca, exclusão de vez, privacidade |
 | EML-01, 02, FUN-EML-01, 02 | E-mail: HTML com estilo na marca, assunto, nota vazia, cópia negada |
 | ANX-01 a 06, FUN-ANX-01, 02, SEG-ANX, ACE-ANX | Anexos: seção no .md, limpeza só com certeza, pasta, servidor e navegador, caminhos e tipos recusados |
