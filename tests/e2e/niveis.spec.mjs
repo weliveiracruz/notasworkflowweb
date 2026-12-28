@@ -79,7 +79,7 @@ test('FUN-NIV-01 escrever por cargo, marcar a situação, ligar anotação, muda
   await sec.getByRole('combobox', { name: 'Resolve sozinho' }).selectOption('Atende');
   await page.evaluate((x) => window.__nww.store.updatePerson(x, { nivel: 'Sênior' }), id);
   await expect(sec.locator('h3').first()).toHaveText('Nível atual: Sênior');
-  await expect(sec).toContainText('Já está no último nível deste cargo.');
+  await expect(sec.getByRole('combobox', { name: 'Próximo nível', exact: true })).toHaveValue(''); // em Sênior, é escolhido (FUN-PNI)
   await expect(sec.getByRole('combobox', { name: 'Puxa as decisões' })).toHaveValue('ok');
   await expect(sec.locator('details')).not.toHaveAttribute('open', '');
   await flushSave(page);

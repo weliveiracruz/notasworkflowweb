@@ -11,9 +11,10 @@ import { copyRich } from '../clipboard.js';
 import { annotationTitle } from '../annotations.js';
 import { byName } from '../../core/catalogs.js';
 import { htmlToText } from '../../core/markup.js';
-import { GROWTH_STATES, growthName } from '../../core/expectations.js';
+import { GROWTH_STATES, NEXT_LEVELS, growthName, nextLevelName } from '../../core/expectations.js';
 import { richHeading, richPara, richHtml } from '../../core/rich-copy.js';
 import { escapeHtml } from '../../core/markup.js';
+import { unknownHint } from '../unknown.js';
 import { annotationDialog, focusAfterDialog } from './people.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -137,13 +138,33 @@ export function growthSection(ctx, personId) {
   const listOf = (part) => h('ul', { class: 'lista-expectativas', 'aria-label': `Expectativas de ${part.level.name}` }, ...part.items.map((e) => item(e, part)));
   const write = (cargo, words) => h('a', { href: expectationsHref(cargo.id) }, words);
 
-  function block(title, part) {
-    return [h('h3', {}, `${title}: ${part.level.name}`), part.items.length
+  function block(title, part, extra = null) {
+    return [h('h3', {}, `${title}: ${part.level.name}`), extra, part.items.length
       ? [h('p', { class: 'resumo-squad' }, `${part.level.name}: ${summaryOf(part.items)}`), listOf(part)]
       : h('p', { class: 'vazio' }, `Nada escrito para ${part.level.name}. `, write(part.cargo, `Escrever o que se espera de ${part.cargo.name}`), '.')];
   }
 
+  /** Em SR, o próximo nível é escolhido aqui, e só aqui: Alterar não tem este campo. */
+  function chooser(g) {
+    const hint = nextId('dica');
+    const sel = h('select', { id: 'proximo-nivel', 'aria-describedby': hint }, h('option', { value: '' }, 'Escolha o próximo nível'), ...NEXT_LEVELS.map(([v, name]) => h('option', { value: v }, name)));
+    sel.value = g.choice;
+    sel.addEventListener('change', () => {
+      const back = () => { paint(); focusEl(section.querySelector('#proximo-nivel')); };
+      try { store.setNextLevel(personId, sel.value); } catch (e) { back(); announceError(e.message); return; } // só leitura
+      const now = store.growthOf(personId);
+      announce(`Próximo nível: ${now.choice ? nextLevelName(now.choice) : 'a escolher'}.${now.next && now.next.items.length ? ` ${summaryOf(now.next.items)}` : ''}`);
+      back();
+    });
+    const field = h('div', { class: 'campo' }, h('label', { for: 'proximo-nivel' }, 'Próximo nível'), sel,
+      h('p', { id: hint, class: 'dica' }, 'Não muda o Cargo nem o Nível do cadastro.'), unknownHint(g.person, 'nextLevel', sel));
+    if (g.next) return block('Próximo nível', g.next, [field, g.cargo && g.next.cargo.id === g.cargo.id ? null : h('p', { class: 'dica' }, `Expectativas do cargo ${g.next.cargo.name}.`)]);
+    return [h('h3', {}, `Próximo nível: ${g.choice ? nextLevelName(g.choice) : 'a escolher'}`), field,
+      g.choice ? h('p', { class: 'vazio' }, `O nível ${nextLevelName(g.choice)} não está cadastrado neste cargo nem no de gestão. `, h('a', { href: '#/pessoas/cargos' }, 'Abrir Cargos'), '.') : null];
+  }
+
   function paint() {
+    const hadFocus = document.activeElement && document.activeElement.id === 'proximo-nivel' && section.contains(document.activeElement);
     const g = store.growthOf(personId);
     section.hidden = !g;
     if (!g) return;
@@ -154,14 +175,16 @@ export function growthSection(ctx, personId) {
     else if (!g.cargo) body = h('p', { class: 'vazio' }, `O cargo ${p.cargo} não está cadastrado. `, h('a', { href: '#/pessoas/cargos' }, 'Abrir Cargos'), '.');
     else if (!g.current) body = h('p', { class: 'vazio' }, p.nivel ? `O nível ${p.nivel} não está no cargo ${g.cargo.name}. ` : 'Preencha o Nível no cadastro para ver o que se espera dele. ', write(g.cargo, `Ver o que se espera de ${g.cargo.name}`), '.');
     else {
-      body = [block('Nível atual', g.current), g.next ? block('Próximo nível', g.next) : h('p', {}, 'Já está no último nível deste cargo.')];
+      body = [block('Nível atual', g.current), g.choosing ? null : g.next ? block('Próximo nível', g.next) : h('p', {}, 'Já está no último nível deste cargo.')];
     }
+    if (g.choosing) body = [body, chooser(g)];
     const any = g.current && [...g.current.items, ...(g.next ? g.next.items : [])].length;
     const copyBtn = any ? h('button', { type: 'button', class: 'botao secundario', id: 'copiar-nivel', onclick: () => copy(g) }, 'Copiar para a conversa') : null;
-    section.replaceChildren(h('h2', { id: 'pessoa-nivel' }, 'Nível e próximo passo'), ...[body].flat(3),
+    section.replaceChildren(h('h2', { id: 'pessoa-nivel' }, 'Nível e próximo passo'), ...[body].flat(5).filter(Boolean),
       ...(copyBtn ? [h('div', { class: 'linha-botoes' }, copyBtn)] : []),
-      ...(g.past.length ? [h('details', { class: 'niveis-anteriores', open: wasOpen }, h('summary', {}, 'Níveis anteriores'),
+      ...(g.past.length ? [h('details', { class: 'niveis-anteriores', open: wasOpen }, h('summary', {}, 'Outros níveis'),
         ...g.past.flatMap((part) => [h('h3', {}, part.cargo.id === (g.cargo || {}).id ? part.level.name : `${part.cargo.name}, ${part.level.name}`), listOf(part)]))] : []));
+    if (hadFocus) focusEl(section.querySelector('#proximo-nivel') || section.querySelector('h2'));
   }
 
   async function copy(g) {
@@ -184,6 +207,7 @@ export function growthSection(ctx, personId) {
         text.push([`Exemplos: ${e.text}`, ...list.map((a) => `${annotationTitle(a)}\n${htmlToText(a.content).trim()}`)].join('\n\n'));
       }
     }
+    if (g.choosing && !g.next) { const t = `Próximo nível: ${g.choice ? nextLevelName(g.choice) : 'a escolher'}`; html.push(richHeading(2, t)); text.push(t); }
     if (g.last) { html.push(richPara('Já está no último nível deste cargo.')); text.push('Já está no último nível deste cargo.'); }
     if (await copyRich(html.join(''), text.join('\n\n'))) announce('Copiado. O texto fala de uma pessoa: cuidado com onde ele vai ser colado');
     else announceError('O navegador não deixou copiar. Tente de novo.');

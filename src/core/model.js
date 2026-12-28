@@ -5,7 +5,7 @@
 import { cleanUnknown, dataVersions, hoist, keepExtras, splitControl, trashItem, DELETED_KINDS, TRASH_KINDS } from './unknown.js';
 
 export const FORMAT = 'notas-workflow';
-export const FORMAT_VERSION = 5;
+export const FORMAT_VERSION = 6;
 /** O que um arquivo JSON tem além das listas. */
 const SRC_KEYS = new Set(['app', 'savedAt', 'journal', 'unknown']);
 export const APP_NAME = 'notas-workflow-web';

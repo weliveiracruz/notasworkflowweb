@@ -18,13 +18,13 @@
 import { hash } from './hash.js';
 
 /** Formato dos dados que esta versão entende (o "versao" do _controle.json). */
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 /**
  * Campos criados depois que a fórmula de "verificacao" foi congelada (25/12/2026): conhecidos aqui,
  * mas conferidos pelo texto da linha, em verificacao_extras, como as versões anteriores os veem.
  */
-const ADDED = new Set(['aniversario']);
+const ADDED = new Set(['aniversario', 'proximo_nivel']);
 // Nas notas, prioridade é nova; nos projetos, o campo de mesmo nome sempre esteve na verificacao.
 const NOTE_ADDED = new Set(['prioridade']);
 const addedIn = (note) => (note ? NOTE_ADDED : ADDED);
@@ -367,8 +367,8 @@ const ranked = (n) => Boolean(n && n.prio);
 const anyNote = (data, test) => (data.notes || []).some(test) || (data.trash || []).some((e) => e && (test(e.item) || (e.children || []).some(test)));
 const told = (c) => Boolean(c && c.history && c.history.length);
 const anyCandidate = (data) => (data.candidates || []).some(told) || (data.trash || []).some((e) => e && e.kind === 'candidate' && told(e.item));
-/** O formato que estes dados pedem: 5 com algum histórico de candidato, 4 com alguma prioridade em nota, 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
-export const versionOf = (data) => (anyCandidate(data) ? 5 : anyNote(data, ranked) ? 4 : anyNote(data, commented) ? 3
+/** O formato que estes dados pedem: 6 com algum próximo nível escolhido, 5 com algum histórico de candidato, 4 com alguma prioridade em nota, 3 com algum comentário, 2 com algum aniversário; senão 1, e os arquivos não mudam. */
+export const versionOf = (data) => ((data.people || []).some((p) => p.nextLevel) ? 6 : anyCandidate(data) ? 5 : anyNote(data, ranked) ? 4 : anyNote(data, commented) ? 3
   : (data.people || []).some((p) => p.birthday) ? 2 : 1);
 
 /** O maior formato e o mínimo exigido que as pastas dizem ter. */
@@ -384,7 +384,7 @@ const ITEM_KEYS = {
   folders: ['name', 'color'],
   notebooks: ['name', 'color', 'folderId'],
   notes: ['title', 'content', 'tags', 'tasks', 'dueDate', 'pinned', 'laneId', 'notebookId', 'folderId', 'completedAt', 'updatedBy', 'attachments', 'comments', 'prio'],
-  people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth', 'birthday'],
+  people: ['name', 'kind', 'cargo', 'nivel', 'papel', 'squad', 'empresa', 'notebookIds', 'archivedAt', 'agenda', 'growth', 'birthday', 'nextLevel'],
   annotations: ['personId', 'date', 'type', 'content', 'updatedBy'],
   projects: ['title', 'description', 'laneId', 'priority', 'effort', 'impact', 'release', 'sprint', 'squads', 'notebookIds', 'archivedAt', 'doneAt'],
   projectNotes: ['projectId', 'date', 'type', 'content', 'updatedBy'],

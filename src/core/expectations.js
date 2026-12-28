@@ -6,7 +6,7 @@
 import { newId, cleanText, isValidId, isoOr, MAX_TASK, PEOPLE_HOOKS } from './model.js';
 import { hash } from './vault.js';
 import { fold } from './search.js';
-import { lineTail, attachLine } from './unknown.js';
+import { lineTail, attachLine, settleExtras, cleanExtras } from './unknown.js';
 
 export const EXPECTATIONS_FILE = '_expectativas.md';
 const MAX_PER_LEVEL = 200;
@@ -18,6 +18,14 @@ const cleanState = (v) => (GROWTH_STATES.find(([k, , f]) => k && (k === v || f =
 const text = (v) => cleanText(String(v || '').replace(/<!--|-->/g, ' '), MAX_TASK);
 const same = (a, b) => fold(String(a || '')).trim() === fold(String(b || '')).trim();
 const byOrder = (a, b) => a.order - b.order || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1);
+
+/** Depois de SR a carreira se divide, e o próximo nível é escolhido em cada pessoa: [id, nome na tela e no .md]. */
+export const NEXT_LEVELS = [['coord', 'Coordenador'], ['spec', 'Spec']];
+export const nextLevelName = (id) => (NEXT_LEVELS.find(([k]) => k === id) || ['', ''])[1];
+/** Id ou nome (sem diferenciar maiúsculas e acentos); o resto vira '' (nada escolhido). */
+export const cleanNextLevel = (v) => (typeof v === 'string' && v.trim() ? (NEXT_LEVELS.find((names) => names.some((n) => same(n, v))) || [''])[0] : '');
+/** SR, Sr., Sênior ou Senior: o nível em que o próximo é escolhido. */
+export const isSeniorLevel = (name) => /^(sr\.?|senior)$/.test(fold(String(name || '')).trim());
 
 export function sanitizeExpectation(raw, now) {
   if (!raw || typeof raw !== 'object' || !isValidId(raw.id) || !isValidId(raw.cargoId) || !isValidId(raw.levelId)) return null;
@@ -219,6 +227,16 @@ export function installExpectations(Store, StoreError) {
     return { added: added.length, skipped };
   };
 
+  /**
+   * De que cargo vêm as expectativas do nível escolhido depois de SR: do próprio cargo, se ele tiver
+   * esse nível; senão, do cargo de gestão (o chamado Gestor ou, na falta, o que tem Coordenador).
+   */
+  P.nextLevelTarget = function nextLevelTarget(cargo, choice) {
+    const levelIn = (c, id) => { const l = c && c.levelIds.map((x) => this.catalogItem('levels', x)).find((x) => x && same(x.name, nextLevelName(id))); return l ? { cargo: c, level: l } : null; };
+    return levelIn(cargo, choice) || levelIn(this.catalogByName('cargos', 'gestor'), choice)
+      || levelIn(this.cargos.find((c) => levelIn(c, 'coord')), choice);
+  };
+
   /** Cargo, nível atual, próximo nível e níveis anteriores com algo marcado, para a página da pessoa. */
   P.growthOf = function growthOf(personId) {
     const p = this.getPerson(personId);
@@ -229,7 +247,10 @@ export function installExpectations(Store, StoreError) {
     const growth = p.growth || {};
     const part = (c, level) => ({ cargo: c, level, items: this.expectationsOf(c.id, level.id).map((e) => ({ ...e, state: '', examples: [], ...(growth[e.id] || {}) })) });
     const current = at === -1 ? null : part(cargo, levels[at]);
-    const next = at === -1 || at === levels.length - 1 ? null : part(cargo, levels[at + 1]);
+    const choosing = isSeniorLevel(p.nivel);
+    const choice = choosing ? p.nextLevel || '' : '';
+    const target = choice ? this.nextLevelTarget(cargo, choice) : null;
+    const next = choosing ? (target && part(target.cargo, target.level)) : at === -1 || at === levels.length - 1 ? null : part(cargo, levels[at + 1]);
     const shown = new Set([...(current ? current.items : []), ...(next ? next.items : [])].map((e) => e.id));
     // O que já foi marcado em outros níveis (ou em outro cargo) continua guardado e à vista.
     const groups = new Map();
@@ -240,7 +261,7 @@ export function installExpectations(Store, StoreError) {
       if (c && l) groups.set(`${c.id}|${l.id}`, [c, l]);
     }
     const past = [...groups.values()].map(([c, l]) => { const g = part(c, l); return { ...g, items: g.items.filter((e) => growth[e.id]) }; });
-    return { person: p, cargo, current, next, last: at !== -1 && at === levels.length - 1, past };
+    return { person: p, cargo, current, next, last: !choosing && at !== -1 && at === levels.length - 1, choosing, choice, past };
   };
 
   function putGrowth(store, personId, id, value) {
@@ -257,6 +278,28 @@ export function installExpectations(Store, StoreError) {
     if ((before.state || '') === state) return;
     putGrowth(this, personId, id, { ...before, state, raw: '' });
     this.pushUndo(`Situação voltou para ${growthName(before.state)}`, () => putGrowth(this, personId, id, { ...growthNow(this, personId, id), state: before.state, raw: before.raw }));
+  };
+  /** raw: o valor não reconhecido que estava no arquivo, para o Desfazer. */
+  function putNextLevel(store, personId, choice, raw = null) {
+    const p = store.getPerson(personId);
+    if (!p) throw new StoreError('Pessoa não encontrada.');
+    const next = { ...p, updatedAt: store.now() };
+    if (choice) next.nextLevel = choice; else delete next.nextLevel;
+    const out = settleExtras(p, next);
+    if (raw) out.extras = cleanExtras({ ...out.extras, values: [...((out.extras || {}).values || []), raw] });
+    return store.replacePerson(out);
+  }
+  /** O próximo nível de quem está em SR ('' limpa). Não muda o Cargo nem o Nível da pessoa. */
+  P.setNextLevel = function setNextLevel(personId, value) {
+    const p = this.getPerson(personId);
+    if (!p) throw new StoreError('Pessoa não encontrada.');
+    const choice = cleanNextLevel(value);
+    const before = p.nextLevel || '';
+    if (before === choice) return p;
+    const raw = ((p.extras || {}).values || []).find((v) => v.k === 'nextLevel') || null;
+    const out = putNextLevel(this, personId, choice);
+    this.pushUndo(before ? `Próximo nível voltou para ${nextLevelName(before)}` : 'Próximo nível voltou para a escolher', () => putNextLevel(this, personId, before, raw));
+    return out;
   };
   P.setGrowthExamples = function setGrowthExamples(personId, id, examples) {
     const before = growthNow(this, personId, id);

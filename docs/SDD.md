@@ -82,6 +82,8 @@ Nos candidatos, o cargo fica no campo que já existia (`profile`, `perfil:` no `
 
 O histórico dos candidatos (`candidate.history`, formato 5) é a mesma seção com data dos comentários, com o parâmetro `HISTORY` de `src/core/candidates.js`: `## Histórico`, depois das anotações da entrevista, com `### AAAA-MM-DD HH:MM — Computador <!-- id: …; etapa: …; alterado: … -->`. Uma etapa não reconhecida fica em `meta` e volta ao arquivo. `stageAtTime` dá a etapa da anotação: a atual ou, com uma data anterior a ela, a do último registro antes dessa data (nenhuma, se não há registro). `mergeHistory` junta por id, também em `applyRefresh`. Na tela, `datedSection` (`src/ui/comments.js`) serve aos dois.
 
+O próximo nível de quem está em SR (`person.nextLevel`, `proximo_nivel: Coordenador` ou `Spec`, formato 6) é campo de cabeçalho do `_pessoa.md`, em `ADDED`. `growthOf` usa a escolha no lugar da ordem do cargo quando `isSeniorLevel(nivel)` (SR, Sr., Sênior, Senior); `nextLevelTarget` acha as expectativas: o próprio cargo, depois o cargo Gestor e, sem ele, o primeiro que tem Coordenador. Fora de SR a escolha fica guardada, sem efeito. Pessoa mudada nos dois computadores: vale a escolha da alteração mais recente.
+
 Abrir não regrava: `VaultStorage.untouched` compara o que seria escrito com o que a leitura daria. Se o item não mudou, o arquivo fica como está. A exceção é o arquivo editado fora da ferramenta, que ganha data e verificação novas, como antes.
 
 ### 2.5 Pessoas

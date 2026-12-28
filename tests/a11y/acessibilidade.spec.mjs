@@ -885,6 +885,31 @@ test('ACE-NIV o que se espera de cada nível: axe, alvos de 24 px e 320 px', asy
   }
 });
 
+test('ACE-PNI próximo nível depois de SR: axe nos dois temas, alvos de 24 px, títulos e 320 px', async ({ page }) => {
+  seed({ notes: [{ id: 'n1', title: 'Nota' }] });
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // sem a transição de cor na troca de tema
+  await openApp(page);
+  const id = await page.evaluate(() => {
+    const s = window.__nww.store;
+    const c = s.createCargo({ name: 'Engenheiro', newChildren: ['PL', 'SR'] }).item;
+    const g = s.createCargo({ name: 'gestor', newChildren: ['Spec', 'Coordenador'] }).item;
+    s.addExpectation(c.id, c.levelIds[1], 'Conduz iniciativas que passam por mais de uma squad');
+    s.addExpectation(g.id, g.levelIds[1], 'Faz conversas individuais regulares, com combinados registrados e acompanhados');
+    return s.createPerson({ name: 'Ana Souza', cargo: 'Engenheiro', nivel: 'SR' }).person.id;
+  });
+  for (const theme of ['claro', 'escuro']) for (const w of [1280, 320]) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-tema', t), theme);
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto(`/#/pessoas/${id}`);
+    for (const v of ['', 'coord', 'spec']) {
+      await page.locator('#proximo-nivel').selectOption(v);
+      await axe(page, `Próximo nível ${theme} ${w} ${v}`);
+      expect(await smallTargets(page)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    }
+  }
+});
+
 test('ACE-CAN candidatos: axe, alvos de 24 px e 320 px', async ({ page }) => {
   seed({ notes: [{ id: 'n1', title: 'Nota' }] });
   await openApp(page);
