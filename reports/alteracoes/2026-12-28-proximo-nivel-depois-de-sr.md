@@ -1,10 +1,10 @@
-# Relatório de testes: proximo-nivel-depois-de-sr
+# Relatório de testes: Próximo nível escolhido depois de SR
 
 ## Resultado final
 
 - **Passou:** 562 testes, nenhuma falha.
-- Rodada 1, em 27/12/2026, 21:14, 11 minutos, computador de desenvolvimento.
-- Versão do código: 54df840.
+- Rodada 2, em 27/12/2026, 21:26, 11 minutos, computador de desenvolvimento.
+- Versão do código: f18ab56.
 
 ## Testes novos (14)
 
@@ -26,6 +26,7 @@
 ## Rodadas
 
 1. 27/12/2026, 21:14: 562 passaram (computador de desenvolvimento).
+2. 27/12/2026, 21:26: 562 passaram (computador de desenvolvimento).
 
 ## Falhas e correções (0)
 
@@ -33,9 +34,9 @@ Nenhuma falha.
 
 ## Testes alterados ou retirados
 
-- Alterado: FUN-NIV-01 escrever por cargo, marcar a situação, ligar anotação, mudar de nível, copiar e desfazer. Motivo: motivo ainda não escrito.
-- Alterado: NIV-02 o mesmo nível em dois cargos; nível atual e próximo pela ordem do cargo; último nível. Motivo: motivo ainda não escrito.
+- Alterado: FUN-NIV-01 escrever por cargo, marcar a situação, ligar anotação, mudar de nível, copiar e desfazer. Motivo: Em Sênior, a pedido, o próximo nível é escolhido, e a frase do último nível não aparece mais. O teste procura o campo; a frase é conferida em FUN-PNI-01, com alguém em Spec.
+- Alterado: NIV-02 o mesmo nível em dois cargos; nível atual e próximo pela ordem do cargo; último nível. Motivo: Pelo mesmo motivo, Sênior deixou de contar como último nível. O último nível é conferido em PNI-01, com Spec.
 
 ## O que não foi testado
 
-Nada anotado.
+- Leitor de tela de verdade no campo Próximo nível (NVDA no Edge e VoiceOver no Mac): é o teste do Wellington.
