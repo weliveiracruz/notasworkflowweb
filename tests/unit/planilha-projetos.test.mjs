@@ -12,6 +12,8 @@ import { buildProjectsLayout } from '../../src/core/project-vault.js';
 import {
   PROJECT_COLUMNS, buildProjectsTemplateXlsx, rowsToProjects, projectsImportSummary, splitList, MAX_PROJECT_ROWS,
 } from '../../src/core/planilha-projetos.js';
+import { buildProjectsExportXlsx, projectsExportSummary, exportFileName, EXPORT_COLUMNS, MAX_CELL } from '../../src/core/planilha-projetos.js';
+import { literalHtml } from '../../src/core/planilha.js';
 
 const H = PROJECT_COLUMNS;
 const empty = { projects: [], squads: [], releases: [], sprints: [], folders: [], notebooks: [] };
@@ -143,18 +145,6 @@ test('PIM-05 projetos importados entram na ferramenta, aparecem nas listas e sã
   assert.ok(names.includes('_releases.md') && names.includes('_sprints.md'));
 });
 
-// ---- exportar projetos ----------------------------------------------------------------------
-import { buildProjectsExportXlsx, projectsExportSummary, exportFileName, EXPORT_COLUMNS, MAX_CELL } from '../../src/core/planilha-projetos.js';
-import { literalHtml } from '../../src/core/planilha.js';
-
-function exportStore() {
-  const s = new NotesStore(undefined, { device: 'Mac' });
-  const f = s.createFolder('Projetos');
-  const nb = s.createNotebook('Site', f.id);
-  const solto = s.createNotebook('Ideias');
-  return { s, nb, solto };
-}
-
 test('PEX-01 exportar: todos os projetos nas colunas do modelo e Arquivado, com a aba Anotações', async () => {
   const { s, nb, solto } = exportStore();
   const a = s.createProject({ title: 'Portal do cliente', description: literalHtml('Medir NPS\nsegunda linha'), laneId: 'inprogress', priority: 'high', effort: 'low', impact: 'high', release: '2027.1', sprint: 'Sprint 12', squads: ['CX Analytics', 'Pesquisa Core'], notebookIds: [nb.id, solto.id] }).project;
@@ -183,6 +173,15 @@ test('PEX-01 exportar: todos os projetos nas colunas do modelo e Arquivado, com 
   assert.equal(projectsExportSummary(report, 'projetos-2026-12-29.xlsx'), 'Exportados 3 projetos (1 arquivado) e 2 anotações: projetos-2026-12-29.xlsx.');
   assert.equal(exportFileName(new Date(2026, 11, 29, 21, 5).getTime()), 'projetos-2026-12-29.xlsx');
 });
+
+// Lojinha de teste da exportação: uma pasta com um caderno e um caderno solto.
+function exportStore() {
+  const s = new NotesStore(undefined, { device: 'Mac' });
+  const f = s.createFolder('Projetos');
+  const nb = s.createNotebook('Site', f.id);
+  const solto = s.createNotebook('Ideias');
+  return { s, nb, solto };
+}
 
 test('PEX-02 ida e volta: a planilha exportada volta pela importação com os mesmos campos', async () => {
   const { s, nb } = exportStore();

@@ -1,0 +1,36 @@
+{
+  "titulo": "Exportar projetos para o Excel (Configurações)",
+  "branch": "exportar-projetos",
+  "rodadas": [
+    {
+      "inicio": "2026-12-30T00:01:34.015Z",
+      "versao": "6917b95",
+      "onde": "computador de desenvolvimento",
+      "completa": true,
+      "ok": false,
+      "fim": "2026-12-30T00:13:03.056Z",
+      "passaram": 568,
+      "falharam": 1,
+      "duracaoS": 691,
+      "falhas": [
+        {
+          "teste": "Conferência da regressão",
+          "erro": "FALHA: O teste “PERF-PIM importar ${ROWS} projetos de uma planilha e gerar o modelo” sumiu; parece ter virado “PERF-PIM importar ${ROWS} projetos de uma planilha, gerar o modelo e exportar”. Volte o teste ou escreva o motivo em \"retirados\", no relatório."
+        }
+      ],
+      "instaveis": []
+    }
+  ],
+  "causas": {
+    "Conferência da regressão": "Causa: o teste PERF-PIM ganhou a medida da exportação e mudou de nome, e o motivo ainda não estava escrito no relatório; a conferência também via o PIM-05 como alterado, porque o código novo de apoio dos testes de exportação tinha ficado logo depois dele. De quem foi: Claude. Correção: motivo escrito em retirados e alterados, e o código de apoio levado para junto dos testes PEX; o PIM-05 ficou igual ao da main."
+  },
+  "retirados": {
+    "PERF-PIM importar ${ROWS} projetos de uma planilha e gerar o modelo": "Não foi retirado: ganhou a medida de exportar os 2.000 projetos e o nome passou a ser “PERF-PIM importar ${ROWS} projetos de uma planilha, gerar o modelo e exportar”. As medidas de importar e do modelo continuam iguais"
+  },
+  "alterados": {
+    "PERF-PIM importar ${ROWS} projetos de uma planilha, gerar o modelo e exportar": "A pedido (exportar projetos), mede também a exportação dos 2.000 projetos importados, do clique ao arquivo, com meta de 1,5 s"
+  },
+  "naoTestado": [
+    "Abrir a planilha exportada no Excel de verdade (Mac e Windows) e ouvir com o leitor de tela: os testes leem o arquivo pelo próprio leitor de .xlsx da ferramenta; é o teste do Wellington."
+  ]
+}
