@@ -3,8 +3,8 @@
 ## Resultado final
 
 - **Passou:** 568 testes, nenhuma falha.
-- Rodada 3, em 29/12/2026, 21:25, 11 minutos, computador de desenvolvimento.
-- Versão do código: 60f63d9.
+- Rodada 4, em 29/12/2026, 21:36, 11 minutos, GitHub.
+- Versão do código: 3af2a11.
 
 ## Testes novos (6)
 
@@ -20,6 +20,7 @@
 1. 29/12/2026, 21:01: 568 passaram, 1 falhou (computador de desenvolvimento).
 2. 29/12/2026, 21:13: 567 passaram, 1 falhou (computador de desenvolvimento).
 3. 29/12/2026, 21:25: 568 passaram (computador de desenvolvimento).
+4. 29/12/2026, 21:36: 568 passaram (GitHub).
 
 ## Falhas e correções (2)
 
