@@ -47,6 +47,7 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <li><a href="#documentos">Documentos: importar e exportar</a></li>
 <li><a href="#planilha">Importar notas de uma planilha</a></li>
 <li><a href="#planilha-projetos">Importar projetos de uma planilha</a></li>
+<li><a href="#exportar-projetos">Exportar projetos</a></li>
 <li><a href="#dados">Onde as notas ficam e vários computadores</a></li>
 <li><a href="#config">Configurações</a></li>
 <li><a href="#atalhos">Atalhos de teclado</a></li>
@@ -370,11 +371,20 @@ caption{text-align:left;font-weight:700;padding-bottom:.5rem}kbd{font-family:inh
 <tr><td>Release e Sprint</td><td>O nome. Se não estiver na lista de Releases ou de Sprints, é incluído nela.</td></tr>
 <tr><td>Squads</td><td>Um ou mais squads de Pessoas &gt; Squads, separados por ponto e vírgula (<code>CX Analytics; Pesquisa Core</code>). Um squad que não está cadastrado não é vinculado: o campo fica em branco e o nome fica guardado na descrição.</td></tr>
 <tr><td>Cadernos</td><td>Um ou mais, separados por ponto e vírgula. Para dizer a pasta: <code>Pasta / Caderno</code>. Usa o caderno que já existe; se não existir, é criado.</td></tr>
+<tr><td>Arquivado</td><td>Opcional (vem na planilha de Exportar projetos): Sim deixa o projeto arquivado; vazio ou Não, ativo.</td></tr>
 <tr><td>Outras colunas</td><td>O nome da coluna e o valor entram no fim da descrição de cada projeto.</td></tr>
 </tbody>
 </table>
 <p><strong>Títulos repetidos:</strong> um projeto com o mesmo título de outro (já cadastrado ou repetido na planilha) entra como outro projeto, e o resumo avisa quantos são, para você comparar e resolver em Projetos.</p>
 <p>Ao terminar, a ferramenta anuncia e mostra quantos projetos, releases, sprints e cadernos foram criados e o que precisou de ajuste. <kbd>Ctrl+Z</kbd> (ou o aviso Desfazer) tira os projetos importados e o que a importação criou e não está em uso. Até 20.000 linhas e 50 MB por arquivo; <code>.xls</code>, <code>.ods</code> e <code>.csv</code>: abra no Excel e salve como <code>.xlsx</code>.</p>
+
+<h2 id="exportar-projetos">Exportar projetos</h2>
+<p>Em <strong>Configurações</strong>, seção <strong>Exportar projetos</strong>, o botão <strong>Exportar projetos (Excel)</strong> baixa o arquivo <code>projetos-AAAA-MM-DD.xlsx</code> com todos os projetos: ativos, concluídos e arquivados.</p>
+<ul>
+<li>A aba <strong>Projetos</strong> tem as mesmas colunas do modelo de importação (Título, Descrição, Status, Prioridade, Esforço, Impacto, Release, Sprint, Squads e Cadernos) e a coluna <strong>Arquivado</strong> (Sim para os arquivados, que ficam no fim). Vários squads ou cadernos vêm separados por ponto e vírgula, e o caderno de uma pasta vem como <code>Pasta / Caderno</code>.</li>
+<li>A aba <strong>Anotações</strong> tem o projeto, a data e o texto de cada anotação.</li>
+</ul>
+<p>A planilha pode voltar pela importação de projetos: os campos voltam iguais, e a coluna Arquivado deixa arquivados os que estavam arquivados. As anotações não são importadas. Ao terminar, a ferramenta anuncia e mostra quantos projetos e anotações foram exportados. Um texto maior que 32.767 caracteres, o limite de uma célula do Excel, tem o fim cortado só na planilha, com aviso. Exportar não muda nada na ferramenta.</p>
 
 <h2 id="dados">Onde as notas ficam e vários computadores</h2>
 <p>Cada nota é um arquivo <code>.md</code> na pasta <code>notas</code>, dentro da pasta da ferramenta. As pastas e os cadernos são pastas do computador:</p>

@@ -24,7 +24,7 @@ index.html (um arquivo só: HTML + CSS + JS, gerado por build.mjs)
  ├─ src/ui/dialogs.js        janelas <dialog> e menus de ações
  ├─ src/app/persistence.js   relógio de 5 s, diário de mudanças, mesclagem
  ├─ src/storage/adapters.js  pasta do navegador, servidor local, IndexedDB
- ├─ src/core/*.js            modelo, store, marcação, busca, mesclagem, exportação, zip, planilha (modelo .xlsx e importação de notas)
+ ├─ src/core/*.js            modelo, store, marcação, busca, mesclagem, exportação, zip, planilha (modelo .xlsx e importação de notas), planilha-projetos (modelo, importação e exportação de projetos em .xlsx)
  └─ Workers (embutidos como texto e iniciados por Blob)
      ├─ search.worker.js     índice invertido da busca (2 Workers em máquinas com 6+ núcleos)
      └─ sync.worker.js       lê o arquivo mudado por outro computador e devolve só as diferenças

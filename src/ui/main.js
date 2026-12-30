@@ -6,7 +6,7 @@ import { sanitizeData, byLane, parseIso, APP_VERSION } from '../core/model.js';
 import { importInto } from '../core/merge.js';
 import { buildExport } from '../core/exporter.js';
 import { buildTemplateXlsx, readXlsxRows, rowsFromJson, rowsToImport, importSummary } from '../core/planilha.js';
-import { buildProjectsTemplateXlsx, rowsToProjects, projectsImportSummary, PROJECTS_TEMPLATE_NAME } from '../core/planilha-projetos.js';
+import { buildProjectsTemplateXlsx, rowsToProjects, projectsImportSummary, PROJECTS_TEMPLATE_NAME, buildProjectsExportXlsx, projectsExportSummary, exportFileName } from '../core/planilha-projetos.js';
 import { formatFullDateTime } from '../core/dates.js';
 import { Persistence } from '../app/persistence.js';
 import {
@@ -680,6 +680,23 @@ ctx.downloadProjectsTemplate = () => {
   const bytes = buildProjectsTemplateXlsx({ squads: s.data.squads, releases: s.data.releases, sprints: s.data.sprints, folders: s.folders, notebooks: s.notebooks });
   downloadBlob(PROJECTS_TEMPLATE_NAME, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   announce(`Modelo baixado: ${PROJECTS_TEMPLATE_NAME}`);
+};
+
+/** Exporta todos os projetos numa planilha .xlsx. Devolve o resumo, ou null se não há projetos. */
+ctx.exportProjects = () => {
+  if (!ctx.started) return null;
+  const s = ctx.store;
+  if (ctx.view && ctx.view.flush) ctx.view.flush();
+  if (!s.data.projects.length) {
+    announceError('Não há projetos para exportar. Cadastre em Projetos ou importe uma planilha.');
+    return null;
+  }
+  const { bytes, report } = buildProjectsExportXlsx({ projects: s.data.projects, projectNotes: s.data.projectNotes, folders: s.folders, notebooks: s.notebooks });
+  const name = exportFileName(Date.now());
+  downloadBlob(name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const msg = projectsExportSummary(report, name);
+  announce(msg);
+  return msg;
 };
 
 /** Importa projetos de uma planilha .xlsx. Devolve o resumo, ou null se não deu. */
