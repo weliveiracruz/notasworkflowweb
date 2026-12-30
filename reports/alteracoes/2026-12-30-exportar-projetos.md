@@ -2,9 +2,9 @@
 
 ## Resultado final
 
-- **Não passou:** 1 teste falhou, 568 passaram.
-- Rodada 1, em 29/12/2026, 21:01, 12 minutos, computador de desenvolvimento.
-- Versão do código: 6917b95.
+- **Passou:** 568 testes, nenhuma falha.
+- Rodada 3, em 29/12/2026, 21:25, 11 minutos, computador de desenvolvimento.
+- Versão do código: 60f63d9.
 
 ## Testes novos (6)
 
@@ -18,19 +18,25 @@
 ## Rodadas
 
 1. 29/12/2026, 21:01: 568 passaram, 1 falhou (computador de desenvolvimento).
+2. 29/12/2026, 21:13: 567 passaram, 1 falhou (computador de desenvolvimento).
+3. 29/12/2026, 21:25: 568 passaram (computador de desenvolvimento).
 
-## Falhas e correções (1)
+## Falhas e correções (2)
 
 - **Conferência da regressão**
   - Falhou na rodada 1.
   - Causa: ainda não escrita.
   - Correção: ainda não escrita.
-  - Ainda não passou.
+  - Passou na rodada 2.
+- **FUN-DES-07 a pasta muda com a ferramenta aberta: o campo novo é percebido e mantido**
+  - Falhou na rodada 2.
+  - Causa: ainda não escrita.
+  - Correção: ainda não escrita.
+  - Passou na rodada 3.
 
 ## Testes alterados ou retirados
 
 - Renomeado: PERF-PIM importar ${ROWS} projetos de uma planilha e gerar o modelo. Motivo: Não foi retirado: ganhou a medida de exportar os 2.000 projetos e o nome passou a ser “PERF-PIM importar ${ROWS} projetos de uma planilha, gerar o modelo e exportar”. As medidas de importar e do modelo continuam iguais.
-- Alterado: PIM-05 projetos importados entram na ferramenta, aparecem nas listas e são gravados em projetos/. Motivo: motivo ainda não escrito.
 
 ## O que não foi testado
 
