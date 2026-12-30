@@ -6,15 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { resetData, seed, openApp, waitAnnouncement } from '../helpers.mjs';
 import { sheetXml, buildWorkbook } from '../../src/core/planilha.js';
-import { PROJECT_COLUMNS, buildProjectsTemplateXlsx } from '../../src/core/planilha-projetos.js';
+import { PROJECT_COLUMNS, buildProjectsTemplateXlsx, buildProjectsExportXlsx } from '../../src/core/planilha-projetos.js';
 
-// Metas (dez/2026): 2.000 linhas em até 3 s e modelo em até 1 s, como na especificação.
+// Metas (dez/2026): 2.000 linhas em até 3 s e modelo em até 1 s, como na especificação;
+// exportar os 2.000 projetos em até 1,5 s, do clique ao arquivo.
 const ROWS = 2000;
-const LIMITS = { import: 3000, template: 1000 };
+const LIMITS = { import: 3000, template: 1000, export: 1500 };
 
 test.beforeEach(() => resetData());
 
-test(`PERF-PIM importar ${ROWS} projetos de uma planilha e gerar o modelo`, async ({ page }) => {
+test(`PERF-PIM importar ${ROWS} projetos de uma planilha, gerar o modelo e exportar`, async ({ page }) => {
   test.setTimeout(120000);
   const lanes = ['Backlog', 'Em andamento', 'Bloqueado', 'Concluído'];
   const rows = [PROJECT_COLUMNS.map((text) => ({ text, style: 1 }))];
@@ -46,7 +47,18 @@ test(`PERF-PIM importar ${ROWS} projetos de uma planilha e gerar o modelo`, asyn
   const t1 = performance.now();
   buildProjectsTemplateXlsx(places);
   const templateMs = performance.now() - t1;
-  console.log(JSON.stringify({ importMs, templateMs }));
+  // Exportar os 2.000 importados, no navegador, do clique ao arquivo baixado
+  const download = page.waitForEvent('download');
+  const t2 = Date.now();
+  await page.getByRole('button', { name: 'Exportar projetos (Excel)' }).click();
+  await download;
+  const exportMs = Date.now() - t2;
+  await expect(page.locator('#resultado-exportacao-projetos')).toHaveText(/^Exportados 2\.000 projetos/);
+  const t3 = performance.now();
+  buildProjectsExportXlsx({ projects: await page.evaluate(() => window.__nww.store.data.projects) });
+  const exportCoreMs = performance.now() - t3;
+  console.log(JSON.stringify({ importMs, templateMs, exportMs, exportCoreMs }));
+  expect(exportMs, 'exportar').toBeLessThanOrEqual(LIMITS.export);
   expect(importMs, 'importar').toBeLessThanOrEqual(LIMITS.import);
   expect(templateMs, 'modelo').toBeLessThanOrEqual(LIMITS.template);
 });

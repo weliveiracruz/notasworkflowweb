@@ -13,6 +13,7 @@ import {
   FOLDER_COLORS, NOTEBOOK_COLORS, LANES,
 } from './model.js';
 import { makeProject, PRIORITY_NAMES, SIZE_NAMES, cleanLevel } from './projects.js';
+import { htmlToText } from './markup.js';
 import {
   statusFromText, literalHtml, normText as norm, sheetXml, buildWorkbook, listValidation,
 } from './planilha.js';
@@ -32,6 +33,7 @@ const FIELD_ALIASES = {
   sprint: ['sprint', 'sprints'],
   squads: ['squads', 'squad', 'times', 'time'],
   notebooks: ['cadernos', 'caderno', 'notebooks', 'notebook'],
+  archived: ['arquivado', 'arquivada', 'arquivados', 'archived'],
 };
 
 const LEVEL_FIELDS = [['priority', 'Prioridade', PRIORITY_NAMES], ['effort', 'Esforço', SIZE_NAMES], ['impact', 'Impacto', SIZE_NAMES]];
@@ -60,7 +62,7 @@ export function rowsToProjects(rows, existing, { now = Date.now() } = {}) {
   const report = {
     projects: 0, folders: 0, notebooks: 0, releases: 0, sprints: 0,
     unknownStatus: 0, unknownLevels: 0, unknownSquads: [], squadRows: 0, duplicates: 0,
-    longTitles: 0, titleFromContent: 0, extraColumns: [], longNames: 0, cut: 0, firstLine: 0,
+    longTitles: 0, titleFromContent: 0, extraColumns: [], longNames: 0, cut: 0, firstLine: 0, archived: 0,
   };
   if (rows.length > MAX_PROJECT_ROWS + 30) throw new Error(`A planilha tem mais de ${MAX_PROJECT_ROWS.toLocaleString('pt-BR')} linhas. Divida em arquivos menores.`);
   let headerAt = -1;
@@ -187,6 +189,10 @@ export function rowsToProjects(rows, existing, { now = Date.now() } = {}) {
       if (nb && !notebookIds.includes(nb.id)) notebookIds.push(nb.id);
     }
 
+    const archivedRaw = norm(cell(row, 'archived'));
+    const archived = ['sim', 's', 'x', 'yes', 'true', 'arquivado', 'arquivada'].includes(archivedRaw);
+    if (archivedRaw && !archived && !['nao', 'n', 'no', 'false'].includes(archivedRaw)) parts.push(`Arquivado na planilha: ${cell(row, 'archived').trim()}`);
+
     for (const i of map.extras) {
       const v = String(row[i] || '');
       if (v.trim()) parts.push(`${String(header[i]).trim()}: ${v}`);
@@ -196,7 +202,7 @@ export function rowsToProjects(rows, existing, { now = Date.now() } = {}) {
 
     if (titles.has(norm(title))) report.duplicates += 1;
     titles.add(norm(title));
-    projects.push(makeProject({
+    const project = makeProject({
       title,
       description: html,
       laneId: st.laneId,
@@ -206,7 +212,9 @@ export function rowsToProjects(rows, existing, { now = Date.now() } = {}) {
       squads,
       notebookIds,
       now: now + projects.length,
-    }));
+    });
+    if (archived) { project.archivedAt = project.updatedAt; report.archived += 1; }
+    projects.push(project);
   }
   report.projects = projects.length;
   report.folders = folders.length;
@@ -227,6 +235,7 @@ export function projectsImportSummary(report) {
   if (report.notebooks) created.push(n(report.notebooks, 'caderno novo', 'cadernos novos'));
   if (report.folders) created.push(n(report.folders, 'pasta nova', 'pastas novas'));
   if (created.length) text += `, com ${created.slice(0, -1).join(', ')}${created.length > 1 ? ' e ' : ''}${created[created.length - 1]}`;
+  if (report.archived) text += ` (${n(report.archived, 'arquivado', 'arquivados')})`;
   text += '.';
   const notes = [];
   if (report.duplicates) notes.push(`${n(report.duplicates, 'projeto tem', 'projetos têm')} o mesmo título de outro: ${report.duplicates === 1 ? 'ele entrou' : 'eles entraram'} como ${report.duplicates === 1 ? 'outro projeto' : 'outros projetos'}; confira em Projetos e resolva os repetidos`);
@@ -280,6 +289,7 @@ export function buildProjectsTemplateXlsx({ squads = [], releases = [], sprints 
     ['Squads: um ou mais squads cadastrados em Pessoas > Squads, separados por ponto e vírgula (por exemplo: CX Analytics; Pesquisa Core). Um squad que não está cadastrado não é vinculado: o campo fica em branco e o nome é guardado na descrição.'],
     ['Cadernos: um ou mais, separados por ponto e vírgula. Para dizer a pasta, escreva Pasta / Caderno. O caderno que já existe é usado; se não existir, é criado.'],
     ['Um título igual ao de um projeto que já existe (ou repetido na planilha) entra como outro projeto, e o resumo avisa, para você resolver depois em Projetos.'],
+    ['Arquivado (opcional, vem na planilha de Exportar projetos): Sim deixa o projeto arquivado; vazio ou Não, ativo.'],
     ['Colunas a mais que você incluir também são guardadas: o nome da coluna e o valor entram no fim da descrição de cada projeto.'],
     ['Linhas vazias são ignoradas. Depois de preencher, salve como .xlsx e use Configurações > Importar projetos (Excel).'],
     ['A aba Listas mostra os squads, releases, sprints e cadernos que já existem, para copiar os nomes certos.'],
@@ -301,4 +311,87 @@ export function buildProjectsTemplateXlsx({ squads = [], releases = [], sprints 
     { name: 'Instruções', xml: instrSheet },
     { name: 'Listas', xml: listSheet },
   ]);
+}
+
+// ---- exportar projetos -------------------------------------------------------------------
+
+/** As colunas da exportação: as do modelo de importação e Arquivado, para voltar pela importação. */
+export const EXPORT_COLUMNS = [...PROJECT_COLUMNS, 'Arquivado'];
+/** O Excel guarda no máximo 32.767 caracteres por célula. */
+export const MAX_CELL = 32767;
+export const exportFileName = (now = Date.now()) => {
+  const d = new Date(now);
+  const p = (v) => String(v).padStart(2, '0');
+  return `projetos-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`;
+};
+
+/**
+ * Planilha com todos os projetos (ativos, concluídos e arquivados), nas mesmas colunas do modelo
+ * de importação, mais a aba Anotações. data: {projects, projectNotes, folders, notebooks}.
+ * Devolve {bytes, report: {projects, archived, notes, cut}}.
+ */
+export function buildProjectsExportXlsx({ projects = [], projectNotes = [], folders = [], notebooks = [] } = {}) {
+  const H = (text) => ({ text, style: 1 });
+  const folderName = new Map(folders.map((f) => [f.id, f.name]));
+  const nbName = new Map(notebooks.map((nb) => [nb.id, nb.folderId && folderName.has(nb.folderId) ? `${folderName.get(nb.folderId)} / ${nb.name}` : nb.name]));
+  const laneName = new Map(LANES.map((l) => [l.id, l.name]));
+  const report = { projects: 0, archived: 0, notes: 0, cut: 0 };
+  const fit = (text) => {
+    if (text.length <= MAX_CELL) return text;
+    report.cut += 1;
+    return text.slice(0, MAX_CELL);
+  };
+  const list = [...projects].sort((a, b) => (a.archivedAt ? 1 : 0) - (b.archivedAt ? 1 : 0) || a.title.localeCompare(b.title, 'pt-BR'));
+  const rows = [EXPORT_COLUMNS.map(H)];
+  for (const p of list) {
+    rows.push([
+      p.title,
+      fit(htmlToText(p.description || '')),
+      laneName.get(p.laneId) || 'Backlog',
+      PRIORITY_NAMES[p.priority] || 'Média',
+      SIZE_NAMES[p.effort] || 'Médio',
+      SIZE_NAMES[p.impact] || 'Médio',
+      p.release || '',
+      p.sprint || '',
+      (p.squads || []).join('; '),
+      (p.notebookIds || []).map((id) => nbName.get(id)).filter(Boolean).join('; '),
+      p.archivedAt ? 'Sim' : '',
+    ]);
+    if (p.archivedAt) report.archived += 1;
+  }
+  report.projects = list.length;
+  const last = Math.max(2, list.length + 1) + 1000;
+  const validation = `<dataValidations count="4">${[
+    listValidation(`C2:C${last}`, 'Status', LANES.map((l) => l.name), 'Backlog, Em andamento, Bloqueado ou Concluído.'),
+    listValidation(`D2:D${last}`, 'Prioridade', ['Alta', 'Média', 'Baixa'], 'Alta, Média ou Baixa.'),
+    listValidation(`E2:E${last}`, 'Esforço', ['Alto', 'Médio', 'Baixo'], 'Alto, Médio ou Baixo.'),
+    listValidation(`F2:F${last}`, 'Impacto', ['Alto', 'Médio', 'Baixo'], 'Alto, Médio ou Baixo.'),
+  ].join('')}</dataValidations>`;
+  const main = sheetXml(rows, { widths: [40, 60, 18, 14, 14, 14, 18, 18, 30, 36, 12], styles: [0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], frozen: true, tablePart: true, validation });
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const order = new Map(list.map((p, i) => [p.id, i]));
+  const notes = projectNotes.filter((n) => byId.has(n.projectId))
+    .sort((a, b) => order.get(a.projectId) - order.get(b.projectId) || String(a.date).localeCompare(String(b.date)));
+  const noteRows = [[H('Projeto'), H('Data'), H('Anotação')]];
+  for (const n of notes) {
+    const [y, m, d] = String(n.date || '').split('-');
+    noteRows.push([byId.get(n.projectId).title, y && m && d ? `${d}/${m}/${y}` : '', fit(htmlToText(n.content || ''))]);
+  }
+  report.notes = notes.length;
+  const notesSheet = sheetXml(noteRows, { widths: [40, 14, 90], styles: [0, 0, 2], frozen: true });
+  const bytes = buildWorkbook([
+    { name: 'Projetos', xml: main, table: { name: 'Projetos', columns: EXPORT_COLUMNS, rows: list.length } },
+    { name: 'Anotações', xml: notesSheet },
+  ]);
+  return { bytes, report };
+}
+
+/** Frase anunciada depois de exportar. */
+export function projectsExportSummary(report, fileName) {
+  const n = (v, um, varios) => `${v.toLocaleString('pt-BR')} ${v === 1 ? um : varios}`;
+  let text = `Exportados ${n(report.projects, 'projeto', 'projetos')}`;
+  if (report.archived) text += ` (${n(report.archived, 'arquivado', 'arquivados')})`;
+  text += ` e ${n(report.notes, 'anotação', 'anotações')}: ${fileName}.`;
+  if (report.cut) text += ` Atenção: ${n(report.cut, 'texto passou', 'textos passaram')} de 32.767 caracteres, o limite de uma célula do Excel, e ${report.cut === 1 ? 'teve' : 'tiveram'} o fim cortado na planilha (na ferramenta, nada muda).`;
+  return text;
 }

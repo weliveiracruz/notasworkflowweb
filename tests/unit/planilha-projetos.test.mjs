@@ -12,6 +12,8 @@ import { buildProjectsLayout } from '../../src/core/project-vault.js';
 import {
   PROJECT_COLUMNS, buildProjectsTemplateXlsx, rowsToProjects, projectsImportSummary, splitList, MAX_PROJECT_ROWS,
 } from '../../src/core/planilha-projetos.js';
+import { buildProjectsExportXlsx, projectsExportSummary, exportFileName, EXPORT_COLUMNS, MAX_CELL } from '../../src/core/planilha-projetos.js';
+import { literalHtml } from '../../src/core/planilha.js';
 
 const H = PROJECT_COLUMNS;
 const empty = { projects: [], squads: [], releases: [], sprints: [], folders: [], notebooks: [] };
@@ -141,4 +143,79 @@ test('PIM-05 projetos importados entram na ferramenta, aparecem nas listas e sã
   const names = [...lay.files.keys()];
   assert.equal(names.filter((n) => n.endsWith('/_projeto.md')).length, 2, 'cada projeto tem sua pasta, mesmo com o mesmo título');
   assert.ok(names.includes('_releases.md') && names.includes('_sprints.md'));
+});
+
+test('PEX-01 exportar: todos os projetos nas colunas do modelo e Arquivado, com a aba Anotações', async () => {
+  const { s, nb, solto } = exportStore();
+  const a = s.createProject({ title: 'Portal do cliente', description: literalHtml('Medir NPS\nsegunda linha'), laneId: 'inprogress', priority: 'high', effort: 'low', impact: 'high', release: '2027.1', sprint: 'Sprint 12', squads: ['CX Analytics', 'Pesquisa Core'], notebookIds: [nb.id, solto.id] }).project;
+  const b = s.createProject({ title: 'Antigo', laneId: 'done' }).project;
+  s.archiveProject(b.id);
+  s.createProject({ title: 'Agenda' });
+  s.createProjectNote(a.id, { date: '2026-12-20', content: literalHtml('Reunião com o time') });
+  s.createProjectNote(a.id, { date: '2026-12-10', content: literalHtml('Primeira conversa') });
+  const { bytes, report } = buildProjectsExportXlsx({ projects: s.data.projects, projectNotes: s.data.projectNotes, folders: s.folders, notebooks: s.notebooks });
+  assert.deepEqual(report, { projects: 3, archived: 1, notes: 2, cut: 0 });
+  const e = zipEntries(bytes);
+  const wb = await zipText(e, 'xl/workbook.xml');
+  assert.deepEqual([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['Projetos', 'Anotações']);
+  assert.match(await zipText(e, 'xl/tables/table1.xml'), /ref="A1:K4"/);
+  assert.match(await zipText(e, 'xl/worksheets/sheet1.xml'), /<dataValidations count="4">/);
+  const { rows } = await readXlsxRows(bytes, { sheet: 'projetos' });
+  assert.deepEqual(rows[0], EXPORT_COLUMNS);
+  const site = 'Projetos / Site';
+  assert.deepEqual(rows.slice(1), [
+    ['Agenda', '', 'Backlog', 'Média', 'Médio', 'Médio', '', '', '', '', ''],
+    ['Portal do cliente', 'Medir NPS\nsegunda linha', 'Em andamento', 'Alta', 'Baixo', 'Alto', '2027.1', 'Sprint 12', 'CX Analytics; Pesquisa Core', `${site}; Ideias`, ''],
+    ['Antigo', '', 'Concluído', 'Média', 'Médio', 'Médio', '', '', '', '', 'Sim'],
+  ], 'ativos em ordem alfabética, arquivados no fim');
+  const notes = (await readXlsxRows(bytes, { sheet: 'anotacoes' })).rows;
+  assert.deepEqual(notes, [['Projeto', 'Data', 'Anotação'], ['Portal do cliente', '10/12/2026', 'Primeira conversa'], ['Portal do cliente', '20/12/2026', 'Reunião com o time']]);
+  assert.equal(projectsExportSummary(report, 'projetos-2026-12-29.xlsx'), 'Exportados 3 projetos (1 arquivado) e 2 anotações: projetos-2026-12-29.xlsx.');
+  assert.equal(exportFileName(new Date(2026, 11, 29, 21, 5).getTime()), 'projetos-2026-12-29.xlsx');
+});
+
+// Lojinha de teste da exportação: uma pasta com um caderno e um caderno solto.
+function exportStore() {
+  const s = new NotesStore(undefined, { device: 'Mac' });
+  const f = s.createFolder('Projetos');
+  const nb = s.createNotebook('Site', f.id);
+  const solto = s.createNotebook('Ideias');
+  return { s, nb, solto };
+}
+
+test('PEX-02 ida e volta: a planilha exportada volta pela importação com os mesmos campos', async () => {
+  const { s, nb } = exportStore();
+  s.createProject({ title: 'Ida e volta', description: literalHtml('Linha 1\n  recuo\n\nfim'), laneId: 'blocked', priority: 'low', effort: 'high', impact: 'low', release: 'R1', sprint: 'S2', squads: ['CX Analytics'], notebookIds: [nb.id] }).project;
+  const arq = s.createProject({ title: 'Guardado', laneId: 'todo' }).project;
+  s.archiveProject(arq.id);
+  const { bytes } = buildProjectsExportXlsx({ projects: s.data.projects, projectNotes: [], folders: s.folders, notebooks: s.notebooks });
+  const { rows } = await readXlsxRows(bytes, { sheet: 'projetos' });
+  const { incoming, report } = rowsToProjects(rows, { projects: [], squads: [{ name: 'CX Analytics' }], releases: s.data.releases, sprints: s.data.sprints, folders: s.folders, notebooks: s.notebooks });
+  const pick = (p) => [p.title, htmlToText(p.description), p.laneId, p.priority, p.effort, p.impact, p.release, p.sprint, p.squads, p.notebookIds, Boolean(p.archivedAt)];
+  const before = s.data.projects.map(pick).sort((x, y) => x[0].localeCompare(y[0]));
+  const after = incoming.projects.map(pick).sort((x, y) => x[0].localeCompare(y[0]));
+  assert.deepEqual(after, before);
+  assert.deepEqual(report.extraColumns, [], 'Arquivado é uma coluna conhecida da importação');
+  assert.equal(report.archived, 1);
+  assert.equal(incoming.notebooks.length, 0, 'o caderno já existe e é reaproveitado');
+});
+
+test('PEX-03 texto maior que uma célula do Excel é cortado na planilha, com aviso', async () => {
+  const long = 'a'.repeat(MAX_CELL + 10);
+  const p = { id: '11111111-1111-4111-8111-111111111111', title: 'Grande', description: `<p>${long}</p>`, laneId: 'todo', priority: 'medium', effort: 'medium', impact: 'medium', release: '', sprint: '', squads: [], notebookIds: [], archivedAt: null };
+  const { bytes, report } = buildProjectsExportXlsx({ projects: [p] });
+  assert.equal(report.cut, 1);
+  const { rows } = await readXlsxRows(bytes, { sheet: 'projetos' });
+  assert.equal(rows[1][1].length, MAX_CELL);
+  assert.match(projectsExportSummary(report, 'x.xlsx'), /Atenção: 1 texto passou de 32\.767 caracteres, o limite de uma célula do Excel, e teve o fim cortado na planilha \(na ferramenta, nada muda\)\.$/);
+  assert.match(await zipText(zipEntries(buildProjectsExportXlsx({ projects: [] }).bytes), 'xl/tables/table1.xml'), /ref="A1:K2"/);
+});
+
+test('PEX-04 importação entende a coluna Arquivado (Sim, Não e outro texto)', () => {
+  const rows = [['Título', 'Arquivado'], ['A', 'Sim'], ['B', 'não'], ['C', ''], ['D', 'talvez'], ['E', 'x']];
+  const { incoming, report } = rowsToProjects(rows, empty);
+  assert.deepEqual(incoming.projects.map((p) => Boolean(p.archivedAt)), [true, false, false, false, true]);
+  assert.equal(htmlToText(incoming.projects[3].description), 'Arquivado na planilha: talvez');
+  assert.equal(report.archived, 2);
+  assert.match(projectsImportSummary(report), /^Importados 5 projetos \(2 arquivados\)\./);
 });

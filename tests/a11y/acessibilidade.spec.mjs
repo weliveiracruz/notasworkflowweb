@@ -987,3 +987,16 @@ test.describe('com o campo que mostra a formatação (o padrão)', () => {
     }
   });
 });
+
+test('ACE-PEX exportar projetos: axe em Configurações com o resumo, resumo anunciado sem mover o foco', async ({ page }) => {
+  await openApp(page, '/#/configuracoes');
+  await page.evaluate(() => window.__nww.store.createProject({ title: 'Portal do cliente' }));
+  const btn = page.getByRole('button', { name: 'Exportar projetos (Excel)' });
+  const download = page.waitForEvent('download');
+  await btn.click();
+  await download;
+  await waitAnnouncement(page, /^Exportados 1 projeto e 0 anotações/);
+  await expect(page.locator('#resultado-exportacao-projetos')).toBeVisible();
+  await expect(btn).toBeFocused();
+  await axe(page, 'Configurações com o resumo da exportação de projetos');
+});

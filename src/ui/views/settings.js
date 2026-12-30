@@ -158,6 +158,8 @@ export function renderSettings(ctx, main) {
     if (msg) { projectsResult.textContent = msg; projectsResult.hidden = false; }
   });
 
+  const exportResult = h('p', { id: 'resultado-exportacao-projetos', class: 'resultado-importacao', hidden: true });
+
   // Importar arquivos .md (vários, uma pasta inteira ou um .zip exportado)
   const mdResult = h('p', { id: 'resultado-importacao-md', class: 'resultado-importacao', hidden: true });
   const mdFiles = h('input', { type: 'file', id: 'arquivo-importar-md', multiple: true, accept: '.md,.markdown,.zip,text/markdown,application/zip', hidden: true });
@@ -201,6 +203,11 @@ export function renderSettings(ctx, main) {
         h('button', { type: 'button', class: 'botao secundario', onclick: () => projectsInput.click() }, 'Importar projetos (Excel)…'),
         projectsInput),
       projectsResult),
+    section('Exportar projetos',
+      h('p', {}, 'Grava todos os projetos (ativos, concluídos e arquivados) numa planilha do Excel, nas mesmas colunas do modelo de importação e com a coluna Arquivado. A aba Anotações traz as anotações de cada projeto. A planilha pode voltar pela importação de projetos.'),
+      h('div', { class: 'linha-botoes' },
+        h('button', { type: 'button', class: 'botao secundario', onclick: () => { const msg = ctx.exportProjects(); if (msg) { exportResult.textContent = msg; exportResult.hidden = false; } } }, 'Exportar projetos (Excel)')),
+      exportResult),
     section('Importar arquivos .md',
       h('p', {}, 'Traz notas em Markdown para a ferramenta: notas da pasta notas (de outro computador ou de uma cópia antiga), arquivos de Exportar como documento em Markdown (uma nota por arquivo, um caderno ou uma pasta inteira num arquivo, ou o .zip com um arquivo por nota) e arquivos .md de qualquer programa.'),
       h('p', { class: 'dica' }, 'Ao escolher uma pasta, as subpastas dela viram pastas e cadernos (subpasta com subpastas vira pasta; sem subpastas, caderno), e os arquivos soltos viram notas soltas. Pastas e cadernos com o mesmo nome dos que já existem são reaproveitados. Uma nota que já existe aqui fica com a versão alterada por último; notas repetidas não são duplicadas.'),

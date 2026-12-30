@@ -382,3 +382,45 @@ test('FUN-PJ-08 Configurações: baixar o modelo de projetos, importar do Excel,
   await expect(page.locator('#anuncio-alerta')).toContainText('Use uma planilha .xlsx');
   expect(await page.evaluate(() => window.__nww.store.projects.length)).toBe(1);
 });
+
+test('FUN-PJ-09 Configurações: exportar projetos (Excel) com arquivados e anotações; sem projetos, avisa', async ({ page }) => {
+  const { readXlsxRows } = await import('../../src/core/planilha.js');
+  const { EXPORT_COLUMNS } = await import('../../src/core/planilha-projetos.js');
+  const fs = await import('node:fs');
+  seed({ folders: [{ id: 'f1', name: 'Projetos' }], notebooks: [{ id: 'nb1', name: 'Site', folderId: 'f1' }] });
+  await openApp(page, '/#/configuracoes');
+  await base(page);
+  await page.goto('/#/configuracoes');
+  // Sem projetos: aviso claro e nenhum arquivo
+  await expect(page.getByRole('heading', { name: 'Exportar projetos' })).toBeVisible();
+  const btn = page.getByRole('button', { name: 'Exportar projetos (Excel)' });
+  await btn.click();
+  await expect(page.locator('#anuncio-alerta')).toContainText('Não há projetos para exportar');
+  await expect(page.locator('#resultado-exportacao-projetos')).toBeHidden();
+  // Com projetos
+  await page.evaluate(() => {
+    const s = window.__nww.store;
+    const { project } = s.createProject({ title: 'Portal do cliente', laneId: 'inprogress', priority: 'high', squads: ['CX Analytics'], notebookIds: ['nb1'], release: '2027.1' });
+    s.createProjectNote(project.id, { date: '2026-12-20', content: '<p>Reunião</p>' });
+    const old = s.createProject({ title: 'Antigo', laneId: 'done' }).project;
+    s.archiveProject(old.id);
+  });
+  const download = page.waitForEvent('download');
+  await btn.click();
+  const dl = await download;
+  expect(dl.suggestedFilename()).toMatch(/^projetos-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  const msg = `Exportados 2 projetos (1 arquivado) e 1 anotação: ${dl.suggestedFilename()}.`;
+  await expect(page.locator('#resultado-exportacao-projetos')).toHaveText(msg);
+  await waitAnnouncement(page, msg);
+  await expect(btn).toBeFocused();
+  const bytes = fs.readFileSync(await dl.path());
+  const { rows } = await readXlsxRows(bytes, { sheet: 'projetos' });
+  expect(rows[0]).toEqual(EXPORT_COLUMNS);
+  expect(rows.slice(1)).toEqual([
+    ['Portal do cliente', '', 'Em andamento', 'Alta', 'Médio', 'Médio', '2027.1', '', 'CX Analytics', 'Projetos / Site', ''],
+    ['Antigo', '', 'Concluído', 'Média', 'Médio', 'Médio', '', '', '', '', 'Sim'],
+  ]);
+  expect((await readXlsxRows(bytes, { sheet: 'anotacoes' })).rows[1]).toEqual(['Portal do cliente', '20/12/2026', 'Reunião']);
+  // Exportar não muda nenhum arquivo nem projeto
+  expect(await page.evaluate(() => window.__nww.store.projects.length)).toBe(2);
+});
